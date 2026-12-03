@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>سجل مباريات دوري مرتقى</title>
+<meta name="theme-color" content="#071b32">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&family=Chakra+Petch:wght@700&display=swap" rel="stylesheet">
+<script src="assets.js"></script>
+<style>
+:root{--bg:#04121f;--navy:#071b32;--panel:rgba(12,42,66,.78);--line:rgba(36,231,207,.16);--teal:#24e7cf;--teal2:#16a894;--gold:#f5c95c;--text:#eafffb;--muted:#93bcc6;--red:#ff6b6b}
+*{box-sizing:border-box;font-family:Tajawal,system-ui,sans-serif}
+html{color-scheme:dark}
+body{margin:0;min-height:100vh;color:var(--text);background:
+  radial-gradient(900px 600px at 8% -10%,rgba(36,231,207,.16),transparent 58%),
+  radial-gradient(800px 600px at 102% 100%,rgba(25,84,124,.30),transparent 56%),
+  linear-gradient(145deg,#071b32,#06172a 56%,#030d18);background-attachment:fixed;padding:20px 16px 60px}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+  background:linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px);background-size:42px 42px;
+  mask-image:linear-gradient(to bottom,rgba(0,0,0,.7),transparent 85%)}
+.wrap{max-width:1080px;margin:0 auto}
+button{font:inherit;cursor:pointer}
+.glass{background:linear-gradient(145deg,rgba(15,48,76,.86),rgba(6,24,42,.80));border:1px solid rgba(255,255,255,.08);border-radius:24px;
+  box-shadow:0 28px 70px -20px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+header{display:flex;align-items:center;gap:14px;padding:16px 20px;margin-bottom:22px;position:relative;overflow:hidden}
+header img{width:52px;height:68px;object-fit:contain;filter:drop-shadow(0 8px 18px rgba(0,0,0,.4));animation:float 5s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-5px) rotateY(12deg)}}
+header .k{color:var(--teal);font-size:.75rem;font-weight:900;letter-spacing:.12em}
+header h1{margin:2px 0 0;font-size:clamp(1.25rem,3.4vw,1.9rem);font-weight:900}
+header .live{margin-inline-start:auto;font-size:.8rem;color:var(--muted);display:flex;align-items:center;gap:6px}
+header .live i{width:8px;height:8px;border-radius:50%;background:var(--teal);box-shadow:0 0 12px var(--teal);animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.3}}
+
+.sites{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:24px;perspective:1200px}
+.site{all:unset;cursor:pointer;display:block;padding:20px;border-radius:22px;position:relative;overflow:hidden;transform-style:preserve-3d;
+  background:linear-gradient(150deg,rgba(18,58,88,.9),rgba(6,26,44,.9));border:1px solid rgba(36,231,207,.14);transition:transform .45s cubic-bezier(.2,.8,.2,1),border-color .3s,box-shadow .3s;
+  animation:rise .8s cubic-bezier(.16,1,.3,1) both;animation-delay:var(--d)}
+.site:hover{transform:translateY(-6px) rotateX(6deg);box-shadow:0 24px 50px -12px rgba(0,0,0,.6),0 0 30px rgba(36,231,207,.15)}
+.site.on{border-color:var(--teal);box-shadow:0 0 0 2px rgba(36,231,207,.35),0 24px 50px -12px rgba(0,0,0,.6)}
+.site .ic{font-size:1.9rem}
+.site .nm{font-weight:900;font-size:1.15rem;margin-top:8px}
+.site .sub{color:var(--muted);font-size:.82rem;margin-top:3px;direction:ltr;text-align:right}
+.site .cnt{position:absolute;top:16px;left:16px;font:700 1.6rem 'Chakra Petch',sans-serif;color:var(--teal)}
+.site .cnt small{display:block;font:800 .65rem Tajawal;color:var(--muted);text-align:center}
+@keyframes rise{from{opacity:0;transform:perspective(900px) rotateX(25deg) translateY(40px)}to{opacity:1;transform:none}}
+
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.bar input,.bar select{background:#071b2f;color:var(--text);border:1px solid rgba(159,194,207,.2);border-radius:12px;padding:10px 12px;font:700 .9rem Tajawal;min-width:0}
+.bar input{flex:1;min-width:180px}
+.pill{padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.06);color:var(--muted);font-weight:800;font-size:.85rem;border:0}
+.pill.on{background:linear-gradient(135deg,var(--teal),var(--teal2));color:#022622}
+
+.day{margin:22px 0 10px;display:flex;align-items:center;gap:10px;color:var(--gold);font-weight:900}
+.day::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(245,201,92,.5),transparent)}
+.match{all:unset;cursor:pointer;display:grid;grid-template-columns:1fr auto 1fr auto;align-items:center;gap:12px;width:100%;box-sizing:border-box;
+  padding:14px 16px;border-radius:18px;margin-bottom:8px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.06);
+  transition:transform .3s,background .3s,border-color .3s;animation:rise .6s cubic-bezier(.16,1,.3,1) both}
+.match:hover{transform:translateX(-4px);background:rgba(36,231,207,.07);border-color:rgba(36,231,207,.25)}
+.tm{display:flex;align-items:center;gap:10px;font-weight:900;font-size:1.02rem;min-width:0}
+.tm.l{justify-content:flex-end}
+.tm img,.badge{width:38px;height:38px;object-fit:contain;flex:none}
+.badge{border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--teal2),#0d4b63);font-weight:900}
+.tm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc{font:700 1.5rem 'Chakra Petch',sans-serif;color:#fff;text-align:center;min-width:86px;direction:ltr}
+.sc small{display:block;font:800 .68rem Tajawal;color:var(--gold);direction:rtl}
+.meta{text-align:left;color:var(--muted);font-size:.78rem;line-height:1.5;white-space:nowrap}
+.st{display:inline-block;padding:2px 9px;border-radius:999px;font-weight:900;font-size:.72rem}
+.st.live{background:rgba(255,80,80,.16);color:#ff9d9d}.st.live::before{content:"● ";animation:pulse 1.2s infinite}
+.st.fin{background:rgba(36,231,207,.14);color:var(--teal)}
+.st.open{background:rgba(245,201,92,.14);color:var(--gold)}
+.empty{padding:50px 20px;text-align:center;color:var(--muted);line-height:1.9}
+.hint{color:var(--muted);text-align:center;padding:30px}
+
+/* detail */
+.ov{position:fixed;inset:0;z-index:50;display:none;align-items:flex-start;justify-content:center;padding:20px 12px;overflow:auto;background:rgba(2,10,20,.75);backdrop-filter:blur(8px);perspective:1400px}
+.ov.show{display:flex}
+.det{width:min(860px,100%);padding:22px;animation:open .6s cubic-bezier(.16,1,.3,1) both}
+@keyframes open{from{opacity:0;transform:rotateX(16deg) translateY(50px) translateZ(-100px)}to{opacity:1;transform:none}}
+.det .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.x{width:40px;height:40px;border-radius:12px;border:0;background:rgba(255,255,255,.08);color:#fff;font-size:1.1rem}
+.big{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;margin:14px 0 6px;text-align:center}
+.big .t{display:flex;flex-direction:column;align-items:center;gap:8px;font-weight:900;font-size:clamp(1rem,2.6vw,1.4rem)}
+.big img,.big .badge{width:clamp(64px,12vw,110px);height:clamp(64px,12vw,110px);font-size:2rem;animation:coin 6s ease-in-out infinite}
+@keyframes coin{0%,100%{transform:perspective(500px) rotateY(-14deg)}50%{transform:perspective(500px) rotateY(14deg) translateY(-4px)}}
+.big .n{font:700 clamp(2.6rem,9vw,4.6rem)/1 'Chakra Petch',sans-serif;direction:ltr;text-shadow:0 0 34px rgba(36,231,207,.45)}
+.info{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0 18px}
+.info span{padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.06);font-size:.82rem;font-weight:800;color:var(--muted)}
+.info b{color:var(--text)}
+h3{margin:18px 0 10px;font-size:1.05rem;color:var(--teal)}
+.tl{position:relative;padding:4px 0}
+.tl::before{content:"";position:absolute;top:0;bottom:0;left:50%;width:2px;background:linear-gradient(var(--teal),transparent);transform:translateX(-50%)}
+.ev{display:grid;grid-template-columns:1fr 54px 1fr;align-items:center;margin-bottom:8px;animation:rise .5s both}
+.ev .m{width:44px;height:44px;margin:0 auto;border-radius:50%;display:grid;place-items:center;font:700 .85rem 'Chakra Petch';background:#0b2c46;border:2px solid var(--teal);position:relative;z-index:1}
+.ev .c{padding:9px 12px;border-radius:14px;background:rgba(255,255,255,.05);font-weight:800;font-size:.9rem}
+.ev .c small{display:block;color:var(--muted);font-weight:700;font-size:.76rem;margin-top:2px}
+.ev.t1 .c{grid-column:1;text-align:right}.ev.t2 .c{grid-column:3;text-align:left}
+.ev.t1 .m,.ev.t2 .m{grid-column:2;grid-row:1}
+.ev.goal .c{background:linear-gradient(135deg,rgba(36,231,207,.16),rgba(255,255,255,.04))}
+.ev.red .m{border-color:#ff5d5d}.ev.yellow .m{border-color:#facc15}
+.half{grid-column:1/-1;text-align:center;margin:8px 0;font-weight:900;color:var(--gold);font-size:.85rem;position:relative;z-index:1}
+.half span{background:#082236;padding:4px 12px;border-radius:999px;border:1px solid rgba(245,201,92,.3)}
+.raw{max-height:340px;overflow:auto;border-radius:16px;background:rgba(0,0,0,.22);padding:6px}
+.raw div{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.05);font-size:.88rem}
+.raw div span:last-child{color:var(--muted);font-family:'Chakra Petch',monospace;font-size:.78rem;white-space:nowrap}
+.acts{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;margin-top:18px}
+.btn{border:0;padding:11px 16px;border-radius:13px;font-weight:900}
+.btn.red{background:rgba(239,68,68,.16);color:#ffb0b0}
+.btn.ghost{background:rgba(255,255,255,.07);color:var(--text)}
+.toast{position:fixed;left:50%;top:16px;z-index:80;transform:translate(-50%,-150%);transition:transform .4s cubic-bezier(.2,.9,.2,1.2);padding:12px 18px;border-radius:14px;
+  background:#0f3b5a;border:1px solid rgba(36,231,207,.35);font-weight:800;box-shadow:0 18px 40px rgba(0,0,0,.45);max-width:calc(100vw - 30px)}
+.toast.show{transform:translate(-50%,0)}
+.pin{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;background:rgba(2,10,20,.7);padding:16px}
+.pin.show{display:flex}
+.pin .box{width:min(420px,100%);padding:22px;text-align:center;animation:open .5s both}
+.pin input{width:100%;margin:14px 0;padding:14px;border-radius:14px;border:1px solid rgba(159,194,207,.25);background:#071b2f;color:#fff;font:700 1.3rem 'Chakra Petch';text-align:center;letter-spacing:.3em}
+.pin .row{display:flex;gap:10px;justify-content:center}
+@media(max-width:900px){.sites{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+  .site{padding:14px}.site .nm{font-size:.98rem}.site .sub{font-size:.68rem}.site .cnt{font-size:1.3rem}
+  .match{grid-template-columns:1fr auto 1fr;row-gap:6px}
+  .match .meta{grid-column:1/-1;text-align:center}
+  .tm{font-size:.92rem}.tm img,.badge{width:30px;height:30px}
+  .ev{grid-template-columns:1fr 46px 1fr}.ev .c{font-size:.82rem}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="glass">
+    <img id="lg" alt="">
+    <div><div class="k">دوري مرتقى التكتيكي الاحترافي</div><h1>سجل المباريات</h1></div>
+    <div class="live"><i></i>يتحدّث تلقائيًا</div>
+  </header>
+
+  <div class="sites" id="sites"></div>
+
+  <section id="list-sec" hidden>
+    <div class="bar">
+      <input id="q" type="search" placeholder="ابحث باسم فريق أو لاعب...">
+      <select id="tour"><option value="">كل البطولات</option></select>
+      <button class="pill on" data-f="">الكل</button><button class="pill" data-f="finished">منتهية</button><button class="pill" data-f="live">مباشرة</button>
+    </div>
+    <div id="list"></div>
+  </section>
+  <div class="hint" id="pick">اختر أحد الروابط بالأعلى لعرض سجل مبارياته.</div>
+</div>
+
+<div class="ov" id="ov"><div class="det glass" id="det"></div></div>
+<div class="pin" id="pin"><div class="box glass">
+  <div style="font-size:2rem">🔒</div><h2 style="margin:6px 0 0">حذف مباراة</h2>
+  <p style="color:var(--muted);margin:8px 0 0" id="pin-msg">أدخل رمز الحذف</p>
+  <input id="pin-in" type="password" inputmode="numeric" autocomplete="off">
+  <div class="row"><button class="btn red" id="pin-ok">حذف نهائيًا</button><button class="btn ghost" id="pin-no">إلغاء</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+  const API = '/api/matches';
+  const SITES = [
+    { id:'match-scoreboard6', name:'الناشئين', ic:'⚽', url:'murtqa-juniors.vercel.app' },
+    { id:'match-scoreboard7', name:'الناشئين • الجوكر', ic:'🃏', url:'murtqa-juniors-joker.vercel.app' },
+    { id:'match-scoreboard8', name:'البرنامجين', ic:'🏟️', url:'murtqa-programs.vercel.app' },
+    { id:'match-scoreboard9', name:'البرنامجين • الجوكر', ic:'🎴', url:'murtqa-programs-joker.vercel.app' },
+  ];
+  const A = window.MURTQA_ASSETS || { logos:{}, league:'' };
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const logo = (n, cls) => A.logos[n] ? `<img src="${A.logos[n]}" alt="">` : `<span class="badge ${cls||''}">${esc(String(n||'?').replace(/^ال/,'').charAt(0))}</span>`;
+  if (A.league) $('lg').src = A.league; else $('lg').remove();
+
+  let site = '', matches = [], filt = '', q = '', tour = '', counts = {};
+  const toast = (m) => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 3000); };
+  const dateKey = (d) => { const x = new Date(d); return isNaN(x) ? 'بدون تاريخ' : x.toLocaleDateString('ar-SA-u-ca-gregory', { weekday:'long', year:'numeric', month:'long', day:'numeric' }); };
+  const timeOf = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleTimeString('ar-SA', { hour:'numeric', minute:'2-digit' }); };
+  const status = (m) => {
+    if (m.status === 'finished') return '<span class="st fin">انتهت</span>';
+    const stale = Date.now() - new Date(m.updated || m.date).getTime() > 3 * 3600e3;
+    return stale ? '<span class="st open">لم تُغلق</span>' : '<span class="st live">مباشرة</span>';
+  };
+
+  function renderSites(){
+    $('sites').innerHTML = SITES.map((s, i) => `<button class="site ${s.id === site ? 'on' : ''}" data-s="${s.id}" style="--d:${i*.08}s">
+      <div class="cnt">${counts[s.id] ?? '·'}<small>مباراة</small></div><div class="ic">${s.ic}</div><div class="nm">${esc(s.name)}</div><div class="sub">${s.url}</div></button>`).join('');
+    $('sites').querySelectorAll('[data-s]').forEach(b => b.onclick = () => choose(b.dataset.s));
+  }
+  async function loadCounts(){
+    try{ const r = await fetch(API, { cache:'no-store' }); const j = await r.json(); counts = j.counts || {}; renderSites(); }catch(e){}
+  }
+  async function choose(id, keepHash){
+    site = id; renderSites();
+    $('pick').hidden = true; $('list-sec').hidden = false;
+    if (!keepHash) history.replaceState(null, '', '#' + id);
+    $('list').innerHTML = '<div class="empty">جاري التحميل...</div>';
+    await load();
+  }
+  async function load(){
+    if (!site) return;
+    try{
+      const r = await fetch(API + '?site=' + encodeURIComponent(site), { cache:'no-store' });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.status);
+      matches = j.matches || [];
+      counts[site] = matches.length; renderSites();
+      const tours = [...new Set(matches.map(m => m.tournament).filter(Boolean))];
+      $('tour').innerHTML = '<option value="">كل البطولات</option>' + tours.map(t => `<option ${t === tour ? 'selected' : ''}>${esc(t)}</option>`).join('');
+      renderList();
+      const open = $('ov').classList.contains('show') && $('det').dataset.id;
+      if (open){ const m = matches.find(x => x.id === open); if (m) detail(m, true); }
+    }catch(e){
+      $('list').innerHTML = `<div class="empty">تعذر تحميل السجل.<br><small>${esc(e.message)}</small></div>`;
+    }
+  }
+  function renderList(){
+    let ms = matches.filter(m => (!filt || (filt === 'live' ? m.status !== 'finished' : m.status === 'finished')) && (!tour || m.tournament === tour));
+    if (q){ const k = q.toLowerCase(); ms = ms.filter(m => [m.t1, m.t2, m.tournament, ...(m.events||[]).map(e => e.player)].join(' ').toLowerCase().includes(k)); }
+    if (!ms.length){ $('list').innerHTML = `<div class="empty">${matches.length ? 'لا توجد نتائج مطابقة.' : 'لا توجد مباريات مسجلة لهذا الرابط بعد.<br>تُضاف كل مباراة هنا تلقائيًا من لحظة بدايتها.'}</div>`; return; }
+    let html = '', last = '';
+    ms.forEach((m, i) => {
+      const d = dateKey(m.date);
+      if (d !== last){ html += `<div class="day">📅 ${esc(d)}</div>`; last = d; }
+      html += `<button class="match" data-id="${esc(m.id)}" style="animation-delay:${Math.min(i, 12) * .04}s">
+        <div class="tm">${logo(m.t1)}<span>${esc(m.t1)}</span></div>
+        <div class="sc">${m.s2} - ${m.s1}${m.pens ? `<small>ترجيح ${m.pens[0]}-${m.pens[1]}</small>` : ''}</div>
+        <div class="tm l"><span>${esc(m.t2)}</span>${logo(m.t2)}</div>
+        <div class="meta">${status(m)}<br>${esc(timeOf(m.date))}${m.tournament ? ' • ' + esc(m.tournament) : ''}</div></button>`;
+    });
+    $('list').innerHTML = html;
+    $('list').querySelectorAll('.match').forEach(b => b.onclick = () => { const m = matches.find(x => x.id === b.dataset.id); if (m) detail(m); });
+  }
+
+  const ICON = { goal:'⚽', yellow:'🟨', red:'🟥', penalty:'🎯', foul:'⚠️', card:'🎴' };
+  function detail(m, silent){
+    const det = $('det'); det.dataset.id = m.id;
+    const evs = (m.events || []).slice().sort((a, b) => (a.half - b.half) || (a.min - b.min));
+    let tl = '', h = 0;
+    evs.forEach((e, i) => {
+      if (e.half !== h){ h = e.half; tl += `<div class="ev"><div class="half"><span>${h === 2 ? 'الشوط الثاني' : 'الشوط الأول'}</span></div></div>`; }
+      const what = e.type === 'goal' ? (e.pts > 1 ? 'هدف مضاعف (x2)' : 'هدف') : e.type === 'card' ? (e.label || 'كرت') : e.type === 'yellow' ? 'بطاقة صفراء' : e.type === 'red' ? 'بطاقة حمراء' : e.type === 'penalty' ? 'ركلة جزاء' : e.type === 'foul' ? 'خطأ' : esc(e.label);
+      tl += `<div class="ev ${e.team === 2 ? 't2' : 't1'} ${e.type}" style="animation-delay:${Math.min(i, 20) * .03}s"><div class="m">${e.min ? e.min + "'" : '—'}</div>
+        <div class="c">${ICON[e.type] || '•'} ${esc(what)}${e.player ? `<small>${esc(e.player)}${e.star ? ' ⭐' : ''}</small>` : `<small>${esc(e.teamName || '')}</small>`}</div></div>`;
+    });
+    const raw = (m.log || []).slice().reverse().map(l => { const x = /^\[([^\]]+)\]\s*(.*)$/.exec(l) || [0, '', l]; return `<div><span>${esc(x[2])}</span><span>${esc(x[1])}</span></div>`; }).join('');
+    const w = m.s1 > m.s2 ? m.t1 : m.s2 > m.s1 ? m.t2 : (m.pens ? (m.pens[0] > m.pens[1] ? m.t1 : m.t2) : '');
+    det.innerHTML = `<div class="top"><div><b>${esc(m.tournament || 'مباراة')}</b> ${status(m)}</div><button class="x" id="cl">✕</button></div>
+      <div class="big"><div class="t">${logo(m.t1)}<span>${esc(m.t1)}</span></div><div class="n">${m.s2} - ${m.s1}</div><div class="t">${logo(m.t2)}<span>${esc(m.t2)}</span></div></div>
+      <div class="info"><span>📅 <b>${esc(dateKey(m.date))}</b></span><span>🕒 <b>${esc(timeOf(m.date))}</b></span>
+        ${w ? `<span>🏆 الفائز: <b>${esc(w)}</b></span>` : (m.status === 'finished' ? '<span>🤝 <b>تعادل</b></span>' : '')}
+        ${m.pens ? `<span>🥅 ترجيح <b>${m.pens[0]}-${m.pens[1]}</b></span>` : ''}${m.program ? `<span>📌 <b>${esc(m.program)}</b></span>` : ''}</div>
+      <h3>⚡ مجريات المباراة</h3>${tl ? `<div class="tl">${tl}</div>` : '<div class="empty" style="padding:20px">لا توجد أحداث مسجلة.</div>'}
+      <h3>📜 السجل الكامل</h3>${raw ? `<div class="raw">${raw}</div>` : '<div class="empty" style="padding:20px">السجل فارغ.</div>'}
+      <div class="acts"><button class="btn red" id="del">🗑 حذف المباراة من السجل</button><button class="btn ghost" id="cl2">رجوع</button></div>`;
+    if (!silent){ $('ov').classList.add('show'); $('ov').scrollTop = 0; history.replaceState(null, '', '#' + site + '/' + m.id); }
+    $('cl').onclick = $('cl2').onclick = close;
+    $('del').onclick = () => askPin(m);
+  }
+  function close(){ $('ov').classList.remove('show'); $('det').dataset.id = ''; history.replaceState(null, '', '#' + site); }
+  $('ov').addEventListener('click', e => { if (e.target === $('ov')) close(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape'){ $('pin').classList.remove('show'); close(); } });
+
+  function askPin(m){
+    const box = $('pin'), inp = $('pin-in'), msg = $('pin-msg');
+    msg.innerHTML = `حذف مباراة <b>${esc(m.t1)} ${m.s1} - ${m.s2} ${esc(m.t2)}</b> نهائيًا.<br>أدخل رمز الحذف:`;
+    try{ inp.value = sessionStorage.getItem('murtqa-pin') || ''; }catch(e){ inp.value = ''; }
+    box.classList.add('show'); setTimeout(() => inp.focus(), 50);
+    $('pin-no').onclick = () => box.classList.remove('show');
+    $('pin-ok').onclick = async () => {
+      const pin = inp.value.trim(); if (!pin){ inp.focus(); return; }
+      try{
+        const r = await fetch(API + `?site=${encodeURIComponent(site)}&id=${encodeURIComponent(m.id)}`, { method:'DELETE', headers:{ 'x-pin': pin } });
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 401){ msg.textContent = 'الرمز غير صحيح، حاول مرة أخرى.'; inp.select(); return; }
+        if (j.error === 'no-pin-configured'){ msg.textContent = 'لم يُضبط رمز الحذف بعد في إعدادات Vercel (DELETE_PIN).'; return; }
+        if (!r.ok) throw new Error(j.error || r.status);
+        try{ sessionStorage.setItem('murtqa-pin', pin); }catch(e){}
+        box.classList.remove('show'); close(); toast('✓ تم حذف المباراة'); load();
+      }catch(e){ msg.textContent = 'تعذر الحذف: ' + e.message; }
+    };
+  }
+
+  $('q').oninput = () => { q = $('q').value.trim(); renderList(); };
+  $('tour').onchange = () => { tour = $('tour').value; renderList(); };
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filt = b.dataset.f; document.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === b)); renderList(); });
+
+  renderSites(); loadCounts();
+  const hs = decodeURIComponent(location.hash.slice(1)).split('/');
+  if (SITES.some(s => s.id === hs[0])){
+    choose(hs[0], true).then(() => { if (hs[1]){ const m = matches.find(x => x.id === hs[1]); if (m) detail(m); } });
+  }
+  setInterval(() => { if (!document.hidden){ site ? load() : loadCounts(); } }, 15000);
+})();
+</script>
+</body>
