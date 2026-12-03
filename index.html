@@ -4442,7 +4442,7 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
   function minute(){ const e = S.el[S.half - 1] || 0; return (S.half === 2 ? HALF_MIN : 0) + Math.max(1, Math.ceil(e / 60)); }
   function ev(type, team, extra){
     const e = Object.assign({ type, team, teamName: team === 1 ? G.t1 : G.t2, half: S.half, min: minute() }, extra || {});
-    S.events.push(e); save(); return e;
+    S.events.push(e); save(); pushLog(e.type === 'goal'); return e;
   }
 
   function snapshot(){
@@ -4626,10 +4626,11 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
         whistle([.35, .35, .9]);
         try{ addLog(`⏱️ نهاية الشوط الأول (${G.s1} - ${G.s2})`); }catch(e){}
         const d = { t1: G.t1, t2: G.t2, s1: G.s1, s2: G.s2 };
-        showHalfOver(d); send({ type: 'PRO_HALF', d });
+        showHalfOver(d); send({ type: 'PRO_HALF', d }); pushLog(true);
       } else endMatch();
     }
     save();
+    if (G.running) pushLog(false);
   }
   setInterval(tick, 1000);
 
@@ -4645,6 +4646,40 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
     save();
   }
 
+  /* ================= central match log (murtqa-log.vercel.app) ================= */
+  const LOG_API = (() => { try{ return localStorage.getItem('m3p-log-api'); }catch(e){ return ''; } })() || 'https://murtqa-log.vercel.app/api/matches';
+  let lastPush = 0, pushTimer = 0;
+  function logRecord(status){
+    let lines = []; try{ lines = logEntries.slice(-500); }catch(e){}
+    return { id: S.id, date: new Date(+String(S.id).slice(1) || Date.now()).toISOString(), status, tournament: G.fullTitle, program: G.prog,
+      t1: G.t1, t2: G.t2, s1: G.s1, s2: G.s2, half: S.half, pens: S.pens && penWinner(S.pens) ? penScore(S.pens) : null, events: S.events, log: lines };
+  }
+  function worthLogging(){ return G.s1 + G.s2 > 0 || S.events.length > 0 || (S.el[0] || 0) + (S.el[1] || 0) >= 20 || S.full; }
+  function postLog(match, beacon){
+    if (!CFG.id || !(/^https:/.test(location.protocol) || /localhost|127\.0\.0\.1/.test(LOG_API))) return Promise.resolve(false);
+    const body = JSON.stringify({ site: CFG.id, match });
+    try{
+      if (beacon && navigator.sendBeacon){ navigator.sendBeacon(LOG_API, new Blob([body], { type: 'text/plain' })); return Promise.resolve(false); }
+      return fetch(LOG_API, { method: 'POST', headers: { 'content-type': 'text/plain' }, body, keepalive: body.length < 60000 }).then(r => r.ok).catch(() => false);
+    }catch(e){ return Promise.resolve(false); }
+  }
+  function pushLog(force, beacon){
+    if (!MAIN || !G.started || !worthLogging()) return;
+    const now = Date.now();
+    if (!force && now - lastPush < 12000){ clearTimeout(pushTimer); pushTimer = setTimeout(() => pushLog(true), 12000 - (now - lastPush)); return; }
+    lastPush = now; clearTimeout(pushTimer);
+    const id = S.id, fin = S.full;
+    const p = postLog(logRecord(fin ? 'finished' : 'live'), beacon);
+    if (fin && p) p.then(ok => { if (!ok) return; const L = league(); const m = L.matches.find(x => x.id === id); if (m && !m.uploaded){ m.uploaded = true; saveLeague(L); } });
+  }
+  function backfillLog(){
+    if (!MAIN) return;
+    league().matches.filter(m => !m.uploaded).forEach(m => {
+      postLog(Object.assign({ status: 'finished', program: '', half: 2, log: [] }, m)).then(ok => {
+        if (!ok) return; const L = league(); const x = L.matches.find(y => y.id === m.id); if (x){ x.uploaded = true; saveLeague(L); } });
+    });
+  }
+
   /* ================= league storage ================= */
   const LKEY = 'murtqa-league';
   function league(){ const l = store.get(LKEY, null); return l && Array.isArray(l.matches) ? l : { matches: [] }; }
@@ -4655,6 +4690,7 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
     const i = l.matches.findIndex(m => m.id === S.id);
     if (i >= 0) l.matches[i] = rec; else l.matches.push(rec);
     saveLeague(l); S.recorded = true;
+    pushLog(true);
   }
   function teamsList(){ let k = []; try{ k = Object.keys(TEAM_LOGOS); }catch(e){} return k; }
   function standings(matches){
@@ -4860,7 +4896,7 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
         closeOver(); send({ type: 'PRO_CLOSE' }); save();
       });
     };
-    const sync = () => { save(); send({ type: 'PRO_PENS', pens: S.pens, t1: G.t1, t2: G.t2 }); };
+    const sync = () => { save(); send({ type: 'PRO_PENS', pens: S.pens, t1: G.t1, t2: G.t2 }); if (S.pens && penWinner(S.pens) && S.full) recordMatch(); };
     sync(); draw();
   }
 
@@ -4991,7 +5027,8 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
     buildDock();
     updateHalfBadge();
     if (MAIN){
-      addEventListener('pagehide', save); addEventListener('beforeunload', save);
+      addEventListener('pagehide', () => { save(); pushLog(true, true); }); addEventListener('beforeunload', save);
+      setTimeout(backfillLog, 4000);
       document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
       const st = store.get(KEY, null);
       if (st && st.started && Date.now() - (st.t || 0) < 24 * 3600 * 1000){
