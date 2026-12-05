@@ -114,7 +114,7 @@ function cleanMatch(m) {
     t1: str(m.t1, 40), t2: str(m.t2, 40), s1: num(m.s1), s2: num(m.s2), half: num(m.half, 3) || 1,
     pens: Array.isArray(m.pens) && m.pens.length === 2 ? [num(m.pens[0]), num(m.pens[1])] : null,
     events: ev, log: Array.isArray(m.log) ? m.log.slice(-500).map((l) => str(l, 240)) : [],
-    edited: !!m.edited, manual: !!m.manual,
+    edited: !!m.edited, manual: !!m.manual, fixture: str(m.fixture, 30),
   };
 }
 

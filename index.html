@@ -2106,7 +2106,7 @@ body.scoreboard-mode #var-overlay{display:none !important;}
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="مرتقى جوكر">
+<meta name="apple-mobile-web-app-title" content="مرتقى الناشئين">
 <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
@@ -3701,7 +3701,7 @@ body.light-theme .goal-overlay.m3d-goal-live .goal-title{
     el.id = 'm3d-intro';
     el.innerHTML = '<div class="m3d-ring"></div>' +
       (src ? '<div class="m3d-coin"><img src="'+src+'" alt=""><img class="back" src="'+src+'" alt=""></div>' : '') +
-      '<h1>دوري مرتقى التكتيكي الاحترافي</h1><p>JOKER • برنامج الناشئين</p><div class="m3d-load"><i></i></div>';
+      '<h1>دوري مرتقى التكتيكي الاحترافي</h1><p>الموسم الرياضي • 2026</p><div class="m3d-load"><i></i></div>';
     document.body.appendChild(el);
     const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 1000); };
     el.addEventListener('click', close);
@@ -4326,12 +4326,41 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
 .m3p-screen-code{font:900 2.4rem 'Chakra Petch',monospace;letter-spacing:.25em;color:#5ff2de;text-align:center;margin:10px 0}
 .m3p-link{direction:ltr;word-break:break-all;font-size:.8rem;color:#93bcc6;text-align:center;margin-bottom:10px}
 #m3p-screen-badge{position:fixed!important;z-index:10006!important;top:10px;left:10px;padding:6px 12px;border-radius:999px;font:800 .8rem Tajawal,sans-serif;background:rgba(0,0,0,.45);color:#fff}
+/* ---------- lobby (public stats / operator schedule) ---------- */
+#m3p-lobby{position:fixed!important;inset:0!important;z-index:10008!important;display:none;flex-direction:column;
+  background:radial-gradient(900px 600px at 8% -10%,rgba(36,231,207,.16),transparent 58%),linear-gradient(145deg,#071b32,#06172a 56%,#030d18)}
+#m3p-lobby.show{display:flex}
+body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none!important}
+.lb-bar{display:flex;align-items:center;gap:12px;padding:10px 16px;background:rgba(4,18,31,.85);border-bottom:1px solid rgba(36,231,207,.18);flex-wrap:wrap}
+.lb-logo{width:40px;height:52px;object-fit:contain}
+.lb-jk{height:44px;border-radius:6px;transform:rotate(-8deg);box-shadow:0 0 0 2px rgba(245,201,92,.6),0 8px 16px rgba(0,0,0,.5)}
+.lb-ttl{display:flex;flex-direction:column;color:#fff;font-family:Tajawal,sans-serif}.lb-ttl small{color:#24e7cf;font-weight:900;font-size:.7rem}.lb-ttl b{font-size:1.15rem;font-weight:900}
+.lb-acts{margin-inline-start:auto;display:flex;gap:8px;flex-wrap:wrap}
+.lb-acts [hidden]{display:none!important}
+.lb-body{flex:1;position:relative;overflow:hidden}
+.lb-frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent}
+.lb-ops{position:absolute;inset:0;overflow:auto;padding:18px 16px 40px;max-width:980px;margin:0 auto;color:#eafffb;font-family:Tajawal,sans-serif}
+.lb-h{font-size:1.25rem;margin:10px 0 12px}
+.lb-empty{padding:40px 16px;text-align:center;color:#93bcc6;line-height:2;font-weight:700}
+.lb-fx{display:grid;grid-template-columns:1fr auto 1fr auto;gap:14px;align-items:center;padding:16px;border-radius:20px;margin-bottom:10px;
+  background:linear-gradient(135deg,rgba(245,201,92,.08),rgba(255,255,255,.035));border:1px solid rgba(245,201,92,.18);animation:m3pIn .5s both}
+.lb-fx.soon{border-color:#f5c95c;box-shadow:0 0 0 2px rgba(245,201,92,.25),0 20px 40px -20px rgba(0,0,0,.6)}
+.lb-fx.done{opacity:.55;grid-template-columns:1fr auto 1fr auto;padding:10px 14px}
+.lb-tm{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-size:1.05rem}
+.lb-tm img{width:64px;height:64px;object-fit:contain}
+.lb-mid{text-align:center;color:#cfe;font-weight:800;font-size:.9rem;line-height:1.6}
+.lb-vs{font:700 1.6rem 'Chakra Petch',sans-serif;color:#f5c95c}
+.lb-time{font:700 1.1rem 'Chakra Petch',sans-serif;color:#5ff2de}
+.lb-go{padding:14px 18px!important;font-size:1rem!important}
+.lb-resume{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 16px;border-radius:16px;margin-bottom:14px;background:rgba(36,231,207,.1);border:1px solid rgba(36,231,207,.3)}
+#selection-screen,#program-screen{display:none!important}
+@media(max-width:700px){.lb-fx{grid-template-columns:1fr auto 1fr}.lb-go{grid-column:1/-1}.lb-acts{width:100%;justify-content:center}.lb-tm img{width:48px;height:48px}}
 </style>
 
 <script id="m3p-script">
 (function(){
   'use strict';
-  const CFG = {"id": "match-scoreboard7", "label": "الناشئين • JOKER", "short": "مرتقى جوكر", "joker": true};
+  const CFG = {"id": "match-scoreboard7", "label": "الناشئين", "short": "مرتقى الناشئين", "joker": true};
   const qs = new URLSearchParams(location.search);
   const MODE = qs.get('mode') || '';
   if (MODE === 'remote') return;
@@ -4504,7 +4533,7 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
     wrap('startSelectedMatch', function(o, a){
       if (!startAllowed()){ askStartCode(() => window.startSelectedMatch()); return; }
       const r = o.apply(this, a);
-      if (G.started && (G.t1 !== G.t2) && Date.now() - (S.born || 0) > 1500){ S = fresh(); S.born = Date.now(); updateHalfBadge(); whistle([.5]); save(); }
+      if (G.started && (G.t1 !== G.t2) && Date.now() - (S.born || 0) > 1500){ S = fresh(); S.born = Date.now(); S.fixture = pendingFixture; pendingFixture = ''; if (window.selectedProgram){ const ttl = $('main-title-display'); if (ttl) ttl.textContent = G.fullTitle; } updateHalfBadge(); whistle([.5]); save(); pushLog(true); }
       return r;
     });
     wrap('addScore', function(o, a){
@@ -4599,11 +4628,11 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
     const sub = winner ? `🏆 الفائز: ${esc(winner === 1 ? d.t1 : d.t2)}` : 'تعادل';
     o.innerHTML = `<div class="kick">صافرة النهاية</div><h1>نهاية المباراة</h1>${scoreHtml(d, winner)}<div class="sub">${sub}</div>
       <div class="acts"><button class="m3p-btn gold" data-a="rep">📄 تقرير المباراة</button>${winner ? '' : '<button class="m3p-btn teal" data-a="pen">🥅 ركلات الترجيح</button>'}
-      <button class="m3p-btn" data-a="lg">🏆 جدول الدوري</button><button class="m3p-btn" data-a="close">إغلاق</button></div>`;
+      <button class="m3p-btn" data-a="lg">🏆 جدول الدوري</button><button class="m3p-btn teal" data-a="lobby">🗓️ المباريات المجدولة</button><button class="m3p-btn" data-a="close">إغلاق</button></div>`;
     o.classList.add('show');
     o.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
       closeOver(); send({ type: 'PRO_CLOSE' });
-      if (b.dataset.a === 'rep') openReport(); if (b.dataset.a === 'pen') openPens(); if (b.dataset.a === 'lg') openLeague();
+      if (b.dataset.a === 'rep') openReport(); if (b.dataset.a === 'pen') openPens(); if (b.dataset.a === 'lg') openLeague(); if (b.dataset.a === 'lobby'){ store.del(KEY); showLobby('ops'); }
     });
     setTimeout(() => {
       try{
@@ -4654,10 +4683,10 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
   function startAllowed(){ return !!authTok() || Date.now() - offlineOk < 5000; }
   async function sha256(s){ try{ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('murtqa|' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }catch(e){ return ''; } }
   function askStartCode(then){
-    const b = modal('m3p-code', '🔐 رمز بدء المباراة');
-    b.innerHTML = `<p style="margin:0 0 6px;line-height:1.8">لا تبدأ المباراة إلا برمز سري من إدارة الدوري.</p><p class="m3p-muted" id="m3p-cmsg" style="margin:0">يُطلب الرمز مرة كل 14 ساعة على هذا الجهاز.</p>
+    const b = modal('m3p-code', '🔐 دخول مشغّل المباريات');
+    b.innerHTML = `<p style="margin:0 0 6px;line-height:1.8">أدخل الرمز السري لعرض المباريات المجدولة وبدئها.</p><p class="m3p-muted" id="m3p-cmsg" style="margin:0">يُطلب الرمز مرة كل 14 ساعة على هذا الجهاز.</p>
       <input id="m3p-cin" type="password" autocomplete="off" style="width:100%;margin:14px 0;padding:14px;border-radius:14px;font:700 1.3rem 'Chakra Petch',monospace;text-align:center;letter-spacing:.3em;background:#071b2f;color:#fff;border:1px solid rgba(159,194,207,.3)">
-      <div class="m3p-row"><button class="m3p-btn gold" id="m3p-cok">▶ بدء المباراة</button><button class="m3p-btn" id="m3p-cno">إلغاء</button></div>`;
+      <div class="m3p-row"><button class="m3p-btn gold" id="m3p-cok">دخول</button><button class="m3p-btn" id="m3p-cno">إلغاء</button></div>`;
     const inp = $('m3p-cin'), msg = $('m3p-cmsg'), m = $('m3p-code'); setTimeout(() => inp.focus(), 60);
     const go = async () => {
       const code = inp.value.trim(); if (!code) return;
@@ -4710,9 +4739,9 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
   function logRecord(status){
     let lines = []; try{ lines = logEntries.slice(-500); }catch(e){}
     return { id: S.id, date: new Date(+String(S.id).slice(1) || Date.now()).toISOString(), status, tournament: G.fullTitle, program: G.prog,
-      t1: G.t1, t2: G.t2, s1: G.s1, s2: G.s2, half: S.half, pens: S.pens && penWinner(S.pens) ? penScore(S.pens) : null, events: S.events, log: lines };
+      t1: G.t1, t2: G.t2, s1: G.s1, s2: G.s2, half: S.half, pens: S.pens && penWinner(S.pens) ? penScore(S.pens) : null, events: S.events, log: lines, fixture: S.fixture || '' };
   }
-  function worthLogging(){ return G.s1 + G.s2 > 0 || S.events.length > 0 || (S.el[0] || 0) + (S.el[1] || 0) >= 20 || S.full; }
+  function worthLogging(){ return !!S.fixture || G.s1 + G.s2 > 0 || S.events.length > 0 || (S.el[0] || 0) + (S.el[1] || 0) >= 20 || S.full; }
   function postLog(match, beacon){
     if (!CFG.id || !(/^https:/.test(location.protocol) || /localhost|127\.0\.0\.1/.test(LOG_API))) return Promise.resolve(false);
     const tk = authTok();
@@ -5083,6 +5112,106 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
     }
   }
 
+  /* ================= LOBBY: public = stats only, operator (code) = scheduled matches ================= */
+  const SLUGS = { 'match-scoreboard6': 'juniors', 'match-scoreboard7': 'juniors-joker', 'match-scoreboard8': 'programs', 'match-scoreboard9': 'programs-joker' };
+  let pendingFixture = '', lobbyMode = '';
+  function lobbyEl(){
+    let L = $('m3p-lobby');
+    if (!L){
+      L = document.createElement('div'); L.id = 'm3p-lobby';
+      L.innerHTML = `<div class="lb-bar"><img class="lb-logo" alt=""><div class="lb-ttl"><small>دوري مرتقى التكتيكي الاحترافي</small><b>${esc(CFG.short || 'دوري مرتقى')}</b></div>${CFG.joker && typeof ORIGINAL_CARD_IMAGES !== 'undefined' && ORIGINAL_CARD_IMAGES.joker ? `<img class="lb-jk" src="${ORIGINAL_CARD_IMAGES.joker}" alt="">` : ''}
+        <div class="lb-acts"><button class="m3p-btn" data-lb="stats">📊 الإحصائيات</button><button class="m3p-btn teal" data-lb="ops">🗓️ المباريات المجدولة</button><button class="m3p-btn gold" data-lb="login">🔐 دخول مشغّل المباريات</button><button class="m3p-btn" data-lb="logout">خروج</button></div></div>
+        <div class="lb-body"><iframe class="lb-frame" title="إحصائيات الدوري" loading="lazy"></iframe><div class="lb-ops"></div></div>`;
+      document.body.appendChild(L);
+      const lg = document.querySelector('.league-mark'); if (lg) L.querySelector('.lb-logo').src = lg.src;
+      L.addEventListener('click', e => {
+        const b = e.target.closest('[data-lb]'); if (!b) return;
+        const k = b.dataset.lb;
+        if (k === 'stats') showLobby('public');
+        else if (k === 'ops') showLobby('ops');
+        else if (k === 'login') askStartCode(() => showLobby('ops'), true);
+        else if (k === 'logout'){ store.del('m3p-auth'); toast('تم تسجيل الخروج'); showLobby('public'); }
+      });
+    }
+    return L;
+  }
+  function showLobby(mode){
+    if (!MAIN) return;
+    const L = lobbyEl();
+    const authed = !!authTok();
+    if (mode === 'ops' && !authed){ askStartCode(() => showLobby('ops'), true); mode = 'public'; }
+    lobbyMode = mode;
+    L.classList.add('show'); document.body.classList.add('m3p-lobby-on');
+    L.querySelector('[data-lb=login]').hidden = authed;
+    L.querySelector('[data-lb=logout]').hidden = !authed;
+    L.querySelector('[data-lb=ops]').hidden = !authed || mode === 'ops';
+    L.querySelector('[data-lb=stats]').hidden = mode === 'public';
+    const fr = L.querySelector('.lb-frame'), ops = L.querySelector('.lb-ops');
+    if (mode === 'public'){
+      ops.style.display = 'none'; fr.style.display = 'block';
+      const src = LOG_BASE + '/' + (SLUGS[CFG.id] || '');
+      if (fr.getAttribute('src') !== src) fr.setAttribute('src', src);
+    } else { fr.style.display = 'none'; ops.style.display = 'block'; renderOps(ops); }
+  }
+  function hideLobby(){ const L = $('m3p-lobby'); if (L) L.classList.remove('show'); document.body.classList.remove('m3p-lobby-on'); }
+  const dayStr = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleDateString('ar-SA-u-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long' }); };
+  const timeStr = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleTimeString('ar-SA', { hour: 'numeric', minute: '2-digit' }); };
+  async function renderOps(box){
+    box.innerHTML = '<div class="lb-empty">جاري تحميل المباريات المجدولة...</div>';
+    let fixtures = [], played = new Set();
+    try{
+      const [c, m] = await Promise.all([
+        fetch(LOG_BASE + '/api/config?site=' + encodeURIComponent(CFG.id), { cache: 'no-store' }).then(r => r.json()),
+        fetch(LOG_BASE + '/api/matches?site=' + encodeURIComponent(CFG.id), { cache: 'no-store' }).then(r => r.json()),
+      ]);
+      if (c.cfg){ remoteCfg = c.cfg; store.set('m3p-cfg', c.cfg); applyCfg(c.cfg); }
+      fixtures = (c.fixtures || []).filter(f => !f.site || f.site === CFG.id);
+      (m.matches || []).forEach(x => { if (x.fixture) played.add(x.fixture); });
+      store.set('m3p-fx', fixtures);
+    }catch(e){ fixtures = store.get('m3p-fx', []); }
+    fixtures.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const now = Date.now();
+    const saved = store.get(KEY, null);
+    let html = '';
+    if (saved && saved.started && !(saved.S || {}).full && Date.now() - (saved.t || 0) < 24 * 3600e3){
+      html += `<div class="lb-resume"><div>⏸️ مباراة لم تكتمل: <b>${esc(saved.selectedTeam1)} ${saved.score1} - ${saved.score2} ${esc(saved.selectedTeam2)}</b> <span class="m3p-muted">• الوقت ${fmt(+saved.timeLeft || 0)}</span></div>
+        <div class="m3p-row"><button class="m3p-btn gold" data-resume="1">▶ استكمال</button><button class="m3p-btn" data-resume="0">تجاهل</button></div></div>`;
+    }
+    const upcoming = fixtures.filter(f => !played.has(f.id) && new Date(f.date).getTime() > now - 12 * 3600e3);
+    const done = fixtures.filter(f => played.has(f.id)).slice(-6).reverse();
+    html += `<h2 class="lb-h">🗓️ المباريات المجدولة</h2>`;
+    if (!upcoming.length) html += `<div class="lb-empty">لا توجد مباريات مجدولة لهذا الرابط.<br><span class="m3p-muted">يضيفها مسؤول النظام أو إدارة الدوري من صفحة الإحصائيات ← 📅 القادمة.</span></div>`;
+    upcoming.forEach((f, i) => {
+      const t = new Date(f.date).getTime(), soon = t - now < 3 * 3600e3;
+      html += `<div class="lb-fx ${soon ? 'soon' : ''}" style="animation-delay:${i * .05}s">
+        <div class="lb-tm"><img src="${esc(TEAM_LOGOS[f.t1] || '')}" alt=""><b>${esc(f.t1)}</b></div>
+        <div class="lb-mid"><div class="lb-vs">VS</div><div>${esc(dayStr(f.date))}</div><div class="lb-time">${esc(timeStr(f.date))}</div>
+          ${f.tournament || f.program || f.venue ? `<div class="m3p-muted">${[f.program, f.tournament, f.venue && '📍 ' + f.venue].filter(Boolean).map(esc).join(' • ')}</div>` : ''}</div>
+        <div class="lb-tm"><img src="${esc(TEAM_LOGOS[f.t2] || '')}" alt=""><b>${esc(f.t2)}</b></div>
+        <button class="m3p-btn gold lb-go" data-fx="${esc(f.id)}">▶ بدء المباراة</button></div>`;
+    });
+    if (done.length) html += `<h2 class="lb-h" style="opacity:.7">✅ لُعبت</h2>` + done.map(f => `<div class="lb-fx done"><div class="lb-tm"><b>${esc(f.t1)}</b></div><div class="lb-mid">${esc(dayStr(f.date))}</div><div class="lb-tm"><b>${esc(f.t2)}</b></div><span class="m3p-muted">انتهت</span></div>`).join('');
+    box.innerHTML = html;
+    box.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => startFixture(fixtures.find(f => f.id === b.dataset.fx)));
+    box.querySelectorAll('[data-resume]').forEach(b => b.onclick = () => { if (b.dataset.resume === '1'){ hideLobby(); restore(saved); } else { store.del(KEY); renderOps(box); } });
+  }
+  function setSelect(id, val){
+    const s = $(id); if (!s || !val) return;
+    if (![...s.options].some(o => o.value === val)){ const o = document.createElement('option'); o.value = o.textContent = val; s.appendChild(o); }
+    s.value = val;
+  }
+  function startFixture(f){
+    if (!f) return;
+    if (!authTok() && Date.now() - offlineOk > 5000){ askStartCode(() => startFixture(f), true); return; }
+    setSelect('select-tournament', f.tournament || 'دوري مرتقى التكتيكي');
+    setSelect('select-team-1', f.t1); setSelect('select-team-2', f.t2);
+    if (typeof window.chooseProgram === 'function'){ window.chooseProgram(f.program || 'مرتقى الشباب'); }
+    pendingFixture = f.id;
+    hideLobby();
+    window.startSelectedMatch();
+    if (!G.started){ pendingFixture = ''; showLobby('ops'); }
+  }
+
   /* ================= boot ================= */
   function boot(){
     buildDock();
@@ -5092,15 +5221,9 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
       setTimeout(backfillLog, 4000);
       syncCfg(); setInterval(syncCfg, 5 * 60e3);
       document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-      const st = store.get(KEY, null);
-      if (st && st.started && Date.now() - (st.t || 0) < 24 * 3600 * 1000){
-        const S2 = st.S || {};
-        const half = S2.full ? 'انتهت' : (S2.half === 2 ? 'الشوط الثاني' : 'الشوط الأول');
-        setTimeout(async () => {
-          const yes = await ask('مباراة محفوظة', `وجدنا مباراة لم تُغلق:<br><b style="font-size:1.3rem">${esc(st.selectedTeam1)} ${st.score1} - ${st.score2} ${esc(st.selectedTeam2)}</b><br><span class="m3p-muted">${st.program ? esc(st.program) + ' — ' : ''}${esc(st.tournamentTitle)} • ${half} • الوقت ${fmt(+st.timeLeft || 0)}</span>`, '▶ استكمال المباراة', 'مباراة جديدة');
-          if (yes) restore(st); else store.del(KEY);
-        }, 900);
-      }
+      // no free match setup: public sees stats, the operator (with code) sees the scheduled matches
+      showLobby(authTok() ? 'ops' : 'public');
+      wrap('backToSelection', function(o, a){ showLobby(authTok() ? 'ops' : 'public'); });
     }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true }); else boot();

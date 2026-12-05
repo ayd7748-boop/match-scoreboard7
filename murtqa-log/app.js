@@ -487,10 +487,11 @@ function editTeam(n){
 function vFixtures(){
   const now = Date.now();
   const fx = S.fixtures.filter(f => !f.site || f.site === S.site).sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  const up = fx.filter(f => new Date(f.date).getTime() > now - 3 * 3600e3), past = fx.filter(f => !up.includes(f));
+  const played = new Set(S.matches.map(m => m.fixture).filter(Boolean));
+  const up = fx.filter(f => !played.has(f.id) && new Date(f.date).getTime() > now - 3 * 3600e3), past = fx.filter(f => !up.includes(f));
   const card = (f, i) => `<div class="fx" style="animation-delay:${i * .05}s"><div class="tm">${logo(f.t1)}<span>${esc(f.t1)}</span></div><div class="vs">VS<div class="note" style="font-family:Tajawal">${esc(dateKey(f.date))}<br>${esc(timeOf(f.date))}</div></div>
     <div class="tm l"><span>${esc(f.t2)}</span>${logo(f.t2)}</div><div class="cd" data-cd="${esc(f.date)}"></div>
-    ${f.tournament || f.venue || f.note ? `<div class="note" style="grid-column:1/-1;text-align:center">${[f.tournament, f.venue && '📍 ' + f.venue, f.note].filter(Boolean).map(esc).join(' • ')}</div>` : ''}
+    ${f.tournament || f.program || f.venue || f.note ? `<div class="note" style="grid-column:1/-1;text-align:center">${[f.program, f.tournament, f.venue && '📍 ' + f.venue, f.note].filter(Boolean).map(esc).join(' • ')}${played.has(f.id) ? ' • ✅ لُعبت' : ''}</div>` : ''}
     ${can('manager') ? `<div class="row" style="grid-column:1/-1;justify-content:center"><button class="btn sm" data-ef="${esc(f.id)}">✏️ تعديل</button><button class="btn sm" data-df="${esc(f.id)}">🎨 ملصق</button><button class="btn sm red" data-xf="${esc(f.id)}">🗑</button></div>` : ''}</div>`;
   let html = `<div class="sec-title"><h2>📅 المباريات القادمة</h2>${can('manager') ? '<button class="btn gold sm" id="add-f">➕ موعد مباراة</button>' : ''}</div>`;
   html += up.length ? up.map(card).join('') : '<div class="empty">لا توجد مواعيد قادمة.</div>';
@@ -520,13 +521,14 @@ function editFixture(f){
   const sh = sheet2(`<h2 style="margin:0 0 12px">${isNew ? '➕ موعد مباراة' : '✏️ تعديل الموعد'}</h2>
     <div class="fld"><label>التاريخ والوقت</label><input type="datetime-local" id="f-date" value="${localDT(f.date)}"></div>
     <div class="grid2" style="margin-top:8px"><div class="fld"><label>الفريق الأول</label><select id="f-t1">${teamOptions(f.t1)}</select></div><div class="fld"><label>الفريق الثاني</label><select id="f-t2">${teamOptions(f.t2)}</select></div></div>
-    <div class="fld" style="margin-top:8px"><label>البطولة</label><input id="f-tour" value="${esc(f.tournament)}"></div>
+    <div class="grid2" style="margin-top:8px"><div class="fld"><label>البطولة</label><input id="f-tour" value="${esc(f.tournament)}"></div>
+      ${(SITES.find(s => s.id === (f.site || S.site)) || {}).prog.length > 1 ? `<div class="fld"><label>البرنامج</label><select id="f-prog">${['مرتقى الشباب','مرتقى الناشئين'].map(p => `<option ${f.program === p ? 'selected' : ''}>${p}</option>`).join('')}</select></div>` : '<div></div>'}</div>
     <div class="grid2" style="margin-top:8px"><div class="fld"><label>الملعب (اختياري)</label><input id="f-venue" value="${esc(f.venue)}"></div><div class="fld"><label>ملاحظة (اختياري)</label><input id="f-note" value="${esc(f.note)}"></div></div>
     <div class="row" style="margin-top:14px"><button class="btn gold" id="f-save">💾 حفظ</button><button class="btn" data-close>إلغاء</button></div>`);
   $('#f-save', sh).onclick = async () => {
     const t1 = $('#f-t1', sh).value, t2 = $('#f-t2', sh).value; if (t1 === t2){ toast('اختر فريقين مختلفين'); return; }
     const d = new Date($('#f-date', sh).value); if (isNaN(d)){ toast('حدد التاريخ'); return; }
-    const nf = Object.assign({}, f, { id: f.id || ('f' + Date.now()), date:d.toISOString(), t1, t2, tournament:$('#f-tour', sh).value.trim(), venue:$('#f-venue', sh).value.trim(), note:$('#f-note', sh).value.trim(), site:f.site || S.site });
+    const nf = Object.assign({}, f, { id: f.id || ('f' + Date.now()), date:d.toISOString(), t1, t2, tournament:$('#f-tour', sh).value.trim(), program:($('#f-prog', sh) || {}).value || '', venue:$('#f-venue', sh).value.trim(), note:$('#f-note', sh).value.trim(), site:f.site || S.site });
     const list = S.fixtures.filter(x => x.id !== nf.id).concat(nf);
     closeSheet2(); await saveFixtures(list);
   };
