@@ -170,9 +170,8 @@ function pickImage(size){
 
 /* ---------------- sites & tabs ---------------- */
 function siteBadge(s){
-  const P = A.programs || {};
-  const logos = s.prog.map(k => P[k] ? `<img class="prog" src="${P[k]}" alt="">` : '').join('');
-  return `<div class="ic">${logos || '⚽'}${s.joker && A.joker ? `<img class="jk" src="${A.joker}" alt="" title="بالكروت الخاصة">` : ''}</div>`;
+  // no program logo / joker mark on the cards; the joker links get a small text tag so the cards stay distinguishable
+  return s.joker ? '<div class="tag">مع الكروت الخاصة</div>' : '<div class="tag plain">بدون كروت خاصة</div>';
 }
 function siteLabel(id){ const s = SITES.find(x => x.id === id) || {}; return s.name || ''; }
 function renderSites(){

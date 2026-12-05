@@ -223,3 +223,6 @@ h3{margin:18px 0 10px;font-size:1.02rem;color:var(--teal)}
 .hdr-badge{display:inline-flex;vertical-align:middle;margin-inline-start:6px}
 .ic.sm{height:40px!important;display:inline-flex;align-items:center;gap:6px}.ic.sm .prog{height:40px!important}.ic.sm .jk{height:38px!important}
 .site .ic.sm{height:40px}
+
+.site .tag{display:inline-block;margin-top:2px;padding:3px 10px;border-radius:999px;font-weight:900;font-size:.72rem;background:rgba(245,201,92,.14);color:var(--gold)}
+.site .tag.plain{background:rgba(36,231,207,.1);color:var(--teal)}
