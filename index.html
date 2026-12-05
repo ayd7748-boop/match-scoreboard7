@@ -5066,7 +5066,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   function fullState(){
     return { type: 'STATE_UPDATE', tournamentTitle: G.title, selectedTeam1: G.t1, selectedTeam2: G.t2, score1: G.s1, score2: G.s2, timeLeft: G.left,
       timeStr: fmt(G.left), activeCardTeam1: (() => { try{ return activeCardTeam1; }catch(e){ return ''; } })(),
-      activeCardTeam2: (() => { try{ return activeCardTeam2; }catch(e){ return ''; } })(), isMatchStarted: G.started };
+      activeCardTeam2: (() => { try{ return activeCardTeam2; }catch(e){ return ''; } })(), isMatchStarted: G.started && !S.full, full: !!S.full };
   }
   if (MAIN){
     try{
@@ -5087,9 +5087,10 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   }
   /* permanent TV link: the device running the match registers a fixed id per program */
   let livePeer = null, liveRetry = 0;
+  const LIVE_ID = 'murtqa-live-' + String(CFG.id || 'x').toLowerCase() + (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? '-dev' : '');
   function startLive(){
     if (!MAIN || livePeer || typeof Peer === 'undefined') return;
-    livePeer = new Peer('murtqa-live-' + String(CFG.id || 'x').toLowerCase());
+    livePeer = new Peer(LIVE_ID);
     livePeer.on('connection', attachScreen);
     livePeer.on('disconnected', () => { try{ livePeer.reconnect(); }catch(e){} });
     livePeer.on('error', (e) => {
@@ -5137,7 +5138,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   }
   if (BOARD && (qs.get('screen') || qs.get('live'))){
     const code = (qs.get('screen') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-    const target = code ? 'murtqa-screen-' + code.toLowerCase() : 'murtqa-live-' + String(CFG.id || 'x').toLowerCase();
+    const target = code ? 'murtqa-screen-' + code.toLowerCase() : LIVE_ID;
     const badge = document.createElement('div'); badge.id = 'm3p-screen-badge'; badge.textContent = '🔴 جاري الاتصال...';
     const wait = document.createElement('div'); wait.id = 'm3p-wait';
     const lg = document.querySelector('.league-mark');
@@ -5147,7 +5148,9 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     const onData = (d) => {
       if (!d) return;
       if (String(d.type).startsWith('PRO_')) onPro(d); else { try{ handleAudienceMessage(d); }catch(e){} }
-      if (d.type === 'STATE_UPDATE'){ started = !!d.isMatchStarted; setWait(!started, 'بانتظار بدء المباراة...'); }
+      if (d.type === 'STATE_UPDATE'){ started = !!d.isMatchStarted && !d.full; }
+      if (d.type === 'PRO_FULL'){ started = false; setTimeout(() => setWait(!started, 'بانتظار المباراة القادمة...'), 15000); return; }
+      if (d.type === 'STATE_UPDATE' || d.type === 'PRO_STATE'){ if (boardFull) started = false; setWait(!started, boardFull ? 'بانتظار المباراة القادمة...' : 'بانتظار بدء المباراة...'); }
     };
     const connect = () => {
       if (typeof Peer === 'undefined'){ badge.textContent = 'تعذر تحميل خدمة الربط'; return; }
