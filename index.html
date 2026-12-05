@@ -4313,6 +4313,7 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
 
 /* toast */
 #m3p-ask{z-index:10040!important}
+@media (pointer:coarse){.btn-ref,.btn-card-action,.reset-btn,.btn-decision,.btn-change-teams{min-height:48px!important}#m3p-dock button{min-height:44px}}
 #m3p-ask .m3p-panel,#m3p-inst .m3p-panel{width:min(560px,100%)}
 #m3p-screen .m3p-panel{width:min(640px,100%)}
 .m3p-panel::-webkit-scrollbar{width:8px;height:0}.m3p-panel::-webkit-scrollbar-thumb{background:rgba(36,231,207,.35);border-radius:8px}
@@ -5107,7 +5108,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       const mb = document.createElement('button'); mb.className = 'm3p-min-btn'; mb.type = 'button'; mb.textContent = '–'; mb.title = 'تصغير';
       rp.appendChild(mb);
       const apply = (v) => { rp.classList.toggle('m3p-min', v); mb.textContent = v ? '+' : '–'; };
-      apply(store.get('m3p-rp-min', innerWidth < 700));
+      apply(store.get('m3p-rp-min', innerWidth < 1200 || matchMedia('(pointer:coarse)').matches));
       mb.onclick = () => { const v = !rp.classList.contains('m3p-min'); apply(v); store.set('m3p-rp-min', v); };
     }
   }
