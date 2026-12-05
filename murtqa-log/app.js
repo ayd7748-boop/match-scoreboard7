@@ -830,6 +830,19 @@ async function drawDesign(){
   }
 }
 
+/* ---------------- day / night ---------------- */
+function applyTheme(mode, save){
+  const light = mode === 'light';
+  document.documentElement.classList.toggle('light', light);
+  const b = $('#theme-btn'); if (b) b.innerHTML = light ? '🌙 ليلي' : '☀️ نهاري';
+  const mt = document.querySelector('meta[name=theme-color]'); if (mt) mt.content = light ? '#f4fbfa' : '#071b32';
+  const lg = $('#lg'); if (lg && A.league) lg.src = (light && A.leagueDark) ? A.leagueDark : A.league;
+  if (save){ try{ localStorage.setItem('mlog-theme', mode); }catch(e){} }
+}
+applyTheme(document.documentElement.classList.contains('light') ? 'light' : 'dark');
+$('#theme-btn').onclick = () => applyTheme(document.documentElement.classList.contains('light') ? 'dark' : 'light', true);
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => { let saved = null; try{ saved = localStorage.getItem('mlog-theme'); }catch(err){} if (!saved) applyTheme(e.matches ? 'light' : 'dark'); });
+
 /* ---------------- boot ---------------- */
 if (A.league) $('#lg').src = A.league; else $('#lg').remove();
 renderSites(); renderAuth();

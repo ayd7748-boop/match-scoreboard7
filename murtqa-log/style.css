@@ -229,3 +229,48 @@ h3{margin:18px 0 10px;font-size:1.02rem;color:var(--teal)}
 
 .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 @media(max-width:640px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* =================== LIGHT (day) THEME =================== */
+html.light{color-scheme:light}
+html.light body{--text:#15302a;--muted:#5d7a78;--line:rgba(16,60,70,.12);--teal:#0e9f8c;--teal2:#0b8574;--gold:#b78516;--gold2:#8f6510;
+  color:var(--text);background:radial-gradient(900px 600px at 8% -10%,rgba(36,231,207,.18),transparent 58%),radial-gradient(800px 600px at 102% 100%,rgba(245,201,92,.16),transparent 56%),linear-gradient(145deg,#f4fbfa,#eaf4f2 56%,#e3eeec);background-attachment:fixed}
+html.light body::before{background:linear-gradient(90deg,rgba(16,60,70,.05) 1px,transparent 1px),linear-gradient(rgba(16,60,70,.05) 1px,transparent 1px);background-size:42px 42px}
+html.light .glass{background:linear-gradient(145deg,rgba(255,255,255,.92),rgba(246,252,251,.86));border-color:rgba(16,60,70,.1);box-shadow:0 24px 60px -24px rgba(16,60,70,.25),inset 0 1px 0 #fff}
+html.light input,html.light select,html.light textarea{background:#fff;color:var(--text);border-color:rgba(16,60,70,.18)}
+html.light .hdr img{filter:drop-shadow(0 6px 14px rgba(16,60,70,.25))}
+html.light .site{background:linear-gradient(150deg,#ffffff,#f1f9f8);border-color:rgba(14,159,140,.18)}
+html.light .site:hover{box-shadow:0 24px 50px -16px rgba(16,60,70,.3)}
+html.light .tab{color:var(--muted)}
+html.light .tab.on,html.light .pill.on,html.light .btn.teal{background:linear-gradient(135deg,#19c7b0,#0e9f8c);color:#fff}
+html.light .tab.priv{color:var(--gold)}
+html.light .tab.priv.on,html.light .btn.gold,html.light .auth.on{background:linear-gradient(135deg,#f5c95c,#d99a22);color:#2a1c00}
+html.light .pill,html.light .btn{background:rgba(16,60,70,.07);color:var(--text)}
+html.light .btn.red{background:rgba(239,68,68,.12);color:#b42323}
+html.light .auth{background:rgba(183,133,22,.08);border-color:rgba(183,133,22,.35)}
+html.light .match,html.light .tbl td,html.light .pl,html.light .raw,html.light .card-box,html.light .tpl,html.light .ev .c,html.light .info span,html.light .evrow,html.light .prow{background:rgba(16,60,70,.045);border-color:rgba(16,60,70,.08)}
+html.light .match:hover,html.light .tbl tr.click:hover td{background:rgba(14,159,140,.1)}
+html.light .tbl tr.top td{background:linear-gradient(90deg,rgba(245,201,92,.25),rgba(36,231,207,.12))}
+html.light .tbl th{color:#4b7a7a}
+html.light .sc,html.light .big .n{color:#15302a;text-shadow:none}
+html.light .award{background:linear-gradient(150deg,rgba(245,201,92,.22),#ffffff 50%);border-color:rgba(183,133,22,.3)}
+html.light .team{background:radial-gradient(400px 160px at 50% 0%,var(--tc,rgba(36,231,207,.25)),transparent 70%),linear-gradient(160deg,#ffffff,#f1f8f7)}
+html.light .team:hover{box-shadow:0 30px 60px -24px rgba(16,60,70,.35)}
+html.light .av{background:linear-gradient(135deg,#e5f3f1,#cfe7e4);color:#0b8574;border-color:rgba(14,159,140,.35)}
+html.light .badge{background:linear-gradient(135deg,#19c7b0,#0b8574);color:#fff}
+html.light .ev .m{background:#fff}
+html.light .half span{background:#fff}
+html.light .fx{background:linear-gradient(135deg,rgba(245,201,92,.16),#ffffff);border-color:rgba(183,133,22,.25)}
+html.light .lock{background:rgba(183,133,22,.07)}
+html.light .x{background:rgba(16,60,70,.08)}
+html.light .ov{background:rgba(220,235,233,.7)}
+html.light .toast{background:#ffffff;color:var(--text);border-color:rgba(14,159,140,.35);box-shadow:0 18px 40px rgba(16,60,70,.2)}
+html.light .site .tag{background:rgba(183,133,22,.14)}
+html.light .site .tag.plain{background:rgba(14,159,140,.12)}
+html.light .st-live{background:rgba(220,38,38,.1);color:#c62828}
+html.light .st-fin{background:rgba(14,159,140,.12)}
+html.light .st-open{background:rgba(183,133,22,.12)}
+html.light .day::after{background:linear-gradient(90deg,rgba(183,133,22,.5),transparent)}
+/* theme toggle */
+.theme-btn{border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);padding:8px 12px;border-radius:12px;font-weight:900;font-size:.85rem;display:inline-flex;align-items:center;gap:6px}
+html.light .theme-btn{background:rgba(16,60,70,.06)}
