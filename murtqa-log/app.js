@@ -47,6 +47,7 @@ function findPlayer(name, team){
   if (!S.cfg) return null;
   const teams = team ? [team] : Object.keys(S.cfg.teams);
   for (const t of teams){ const p = ((S.cfg.teams[t] || {}).players || []).find(x => x.name === name); if (p) return Object.assign({ team: t }, p); }
+  const f = (S.cfg.free || []).find(x => x.name === name); if (f) return Object.assign({ team: '' }, f);
   return null;
 }
 function avatar(name, team, cls){
@@ -297,22 +298,35 @@ function buildLineup(){
     const sh = $('#sheet3', ov);
     const real = (S.cfg.order || Object.keys(S.cfg.teams)).filter(n => !(S.cfg.teams[n] || {}).custom);
     const picked = new Map();
+    const freeNew = [];
     let n = 1; while (S.cfg.teams['تشكيلة ' + n]) n++;
     sh.innerHTML = `<div class="sh-top"><h2 style="margin:0">⭐ تشكيلة مخصصة</h2><button class="x" data-x>✕</button></div>
       <p class="note" style="margin-top:0">اختر لاعبين من أي فريق — تُحفظ كتشكيلة لهذا الرابط وتظهر في المباريات والإحصائيات.</p>
       <div class="grid2"><div class="fld"><label>اسم التشكيلة</label><input id="lu-name" value="تشكيلة ${n}"></div><div class="fld"><label>اللون</label><input id="lu-color" type="color" value="#a855f7" style="height:44px;padding:4px"></div></div>
       <div class="sec-title"><h2 style="font-size:1rem">اللاعبون المختارون: <span id="lu-count">0</span></h2></div>
       ${real.map(t => `<div class="card-box"><h4 class="row">${logo(t)} ${esc(t)}</h4><div class="players">${((S.cfg.teams[t] || {}).players || []).map(p => `<button class="pl" data-t="${esc(t)}" data-p="${esc(p.name)}" style="position:relative">${avatar(p.name, t)}<div class="nb">${p.num ? '#' + p.num : ''}</div><div class="nm">${esc(p.name)}</div><span class="chk" style="position:absolute;top:8px;left:8px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:900;border:2px solid var(--line)"></span></button>`).join('')}</div></div>`).join('')}
+      <div class="card-box"><h4>👤 لاعبون بدون فريق</h4><div class="players" id="lu-free">${(S.cfg.free || []).map(p => `<button class="pl" data-t="" data-p="${esc(p.name)}" style="position:relative">${avatar(p.name, '')}<div class="nb">${p.num ? '#' + p.num : ''}</div><div class="nm">${esc(p.name)}</div><span class="chk" style="position:absolute;top:8px;left:8px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:900;border:2px solid var(--line)"></span></button>`).join('')}</div>
+        <div class="row" style="margin-top:10px"><input id="lu-new" placeholder="اسم شخص جديد (بدون فريق)" style="flex:1;min-width:180px"><button class="btn teal sm" id="lu-addnew">➕ إضافة واختيار</button></div></div>
       <div class="acts"><button class="btn gold" id="lu-ok">💾 حفظ التشكيلة</button><button class="btn" data-x>إلغاء</button></div>`;
     ov.classList.add('show'); ov.scrollTop = 0;
     const close = (v) => { ov.classList.remove('show'); sh.innerHTML = ''; res(v); };
     $$('[data-x]', sh).forEach(b => b.onclick = () => close(null));
-    $$('.pl', sh).forEach(b => b.onclick = () => {
+    const toggle = (b) => {
       const k = b.dataset.t + '|' + b.dataset.p, on = !picked.has(k);
-      if (on){ const p = (S.cfg.teams[b.dataset.t].players || []).find(x => x.name === b.dataset.p); picked.set(k, Object.assign({ from: b.dataset.t }, p)); } else picked.delete(k);
+      if (on){ const src = b.dataset.t ? (S.cfg.teams[b.dataset.t].players || []) : (S.cfg.free || []).concat(freeNew); const p = src.find(x => x.name === b.dataset.p) || { name: b.dataset.p }; picked.set(k, Object.assign({}, p, { from: b.dataset.t })); } else picked.delete(k);
       const c = b.querySelector('.chk'); c.textContent = on ? '✓' : ''; c.style.background = on ? 'linear-gradient(135deg,#24e7cf,#16a894)' : ''; c.style.color = '#022622';
       b.style.borderColor = on ? 'var(--teal)' : ''; $('#lu-count', sh).textContent = picked.size;
-    });
+    };
+    $$('.pl', sh).forEach(b => b.onclick = () => toggle(b));
+    $('#lu-addnew', sh).onclick = () => {
+      const inp = $('#lu-new', sh), nm = inp.value.trim(); if (!nm) return;
+      if ((S.cfg.free || []).concat(freeNew).some(p => p.name === nm)){ toast('هذا الاسم موجود'); return; }
+      freeNew.push({ id:'f' + Date.now().toString(36), name:nm, num:0, pos:'', photo:'' });
+      const b = document.createElement('button'); b.className = 'pl'; b.dataset.t = ''; b.dataset.p = nm; b.style.position = 'relative';
+      b.innerHTML = `${avatar(nm, '')}<div class="nb"></div><div class="nm">${esc(nm)}</div><span class="chk" style="position:absolute;top:8px;left:8px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:900;border:2px solid var(--line)"></span>`;
+      b.onclick = () => toggle(b); $('#lu-free', sh).appendChild(b); toggle(b); inp.value = ''; inp.focus();
+    };
+    $('#lu-new', sh).onkeydown = (e) => { if (e.key === 'Enter') $('#lu-addnew', sh).click(); };
     $('#lu-ok', sh).onclick = async () => {
       const name = $('#lu-name', sh).value.trim();
       if (!name){ toast('اكتب اسم التشكيلة'); return; }
@@ -321,6 +335,7 @@ function buildLineup(){
       const cfg = JSON.parse(JSON.stringify(S.cfg));
       cfg.teams[name] = { logo:'', color:$('#lu-color', sh).value, custom:true, players:[...picked.values()].map((p, i) => ({ id:'c' + Date.now().toString(36) + i, name:p.name, num:p.num || i + 1, pos:p.pos || '', photo:p.photo || '', from:p.from })) };
       cfg.order = [...(cfg.order || Object.keys(S.cfg.teams)), name];
+      if (freeNew.length) cfg.free = (cfg.free || []).concat(freeNew);
       try{ const j = await api('config', { method:'PUT', body:{ site:S.site, cfg, note:'custom lineup ' + name } }); S.cfg = j.cfg; toast('✓ تم حفظ التشكيلة'); close(name); }
       catch(e){ toast('تعذر الحفظ: ' + e.message); }
     };
@@ -461,8 +476,14 @@ function vTeams(){
       <div class="rec">${t.custom ? '⭐ تشكيلة مخصصة • ' : ''}${(t.players || []).length} لاعب • ${r.pts} نقطة</div><div class="rec">ف ${r.w} • ت ${r.d} • خ ${r.l}</div></button>`;
   });
   html += '</div>';
+  const free = S.cfg.free || [];
+  html += `<div class="sec-title"><h2>👤 لاعبون بدون فريق (${free.length})</h2>${can('manager') ? '<button class="btn gold sm" id="ed-free">✏️ إضافة وتعديل</button>' : ''}</div>`;
+  html += free.length ? `<div class="players">${free.map((p, i) => `<button class="pl" data-fp="${esc(p.name)}" style="animation-delay:${Math.min(i, 20) * .03}s">${avatar(p.name, '')}<div class="nb">${p.num ? '#' + p.num : ''}</div><div class="nm">${esc(p.name)}</div><div class="gs">${p.pos ? esc(p.pos) : 'بدون فريق'}</div></button>`).join('')}</div>`
+    : `<div class="empty" style="padding:20px">لا يوجد لاعبون بدون فريق.${can('manager') ? '<br>أضفهم من زر «إضافة وتعديل» ثم اختَرهم في «تشكيلة مخصصة» عند إضافة مباراة.' : ''}</div>`;
   $('#view').innerHTML = html;
   $$('[data-team]').forEach(b => b.onclick = () => openTeam(b.dataset.team));
+  $$('[data-fp]').forEach(b => b.onclick = () => openPlayer(b.dataset.fp, ''));
+  const ef = $('#ed-free'); if (ef) ef.onclick = editFree;
   const at = $('#add-t'); if (at) at.onclick = () => editTeam(null);
   const ct = $('#copy-t'); if (ct) ct.onclick = () => {
     const others = SITES.filter(s => s.id !== S.site);
@@ -500,6 +521,38 @@ function openPlayer(name, team){
     <div class="row" style="justify-content:center;margin-top:12px">${can('manager') ? '<button class="btn gold" id="dzp">🎨 تصميم للاعب</button>' : ''}<button class="btn" data-close>إغلاق</button></div></div>`);
   const sh = $('#sheet2'); sh.querySelector('.av').style.cssText = 'width:110px;height:110px;font-size:2.2rem;margin:0 auto';
   const d = $('#dzp', sh); if (d) d.onclick = () => { closeSheet2(); closeSheet(); S.tab = 'designs'; S.tpl = 'player'; S.dzPlayer = { name, team }; renderTabs(); render(); };
+}
+/* players without a team: add / rename / number / photo / delete */
+function editFree(){
+  const cfg = JSON.parse(JSON.stringify(S.cfg)); cfg.free = cfg.free || [];
+  const list = cfg.free;
+  const sh = sheet(`<div class="sh-top"><h2 style="margin:0">👤 لاعبون بدون فريق</h2><button class="x" data-close>✕</button></div>
+    <p class="note" style="margin-top:0">أشخاص لا ينتمون لأي فريق — تستطيع اختيارهم في «تشكيلة مخصصة» عند إضافة مباراة. اضغط على الصورة لرفع صورة.</p>
+    <div class="row" style="margin-bottom:8px"><button class="btn teal sm" id="fr-add">➕ شخص جديد</button></div><div id="fr-list"></div>
+    <div class="acts"><button class="btn gold" id="fr-save">💾 حفظ</button><button class="btn" data-close>إلغاء</button></div>`);
+  const box = $('#fr-list', sh);
+  const draw = () => {
+    box.innerHTML = list.length ? '' : '<div class="note" style="padding:8px">لا يوجد أحد بعد.</div>';
+    list.forEach((p, i) => {
+      const d = document.createElement('div'); d.className = 'prow';
+      d.innerHTML = `${p.photo ? `<img class="av" src="${photoURL(p.photo)}" title="تغيير الصورة">` : `<span class="av" title="رفع صورة">📷</span>`}
+        <input data-k="name" value="${esc(p.name)}" placeholder="الاسم"><input data-k="num" type="number" min="0" max="99" value="${p.num || ''}" placeholder="الرقم">
+        <input data-k="pos" value="${esc(p.pos || '')}" placeholder="المركز (اختياري)">
+        ${p.photo ? '<button class="btn sm" data-a="rmph">بدون صورة</button>' : '<span></span>'}<button class="x" data-a="del">🗑</button>`;
+      d.querySelectorAll('[data-k]').forEach(x => x.oninput = () => { p[x.dataset.k] = x.dataset.k === 'num' ? +x.value : x.value; });
+      d.querySelector('.av').onclick = async () => { const id = await pickImage(400); if (id){ p.photo = id; draw(); } };
+      const rm = d.querySelector('[data-a=rmph]'); if (rm) rm.onclick = () => { p.photo = ''; draw(); };
+      d.querySelector('[data-a=del]').onclick = () => { list.splice(i, 1); draw(); };
+      box.appendChild(d);
+    });
+  };
+  draw();
+  $('#fr-add', sh).onclick = () => { list.push({ id:'f' + Date.now().toString(36), name:'', num:0, pos:'', photo:'' }); draw(); box.lastChild.querySelector('input').focus(); };
+  $('#fr-save', sh).onclick = async () => {
+    cfg.free = list.filter(p => String(p.name || '').trim());
+    try{ const j = await api('config', { method:'PUT', body:{ site:S.site, cfg, note:'players without team' } }); S.cfg = j.cfg; closeSheet(); toast('✓ تم الحفظ'); render(); }
+    catch(e){ toast('تعذر الحفظ: ' + e.message); }
+  };
 }
 function editTeam(n){
   const isNew = !n;

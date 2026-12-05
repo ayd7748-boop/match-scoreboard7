@@ -9,6 +9,7 @@ module.exports = L.wrap(async (req, res) => {
     const fixtures = (await L.getJSON('fixtures', [])).filter(f => f && f.id).map(f => Object.assign(f, { tournament: L.renameLeague(f.tournament) }));
     if (!cfg.showPhotos && !L.atLeast(role, 'manager')) {
       for (const t of Object.values(cfg.teams)) (t.players || []).forEach(p => { delete p.photo; });
+      (cfg.free || []).forEach(p => { delete p.photo; });
     }
     return res.status(200).json({ cfg, fixtures, role: role || null });
   }
@@ -28,7 +29,9 @@ module.exports = L.wrap(async (req, res) => {
         })).filter(p => p.name),
       };
     }
-    const next = Object.assign({}, cur, {
+    const cleanP = (p) => ({ id: L.str(p.id || ('f' + Math.random().toString(36).slice(2, 9)), 20), name: L.str(p.name, 60).trim(), num: L.num(p.num, 99), pos: L.str(p.pos, 20), photo: L.str(p.photo, 40) });
+    const free = (Array.isArray(n.free) ? n.free : (cur.free || [])).slice(0, 200).map(cleanP).filter(p => p.name);
+    const next = Object.assign({}, cur, { free,
       teams, order: (Array.isArray(n.order) ? n.order : Object.keys(teams)).filter(k => teams[k]),
       best: n.best === undefined ? cur.best : (n.best ? { name: L.str(n.best.name, 60), team: L.str(n.best.team, 40), note: L.str(n.best.note, 80) } : null),
     });
