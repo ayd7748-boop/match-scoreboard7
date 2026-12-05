@@ -284,13 +284,64 @@ function openMatch(id){
 }
 
 /* ---------------- match editor ---------------- */
-function teamOptions(sel){ const names = S.cfg ? (S.cfg.order || Object.keys(S.cfg.teams)) : []; const all = [...new Set([...names, sel].filter(Boolean))]; return all.map(n => `<option ${n === sel ? 'selected' : ''}>${esc(n)}</option>`).join(''); }
+function teamOptions(sel, withCustom){
+  const names = S.cfg ? (S.cfg.order || Object.keys(S.cfg.teams)) : [];
+  const all = [...new Set([...names, sel].filter(Boolean))];
+  return all.map(n => `<option value="${esc(n)}" ${n === sel ? 'selected' : ''}>${esc(n)}${(teamInfo(n) || {}).custom ? ' ⭐' : ''}</option>`).join('')
+    + (withCustom && can('manager') ? '<option value="__custom__">➕ تشكيلة مخصصة من لاعبين تختارهم…</option>' : '');
+}
+/* build a custom lineup: pick players from any teams -> saved as a team of this link */
+function buildLineup(){
+  return new Promise(res => {
+    let ov = $('#ov3'); if (!ov){ ov = document.createElement('div'); ov.id = 'ov3'; ov.className = 'ov'; ov.style.zIndex = 75; ov.innerHTML = '<div class="sheet glass" id="sheet3"></div>'; document.body.appendChild(ov); }
+    const sh = $('#sheet3', ov);
+    const real = (S.cfg.order || Object.keys(S.cfg.teams)).filter(n => !(S.cfg.teams[n] || {}).custom);
+    const picked = new Map();
+    let n = 1; while (S.cfg.teams['تشكيلة ' + n]) n++;
+    sh.innerHTML = `<div class="sh-top"><h2 style="margin:0">⭐ تشكيلة مخصصة</h2><button class="x" data-x>✕</button></div>
+      <p class="note" style="margin-top:0">اختر لاعبين من أي فريق — تُحفظ كتشكيلة لهذا الرابط وتظهر في المباريات والإحصائيات.</p>
+      <div class="grid2"><div class="fld"><label>اسم التشكيلة</label><input id="lu-name" value="تشكيلة ${n}"></div><div class="fld"><label>اللون</label><input id="lu-color" type="color" value="#a855f7" style="height:44px;padding:4px"></div></div>
+      <div class="sec-title"><h2 style="font-size:1rem">اللاعبون المختارون: <span id="lu-count">0</span></h2></div>
+      ${real.map(t => `<div class="card-box"><h4 class="row">${logo(t)} ${esc(t)}</h4><div class="players">${((S.cfg.teams[t] || {}).players || []).map(p => `<button class="pl" data-t="${esc(t)}" data-p="${esc(p.name)}" style="position:relative">${avatar(p.name, t)}<div class="nb">${p.num ? '#' + p.num : ''}</div><div class="nm">${esc(p.name)}</div><span class="chk" style="position:absolute;top:8px;left:8px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:900;border:2px solid var(--line)"></span></button>`).join('')}</div></div>`).join('')}
+      <div class="acts"><button class="btn gold" id="lu-ok">💾 حفظ التشكيلة</button><button class="btn" data-x>إلغاء</button></div>`;
+    ov.classList.add('show'); ov.scrollTop = 0;
+    const close = (v) => { ov.classList.remove('show'); sh.innerHTML = ''; res(v); };
+    $$('[data-x]', sh).forEach(b => b.onclick = () => close(null));
+    $$('.pl', sh).forEach(b => b.onclick = () => {
+      const k = b.dataset.t + '|' + b.dataset.p, on = !picked.has(k);
+      if (on){ const p = (S.cfg.teams[b.dataset.t].players || []).find(x => x.name === b.dataset.p); picked.set(k, Object.assign({ from: b.dataset.t }, p)); } else picked.delete(k);
+      const c = b.querySelector('.chk'); c.textContent = on ? '✓' : ''; c.style.background = on ? 'linear-gradient(135deg,#24e7cf,#16a894)' : ''; c.style.color = '#022622';
+      b.style.borderColor = on ? 'var(--teal)' : ''; $('#lu-count', sh).textContent = picked.size;
+    });
+    $('#lu-ok', sh).onclick = async () => {
+      const name = $('#lu-name', sh).value.trim();
+      if (!name){ toast('اكتب اسم التشكيلة'); return; }
+      if (S.cfg.teams[name]){ toast('يوجد فريق بهذا الاسم'); return; }
+      if (!picked.size){ toast('اختر لاعبًا واحدًا على الأقل'); return; }
+      const cfg = JSON.parse(JSON.stringify(S.cfg));
+      cfg.teams[name] = { logo:'', color:$('#lu-color', sh).value, custom:true, players:[...picked.values()].map((p, i) => ({ id:'c' + Date.now().toString(36) + i, name:p.name, num:p.num || i + 1, pos:p.pos || '', photo:p.photo || '', from:p.from })) };
+      cfg.order = [...(cfg.order || Object.keys(S.cfg.teams)), name];
+      try{ const j = await api('config', { method:'PUT', body:{ site:S.site, cfg, note:'custom lineup ' + name } }); S.cfg = j.cfg; toast('✓ تم حفظ التشكيلة'); close(name); }
+      catch(e){ toast('تعذر الحفظ: ' + e.message); }
+    };
+  });
+}
+function wireCustom(sh, ids, after){
+  ids.forEach(id => { const s = $(id, sh); if (!s) return; let prev = s.value;
+    s.addEventListener('change', async () => {
+      if (s.value !== '__custom__'){ prev = s.value; return; }
+      const name = await buildLineup();
+      ids.forEach(j => { const o = $(j, sh); if (o){ const keep = o === s ? (name || prev) : o.value; o.innerHTML = teamOptions(keep, true); o.value = keep; } });
+      prev = s.value; if (after) after();
+    });
+  });
+}
 function playerOptions(team, sel){ const ps = ((teamInfo(team) || {}).players || []).map(p => p.name); const all = [...new Set(['', ...ps, sel].filter(x => x !== undefined))]; return all.map(n => `<option value="${esc(n)}" ${n === sel ? 'selected' : ''}>${n ? esc(n) : '— بدون لاعب —'}</option>`).join(''); }
 function localDT(d){ const x = d ? new Date(d) : new Date(); if (isNaN(x)) return ''; const p = (n) => String(n).padStart(2, '0'); return `${x.getFullYear()}-${p(x.getMonth()+1)}-${p(x.getDate())}T${p(x.getHours())}:${p(x.getMinutes())}`; }
 function editMatch(m){
   const isNew = !m;
   const names = S.cfg ? (S.cfg.order || Object.keys(S.cfg.teams)) : [];
-  m = JSON.parse(JSON.stringify(m || { id:'', date:new Date().toISOString(), status:'finished', tournament:(S.matches[0] || {}).tournament || 'دوري مرتقى التكتيكي', t1:names[0] || '', t2:names[1] || '', s1:0, s2:0, half:2, pens:null, events:[] }));
+  m = JSON.parse(JSON.stringify(m || { id:'', date:new Date().toISOString(), status:'finished', tournament:(S.matches[0] || {}).tournament || 'دوري مرتقى الاحترافي', t1:names[0] || '', t2:names[1] || '', s1:0, s2:0, half:2, pens:null, events:[] }));
   const sh = sheet(`<div class="sh-top"><h2 style="margin:0">${isNew ? '➕ إضافة مباراة' : '✏️ تعديل المباراة'}</h2><button class="x" data-close>✕</button></div>
     <div class="grid4">
       <div class="fld"><label>التاريخ</label><input type="date" id="e-day" value="${dateOnly(m.date)}"></div>
@@ -299,8 +350,8 @@ function editMatch(m){
       <div class="fld"><label>الحالة</label><select id="e-st">${isNew ? '<option value="upcoming" selected>📅 قادمة (موعد)</option>' : ''}<option value="finished" ${!isNew && m.status === 'finished' ? 'selected' : ''}>✅ انتهت</option><option value="live" ${!isNew && m.status !== 'finished' ? 'selected' : ''}>● مباشرة / لم تنتهِ</option></select></div>
     </div>
     <div class="grid2" style="margin-top:10px">
-      <div class="fld"><label>الفريق الأول (يمين)</label><div class="row"><select id="e-t1" style="flex:1">${teamOptions(m.t1)}</select><input id="e-s1" type="number" min="0" value="${m.s1}" style="width:80px"></div></div>
-      <div class="fld"><label>الفريق الثاني (يسار)</label><div class="row"><select id="e-t2" style="flex:1">${teamOptions(m.t2)}</select><input id="e-s2" type="number" min="0" value="${m.s2}" style="width:80px"></div></div>
+      <div class="fld"><label>الفريق الأول (يمين)</label><div class="row"><select id="e-t1" style="flex:1">${teamOptions(m.t1, true)}</select><input id="e-s1" type="number" min="0" value="${m.s1}" style="width:80px"></div></div>
+      <div class="fld"><label>الفريق الثاني (يسار)</label><div class="row"><select id="e-t2" style="flex:1">${teamOptions(m.t2, true)}</select><input id="e-s2" type="number" min="0" value="${m.s2}" style="width:80px"></div></div>
     </div>
     <div class="row" style="margin-top:10px"><label class="note"><input type="checkbox" id="e-pen" ${m.pens ? 'checked' : ''}> ركلات ترجيح</label>
       <input id="e-p1" type="number" min="0" value="${m.pens ? m.pens[0] : 0}" style="width:70px"> - <input id="e-p2" type="number" min="0" value="${m.pens ? m.pens[1] : 0}" style="width:70px"></div>
@@ -328,7 +379,8 @@ function editMatch(m){
     });
   };
   drawEvs();
-  $('#e-t1', sh).onchange = $('#e-t2', sh).onchange = drawEvs;
+  $('#e-t1', sh).onchange = $('#e-t2', sh).onchange = () => { if ($('#e-t1', sh).value !== '__custom__' && $('#e-t2', sh).value !== '__custom__') drawEvs(); };
+  wireCustom(sh, ['#e-t1', '#e-t2'], drawEvs);
   $('#e-add', sh).onclick = () => { m.events.push({ type:'goal', team:1, player:'', min:0, half:1, pts:1 }); drawEvs(); };
   $('#e-sync', sh).onclick = () => {
     const g = (t) => m.events.filter(e => e.type === 'goal' && (e.team === 2 ? 2 : 1) === t).reduce((s, e) => s + (e.pts > 1 ? e.pts : 1), 0);
@@ -406,7 +458,7 @@ function vTeams(){
   names.forEach((n, i) => {
     const r = teamRecord(n), rk = st.findIndex(t => t.team === n) + 1, t = teamInfo(n) || {};
     html += `<button class="team" data-team="${esc(n)}" style="--tc:${esc(t.color || '#24e7cf')}55;animation-delay:${i * .06}s"><span class="rk">#${rk}</span>${logo(n)}<div class="nm">${esc(n)}</div>
-      <div class="rec">${(t.players || []).length} لاعب • ${r.pts} نقطة</div><div class="rec">ف ${r.w} • ت ${r.d} • خ ${r.l}</div></button>`;
+      <div class="rec">${t.custom ? '⭐ تشكيلة مخصصة • ' : ''}${(t.players || []).length} لاعب • ${r.pts} نقطة</div><div class="rec">ف ${r.w} • ت ${r.d} • خ ${r.l}</div></button>`;
   });
   html += '</div>';
   $('#view').innerHTML = html;
@@ -542,11 +594,12 @@ function editFixture(f){
   const sh = sheet2(`<h2 style="margin:0 0 12px">${isNew ? '➕ موعد مباراة' : '✏️ تعديل الموعد'}</h2>
     <div class="grid2"><div class="fld"><label>التاريخ</label><input type="date" id="f-day" value="${dateOnly(f.date)}"></div><div class="fld"><label>الوقت (اختياري)</label><input type="time" id="f-time" value="${f.noTime || isNew ? '' : hhmm(f.date)}"></div></div>
     <p class="note" style="margin:6px 0 0">اترك الوقت فارغًا إذا لم يُحدد بعد — يظهر التاريخ فقط.</p>
-    <div class="grid2" style="margin-top:8px"><div class="fld"><label>الفريق الأول</label><select id="f-t1">${teamOptions(f.t1)}</select></div><div class="fld"><label>الفريق الثاني</label><select id="f-t2">${teamOptions(f.t2)}</select></div></div>
+    <div class="grid2" style="margin-top:8px"><div class="fld"><label>الفريق الأول</label><select id="f-t1">${teamOptions(f.t1, true)}</select></div><div class="fld"><label>الفريق الثاني</label><select id="f-t2">${teamOptions(f.t2, true)}</select></div></div>
     <div class="grid2" style="margin-top:8px"><div class="fld"><label>البطولة</label><input id="f-tour" value="${esc(f.tournament)}"></div>
       ${(SITES.find(s => s.id === (f.site || S.site)) || {}).prog.length > 1 ? `<div class="fld"><label>البرنامج</label><select id="f-prog">${['مرتقى الشباب','مرتقى الناشئين'].map(p => `<option ${f.program === p ? 'selected' : ''}>${p}</option>`).join('')}</select></div>` : '<div></div>'}</div>
     <div class="grid2" style="margin-top:8px"><div class="fld"><label>الملعب (اختياري)</label><input id="f-venue" value="${esc(f.venue)}"></div><div class="fld"><label>ملاحظة (اختياري)</label><input id="f-note" value="${esc(f.note)}"></div></div>
     <div class="row" style="margin-top:14px"><button class="btn gold" id="f-save">💾 حفظ</button><button class="btn" data-close>إلغاء</button></div>`);
+  wireCustom(sh, ['#f-t1', '#f-t2']);
   $('#f-save', sh).onclick = async () => {
     const t1 = $('#f-t1', sh).value, t2 = $('#f-t2', sh).value; if (t1 === t2){ toast('اختر فريقين مختلفين'); return; }
     const day = $('#f-day', sh).value, tm = $('#f-time', sh).value; const d = new Date(day + 'T' + (tm || '00:00')); if (!day || isNaN(d)){ toast('حدد التاريخ'); return; }
@@ -634,6 +687,7 @@ const TPL = [
   ['table','🏆','جدول الترتيب','الترتيب الحالي'],
 ];
 function vDesigns(){
+  if (!S.dzTheme) S.dzTheme = document.documentElement.classList.contains('light') ? 'light' : 'dark';
   const names = S.cfg.order || Object.keys(S.cfg.teams);
   const allP = []; names.forEach(t => ((S.cfg.teams[t] || {}).players || []).forEach(p => allP.push({ t, n:p.name })));
   const fx = S.fixtures.filter(f => !f.site || f.site === S.site);
@@ -647,11 +701,12 @@ function vDesigns(){
   };
   $('#view').innerHTML = `<div class="dz"><div class="dz-side">
       ${TPL.map(t => `<button class="tpl ${S.tpl === t[0] ? 'on' : ''}" data-tpl="${t[0]}"><span style="font-size:1.4rem">${t[1]}</span><span>${t[2]}<small>${t[3]}</small></span></button>`).join('')}
-    </div><div class="glass" style="padding:16px"><div class="row" style="margin-bottom:10px">${Object.entries(FMT).map(([k, v]) => `<button class="pill ${S.fmt === k ? 'on' : ''}" data-fmt="${k}">${v[2]}</button>`).join('')}</div>
+    </div><div class="glass" style="padding:16px"><div class="row" style="margin-bottom:10px;justify-content:space-between"><div class="row">${Object.entries(FMT).map(([k, v]) => `<button class="pill ${S.fmt === k ? 'on' : ''}" data-fmt="${k}">${v[2]}</button>`).join('')}</div><div class="row"><button class="pill ${S.dzTheme !== 'light' ? 'on' : ''}" data-dth="dark">🌙 ليلي</button><button class="pill ${S.dzTheme === 'light' ? 'on' : ''}" data-dth="light">☀️ نهاري</button></div></div>
       <div id="d-opts" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">${opts[S.tpl] || ''}</div>
       <div class="dz-prev"><canvas id="cv"></canvas><div class="row"><button class="btn gold" id="d-dl">⬇ تنزيل PNG</button><button class="btn teal" id="d-sh">📤 مشاركة</button></div></div></div></div>`;
   $$('[data-tpl]').forEach(b => b.onclick = () => { S.tpl = b.dataset.tpl; vDesigns(); });
   $$('[data-fmt]').forEach(b => b.onclick = () => { S.fmt = b.dataset.fmt; vDesigns(); });
+  $$('[data-dth]').forEach(b => b.onclick = () => { S.dzTheme = b.dataset.dth; vDesigns(); });
   $$('#d-opts select, #d-opts input').forEach(x => x.onchange = () => {
     if (x.id === 'd-fx'){ const f = S.fixtures.find(y => y.id === x.value); S.dzFixture = x.value; if (f){ $('#d-v1').value = f.t1; $('#d-v2').value = f.t2; $('#d-vd').value = localDT(f.date); } }
     if (x.id === 'd-pl'){ const v = x.value.split('|'); S.dzPlayer = { team:v[0], name:v.slice(1).join('|') }; }
@@ -671,46 +726,52 @@ function loadImg(src){ if (!src) return Promise.resolve(null); if (imgCache[src]
   return (imgCache[src] = new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; })); }
 function rr(x, X, Y, W, H, R){ x.beginPath(); x.moveTo(X + R, Y); x.arcTo(X + W, Y, X + W, Y + H, R); x.arcTo(X + W, Y + H, X, Y + H, R); x.arcTo(X, Y + H, X, Y, R); x.arcTo(X, Y, X + W, Y, R); x.closePath(); }
 function fit(x, img, cx, cy, box){ if (!img) return; const s = box / Math.max(img.width, img.height); x.drawImage(img, cx - img.width * s / 2, cy - img.height * s / 2, img.width * s, img.height * s); }
+const PAL_DARK = { light:false, fg:'#ffffff', sub:'#93bcc6', accent:'#5ff2de', panel:'rgba(255,255,255,.07)', faint:'rgba(255,255,255,.55)', av1:'#12476b', av2:'#061a2d', shadow:'rgba(0,0,0,.55)' };
+const PAL_LIGHT = { light:true, fg:'#12302a', sub:'#5d7a78', accent:'#0e9f8c', panel:'rgba(16,60,70,.07)', faint:'rgba(16,60,70,.5)', av1:'#e7f4f2', av2:'#cfe7e4', shadow:'rgba(16,60,70,.16)' };
+let PAL = PAL_DARK;
 function circleImg(x, img, cx, cy, r, ring, initials){
   x.save(); x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.closePath();
-  const g = x.createLinearGradient(cx - r, cy - r, cx + r, cy + r); g.addColorStop(0, '#12476b'); g.addColorStop(1, '#061a2d'); x.fillStyle = g; x.fill(); x.clip();
+  const g = x.createLinearGradient(cx - r, cy - r, cx + r, cy + r); g.addColorStop(0, PAL.av1); g.addColorStop(1, PAL.av2); x.fillStyle = g; x.fill(); x.clip();
   if (img){ const s = Math.max(2 * r / img.width, 2 * r / img.height); x.drawImage(img, cx - img.width * s / 2, cy - img.height * s / 2, img.width * s, img.height * s); }
-  else { x.fillStyle = '#5ff2de'; x.font = `900 ${Math.round(r * .8)}px Tajawal`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(initials || '?', cx, cy + r * .06); }
+  else { x.fillStyle = PAL.accent; x.font = `900 ${Math.round(r * .8)}px Tajawal`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(initials || '?', cx, cy + r * .06); }
   x.restore();
   if (ring){ x.lineWidth = Math.max(4, r * .06); const rg = x.createLinearGradient(cx - r, cy - r, cx + r, cy + r); rg.addColorStop(0, '#fff1c2'); rg.addColorStop(.5, '#f5c95c'); rg.addColorStop(1, '#a8781a'); x.strokeStyle = rg; x.beginPath(); x.arc(cx, cy, r + x.lineWidth / 2, 0, Math.PI * 2); x.stroke(); }
 }
 function bgLux(x, W, H, accent){
-  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0c3556'); g.addColorStop(.5, '#06192c'); g.addColorStop(1, '#020b14'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-  const r1 = x.createRadialGradient(W * .5, H * .36, 10, W * .5, H * .36, W * .75); r1.addColorStop(0, (accent || 'rgba(36,231,207,') + '.30)'); r1.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = r1; x.fillRect(0, 0, W, H);
+  const L = PAL.light;
+  const g = x.createLinearGradient(0, 0, W, H);
+  if (L){ g.addColorStop(0, '#fbfefd'); g.addColorStop(.55, '#eef6f4'); g.addColorStop(1, '#dcebe8'); } else { g.addColorStop(0, '#0c3556'); g.addColorStop(.5, '#06192c'); g.addColorStop(1, '#020b14'); }
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const r1 = x.createRadialGradient(W * .5, H * .36, 10, W * .5, H * .36, W * .75); r1.addColorStop(0, (accent || 'rgba(36,231,207,') + (L ? '.22)' : '.30)')); r1.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = r1; x.fillRect(0, 0, W, H);
   // light beams
-  x.save(); x.globalCompositeOperation = 'lighter';
-  [[.15, -.05], [.85, -.05]].forEach(([px, py]) => { const b = x.createLinearGradient(W * px, H * py, W * .5, H * .6); b.addColorStop(0, 'rgba(255,240,200,.16)'); b.addColorStop(1, 'rgba(255,240,200,0)');
+  x.save(); x.globalCompositeOperation = L ? 'source-over' : 'lighter';
+  [[.15, -.05], [.85, -.05]].forEach(([px, py]) => { const b = x.createLinearGradient(W * px, H * py, W * .5, H * .6); b.addColorStop(0, L ? 'rgba(245,201,92,.16)' : 'rgba(255,240,200,.16)'); b.addColorStop(1, 'rgba(255,240,200,0)');
     x.fillStyle = b; x.beginPath(); x.moveTo(W * px - 30, 0); x.lineTo(W * px + 30, 0); x.lineTo(W * .5 + W * .25, H * .75); x.lineTo(W * .5 - W * .25, H * .75); x.closePath(); x.fill(); });
   x.restore();
   // pitch lines at bottom
-  x.strokeStyle = 'rgba(120,255,235,.08)'; x.lineWidth = 3; x.beginPath(); x.ellipse(W / 2, H * .93, W * .42, H * .1, 0, 0, Math.PI * 2); x.stroke();
+  x.strokeStyle = L ? 'rgba(14,159,140,.16)' : 'rgba(120,255,235,.08)'; x.lineWidth = 3; x.beginPath(); x.ellipse(W / 2, H * .93, W * .42, H * .1, 0, 0, Math.PI * 2); x.stroke();
   x.beginPath(); x.moveTo(0, H * .93); x.lineTo(W, H * .93); x.stroke();
   // grain dots
-  x.fillStyle = 'rgba(255,255,255,.035)'; for (let i = 0; i < 400; i++) x.fillRect((i * 9301 + 49297) % W, (i * 233280 + 1237) % H, 2, 2);
+  x.fillStyle = L ? 'rgba(16,60,70,.035)' : 'rgba(255,255,255,.035)'; for (let i = 0; i < 400; i++) x.fillRect((i * 9301 + 49297) % W, (i * 233280 + 1237) % H, 2, 2);
   // gold frame
-  x.strokeStyle = 'rgba(245,201,92,.45)'; x.lineWidth = 3; rr(x, 28, 28, W - 56, H - 56, 34); x.stroke();
+  x.strokeStyle = L ? 'rgba(183,133,22,.55)' : 'rgba(245,201,92,.45)'; x.lineWidth = 3; rr(x, 28, 28, W - 56, H - 56, 34); x.stroke();
 }
-function gold(x, y0, y1){ const g = x.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, '#fff3c9'); g.addColorStop(.45, '#f5c95c'); g.addColorStop(1, '#b07f1c'); return g; }
+function gold(x, y0, y1){ const g = x.createLinearGradient(0, y0, 0, y1); if (PAL.light){ g.addColorStop(0, '#e0a93a'); g.addColorStop(.5, '#b07f1c'); g.addColorStop(1, '#7a540c'); } else { g.addColorStop(0, '#fff3c9'); g.addColorStop(.45, '#f5c95c'); g.addColorStop(1, '#b07f1c'); } return g; }
 function txt(x, s, X, Y, font, fill, opt){
   opt = opt || {}; x.font = font; x.textAlign = opt.align || 'center'; x.textBaseline = 'alphabetic'; x.direction = opt.dir || 'rtl';
-  if (opt.shadow !== false){ x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = opt.blur || 18; x.shadowOffsetY = 6; }
+  if (opt.shadow !== false){ x.shadowColor = PAL.shadow; x.shadowBlur = opt.blur || 18; x.shadowOffsetY = 6; }
   x.fillStyle = fill; let str = String(s);
   if (opt.max){ while (x.measureText(str).width > opt.max && str.length > 2) str = str.slice(0, -2) + '…'; }
   x.fillText(str, X, Y); x.shadowColor = 'transparent'; x.shadowBlur = 0; x.shadowOffsetY = 0;
 }
 async function header(x, W, top, title, sub){
-  const lg = await loadImg(A.league);
+  const lg = await loadImg(PAL.light && A.leagueDark ? A.leagueDark : A.league);
   fit(x, lg, W / 2, top + 48, 96);
-  txt(x, 'دوري مرتقى التكتيكي الاحترافي', W / 2, top + 140, '900 34px Tajawal', '#ffffff');
+  txt(x, 'دوري مرتقى الاحترافي', W / 2, top + 140, '900 34px Tajawal', PAL.fg);
   txt(x, title, W / 2, top + 220, '900 76px Tajawal', gold(x, top + 160, top + 230), { blur:30 });
-  if (sub) txt(x, sub, W / 2, top + 270, '800 30px Tajawal', '#5ff2de');
+  if (sub) txt(x, sub, W / 2, top + 270, '800 30px Tajawal', PAL.accent);
 }
-function footer(x, W, H){ txt(x, siteLabel(S.site) + ' • ' + (S.tour || 'كل البطولات') + ' • ' + new Date().toLocaleDateString(DLOC, { year:'numeric', month:'long', day:'numeric' }), W / 2, H - 62, '700 24px Tajawal', 'rgba(255,255,255,.55)', { shadow:false }); }
+function footer(x, W, H){ txt(x, siteLabel(S.site) + ' • ' + (S.tour || 'كل البطولات') + ' • ' + new Date().toLocaleDateString(DLOC, { year:'numeric', month:'long', day:'numeric' }), W / 2, H - 62, '700 24px Tajawal', PAL.faint, { shadow:false }); }
 const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('');
 async function playerImg(name, team){ const p = findPlayer(name, team); return p && p.photo ? loadImg(photoURL(p.photo)) : null; }
 async function teamImg(n){ return loadImg(teamLogoSrc(n)); }
@@ -719,6 +780,7 @@ async function drawDesign(){
   const c = $('#cv'); if (!c) return;
   const [W, H] = FMT[S.fmt]; c.width = W; c.height = H;
   const x = c.getContext('2d');
+  PAL = S.dzTheme === 'light' ? PAL_LIGHT : PAL_DARK;
   try{ await document.fonts.load('900 40px Tajawal'); await document.fonts.load('700 40px "Chakra Petch"'); }catch(e){}
   const tall = H / W, cy = (f) => H * f;
   const ps = playerStats(), st = standings();
@@ -730,39 +792,39 @@ async function drawDesign(){
     else { const v = ($('#d-pl') || {}).value || ''; const [t, ...n] = v.split('|'); const nm = n.join('|'); p = Object.assign({ name:nm, team:t, g:0, star:0, y:0, r:0, mp:0 }, ps.find(q => q.name === nm && q.team === t) || {}); title = 'نجم الفريق'; big = p.g; unit = 'هدف'; }
     bgLux(x, W, H, T === 'best' ? 'rgba(245,201,92,' : null);
     await header(x, W, 40, title, p && T === 'best' && p.chosen ? 'اختيار إدارة الدوري' : (S.tour || ''));
-    if (!p){ txt(x, 'لا توجد بيانات بعد', W / 2, H / 2, '800 44px Tajawal', '#fff'); return footer(x, W, H); }
+    if (!p){ txt(x, 'لا توجد بيانات بعد', W / 2, H / 2, '800 44px Tajawal', PAL.fg); return footer(x, W, H); }
     const r = Math.min(W * .27, H * (tall > 1.5 ? .2 : .155)), py = 330 + r + (tall > 1.5 ? 120 : 24);
     // halo
     const hl = x.createRadialGradient(W / 2, py, r * .6, W / 2, py, r * 1.9); hl.addColorStop(0, 'rgba(245,201,92,.35)'); hl.addColorStop(1, 'rgba(245,201,92,0)'); x.fillStyle = hl; x.beginPath(); x.arc(W / 2, py, r * 1.9, 0, Math.PI * 2); x.fill();
     circleImg(x, await playerImg(p.name, p.team), W / 2, py, r, true, initials(p.name));
     const tl = await teamImg(p.team); if (tl){ x.save(); x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 20; fit(x, tl, W / 2 + r * .78, py + r * .72, r * .62); x.restore(); }
     let y = py + r + 84;
-    txt(x, p.name, W / 2, y, '900 64px Tajawal', '#fff', { max:W - 140 }); y += 56;
-    txt(x, p.team || '', W / 2, y, '800 36px Tajawal', '#5ff2de'); y += (tall > 1.5 ? 200 : 158);
-    if (big != null){ txt(x, String(big), W / 2, y, '700 140px "Chakra Petch"', gold(x, y - 130, y), { blur:40 }); txt(x, unit, W / 2, y + 50, '900 38px Tajawal', '#fff'); y += 84; }
+    txt(x, p.name, W / 2, y, '900 64px Tajawal', PAL.fg, { max:W - 140 }); y += 56;
+    txt(x, p.team || '', W / 2, y, '800 36px Tajawal', PAL.accent); y += (tall > 1.5 ? 200 : 158);
+    if (big != null){ txt(x, String(big), W / 2, y, '700 140px "Chakra Petch"', gold(x, y - 130, y), { blur:40 }); txt(x, unit, W / 2, y + 50, '900 38px Tajawal', PAL.fg); y += 84; }
     const chips = [['مباريات', p.mp || 0], ['⭐ مميز', p.star || 0], ['🟨', p.y || 0], ['🟥', p.r || 0]];
     const cw = 190, gap = 18, sx = W / 2 + (chips.length * cw + (chips.length - 1) * gap) / 2;
-    if (y + 100 < H - 80) chips.forEach((ch, i) => { const X = sx - (i + 1) * cw - i * gap; x.fillStyle = 'rgba(255,255,255,.07)'; rr(x, X, y, cw, 100, 22); x.fill();
-      txt(x, String(ch[1]), X + cw / 2, y + 52, '700 44px "Chakra Petch"', '#fff', { shadow:false }); txt(x, ch[0], X + cw / 2, y + 86, '800 24px Tajawal', '#93bcc6', { shadow:false }); });
+    if (y + 100 < H - 80) chips.forEach((ch, i) => { const X = sx - (i + 1) * cw - i * gap; x.fillStyle = PAL.panel; rr(x, X, y, cw, 100, 22); x.fill();
+      txt(x, String(ch[1]), X + cw / 2, y + 52, '700 44px "Chakra Petch"', PAL.fg, { shadow:false }); txt(x, ch[0], X + cw / 2, y + 86, '800 24px Tajawal', PAL.sub, { shadow:false }); });
     if (T === 'best' && p.note) txt(x, '“' + p.note + '”', W / 2, H - 120, '700 30px Tajawal', '#f5c95c', { max:W - 160 });
     return footer(x, W, H);
   }
   if (T === 'top5'){
     bgLux(x, W, H); await header(x, W, 40, 'ترتيب الهدافين', S.tour || '');
     const list = ps.filter(q => q.g > 0).sort((a, b) => b.g - a.g).slice(0, tall > 1.5 ? 7 : 5);
-    if (!list.length){ txt(x, 'لا توجد أهداف مسجلة بعد', W / 2, H / 2, '800 44px Tajawal', '#fff'); return footer(x, W, H); }
+    if (!list.length){ txt(x, 'لا توجد أهداف مسجلة بعد', W / 2, H / 2, '800 44px Tajawal', PAL.fg); return footer(x, W, H); }
     const rowH = Math.min(170, (H - 470) / list.length);
     for (let i = 0; i < list.length; i++){
       const p = list[i], y = 340 + i * rowH;
-      x.fillStyle = i === 0 ? 'rgba(245,201,92,.16)' : 'rgba(255,255,255,.06)'; rr(x, 70, y, W - 140, rowH - 18, 28); x.fill();
+      x.fillStyle = i === 0 ? 'rgba(245,201,92,.16)' : PAL.panel; rr(x, 70, y, W - 140, rowH - 18, 28); x.fill();
       if (i === 0){ x.strokeStyle = 'rgba(245,201,92,.6)'; x.lineWidth = 3; rr(x, 70, y, W - 140, rowH - 18, 28); x.stroke(); }
       const mid = y + (rowH - 18) / 2;
-      txt(x, String(i + 1), W - 120, mid + 22, '700 60px "Chakra Petch"', i === 0 ? gold(x, mid - 30, mid + 30) : '#5ff2de', { shadow:false });
+      txt(x, String(i + 1), W - 120, mid + 22, '700 60px "Chakra Petch"', i === 0 ? gold(x, mid - 30, mid + 30) : PAL.accent, { shadow:false });
       circleImg(x, await playerImg(p.name, p.team), W - 240, mid, (rowH - 18) * .38, i === 0, initials(p.name));
-      txt(x, p.name, W - 320, mid - 2, '900 40px Tajawal', '#fff', { align:'right', max:W - 640, shadow:false });
-      txt(x, p.team, W - 320, mid + 40, '800 26px Tajawal', '#93bcc6', { align:'right', shadow:false });
+      txt(x, p.name, W - 320, mid - 2, '900 40px Tajawal', PAL.fg, { align:'right', max:W - 640, shadow:false });
+      txt(x, p.team, W - 320, mid + 40, '800 26px Tajawal', PAL.sub, { align:'right', shadow:false });
       const tl = await teamImg(p.team); fit(x, tl, 300, mid, (rowH - 18) * .55);
-      txt(x, String(p.g), 160, mid + 26, '700 72px "Chakra Petch"', i === 0 ? gold(x, mid - 40, mid + 30) : '#fff', { shadow:false });
+      txt(x, String(p.g), 160, mid + 26, '700 72px "Chakra Petch"', i === 0 ? gold(x, mid - 40, mid + 30) : PAL.fg, { shadow:false });
     }
     return footer(x, W, H);
   }
@@ -773,14 +835,14 @@ async function drawDesign(){
     const hl = x.createRadialGradient(W / 2, ly, 20, W / 2, ly, 260); hl.addColorStop(0, (t.color || '#24e7cf') + '88'); hl.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = hl; x.fillRect(0, 0, W, ly + 300);
     x.save(); x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 40; x.shadowOffsetY = 20; fit(x, tl, W / 2, ly, 300); x.restore();
     let y = ly + 210; txt(x, n, W / 2, y, '900 78px Tajawal', gold(x, y - 70, y), { blur:30 }); y += 60;
-    txt(x, `المركز #${rk || '-'} • ${r.pts} نقطة • ف${r.w} ت${r.d} خ${r.l} • ${r.gf}:${r.ga}`, W / 2, y, '800 30px Tajawal', '#5ff2de'); y += 50;
+    txt(x, `المركز #${rk || '-'} • ${r.pts} نقطة • ف${r.w} ت${r.d} خ${r.l} • ${r.gf}:${r.ga}`, W / 2, y, '800 30px Tajawal', PAL.accent); y += 50;
     const pl = (t.players || []).slice(0, tall > 1.5 ? 15 : 12), cols = pl.length > 9 ? 4 : 3, cw = (W - 160) / cols, rad = Math.min(62, cw * .26), rh = rad * 2 + 86;
     for (let i = 0; i < pl.length; i++){
       const col = i % cols, row = Math.floor(i / cols), X = W - 80 - cw * (col + .5), Y = y + 30 + row * rh + rad;
       if (Y + rad + 60 > H - 100) break;
       circleImg(x, await playerImg(pl[i].name, n), X, Y, rad, false, initials(pl[i].name));
       if (pl[i].num){ x.fillStyle = '#f5c95c'; x.beginPath(); x.arc(X + rad * .75, Y - rad * .75, 22, 0, Math.PI * 2); x.fill(); txt(x, String(pl[i].num), X + rad * .75, Y - rad * .75 + 9, '700 24px "Chakra Petch"', '#2a1c00', { shadow:false }); }
-      txt(x, pl[i].name.split(/\s+/).slice(0, 2).join(' '), X, Y + rad + 40, '800 26px Tajawal', '#fff', { max:cw - 16, shadow:false });
+      txt(x, pl[i].name.split(/\s+/).slice(0, 2).join(' '), X, Y + rad + 40, '800 26px Tajawal', PAL.fg, { max:cw - 16, shadow:false });
     }
     return footer(x, W, H);
   }
@@ -788,7 +850,7 @@ async function drawDesign(){
     let t1, t2, line1, line2, m = null;
     if (T === 'vs'){ t1 = $('#d-v1').value; t2 = $('#d-v2').value; const d = new Date($('#d-vd').value); line1 = isNaN(d) ? '' : dateKey(d); line2 = isNaN(d) ? '' : timeOf(d);
       const f = S.fixtures.find(y => y.id === S.dzFixture); if (f && f.noTime && f.id === S.dzFixture && localDT(f.date) === $('#d-vd').value) line2 = ''; if (f && f.venue) line2 += (line2 ? ' • ' : '') + f.venue; }
-    else { m = S.matches.find(y => y.id === ($('#d-m') || {}).value) || matchesF()[0]; if (!m){ bgLux(x, W, H); txt(x, 'لا توجد مباريات', W / 2, H / 2, '800 44px Tajawal', '#fff'); return; } t1 = m.t1; t2 = m.t2; line1 = dateKey(m.date); line2 = m.tournament || ''; }
+    else { m = S.matches.find(y => y.id === ($('#d-m') || {}).value) || matchesF()[0]; if (!m){ bgLux(x, W, H); txt(x, 'لا توجد مباريات', W / 2, H / 2, '800 44px Tajawal', PAL.fg); return; } t1 = m.t1; t2 = m.t2; line1 = dateKey(m.date); line2 = m.tournament || ''; }
     bgLux(x, W, H, T === 'vs' ? 'rgba(245,201,92,' : null);
     await header(x, W, 40, T === 'vs' ? 'مواجهة قادمة' : (m.status === 'finished' ? 'النتيجة النهائية' : 'مباشر الآن'), T === 'vs' ? (S.tour || '') : '');
     const midY = tall > 1.5 ? H * .42 : H * .5, box = Math.min(330, W * .3);
@@ -798,15 +860,15 @@ async function drawDesign(){
     const g1 = x.createRadialGradient(W * .75, midY, 10, W * .75, midY, 420); g1.addColorStop(0, c1 + '66'); g1.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g1; x.fillRect(0, 0, W, H);
     const g2 = x.createRadialGradient(W * .25, midY, 10, W * .25, midY, 420); g2.addColorStop(0, c2 + '66'); g2.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g2; x.fillRect(0, 0, W, H);
     x.save(); x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 40; x.shadowOffsetY = 18; fit(x, i1, W * .74, midY, box); fit(x, i2, W * .26, midY, box); x.restore();
-    txt(x, t1, W * .74, midY + box / 2 + 70, '900 52px Tajawal', '#fff', { max:W * .44 }); txt(x, t2, W * .26, midY + box / 2 + 70, '900 52px Tajawal', '#fff', { max:W * .44 });
+    txt(x, t1, W * .74, midY + box / 2 + 70, '900 52px Tajawal', PAL.fg, { max:W * .44 }); txt(x, t2, W * .26, midY + box / 2 + 70, '900 52px Tajawal', PAL.fg, { max:W * .44 });
     if (T === 'vs') txt(x, 'VS', W / 2, midY + 50, '700 150px "Chakra Petch"', gold(x, midY - 80, midY + 50), { blur:40 });
-    else { txt(x, `${m.s2} - ${m.s1}`, W / 2, midY + 50, '700 140px "Chakra Petch"', '#fff', { blur:40, dir:'ltr' });
+    else { txt(x, `${m.s2} - ${m.s1}`, W / 2, midY + 50, '700 140px "Chakra Petch"', PAL.fg, { blur:40, dir:'ltr' });
       if (m.pens) txt(x, `ترجيح ${m.pens[0]} - ${m.pens[1]}`, W / 2, midY + 110, '800 32px Tajawal', '#f5c95c'); }
     let y = midY + box / 2 + 160;
-    txt(x, line1, W / 2, y, '800 40px Tajawal', '#f5c95c'); y += 54; if (line2) txt(x, line2, W / 2, y, '700 32px Tajawal', '#93bcc6');
+    txt(x, line1, W / 2, y, '800 40px Tajawal', '#f5c95c'); y += 54; if (line2) txt(x, line2, W / 2, y, '700 32px Tajawal', PAL.sub);
     if (T === 'result'){
       y += 80; const goals = (m.events || []).filter(e => e.type === 'goal');
-      const col = (team, X) => { let yy = y; goals.filter(e => (e.team === 2 ? 2 : 1) === team).slice(0, 6).forEach(e => { txt(x, `⚽ ${e.player || 'هدف'}${e.min ? '  ' + e.min + "'" : ''}`, X, yy, '800 30px Tajawal', '#fff', { max:W * .42, shadow:false }); yy += 46; }); };
+      const col = (team, X) => { let yy = y; goals.filter(e => (e.team === 2 ? 2 : 1) === team).slice(0, 6).forEach(e => { txt(x, `⚽ ${e.player || 'هدف'}${e.min ? '  ' + e.min + "'" : ''}`, X, yy, '800 30px Tajawal', PAL.fg, { max:W * .42, shadow:false }); yy += 46; }); };
       col(1, W * .74); col(2, W * .26);
     }
     return footer(x, W, H);
@@ -814,21 +876,21 @@ async function drawDesign(){
   if (T === 'table'){
     bgLux(x, W, H); await header(x, W, 40, 'جدول الترتيب', S.tour || '');
     const rows = st.slice(0, 10), top = 330, rowH = Math.min(120, (H - top - 140) / Math.max(rows.length, 1));
-    txt(x, 'لعب', 470, top - 14, '800 24px Tajawal', '#93bcc6', { shadow:false }); txt(x, 'ف/ت/خ', 350, top - 14, '800 24px Tajawal', '#93bcc6', { shadow:false });
-    txt(x, 'الفارق', 230, top - 14, '800 24px Tajawal', '#93bcc6', { shadow:false }); txt(x, 'النقاط', 120, top - 14, '800 24px Tajawal', '#93bcc6', { shadow:false });
+    txt(x, 'لعب', 470, top - 14, '800 24px Tajawal', PAL.sub, { shadow:false }); txt(x, 'ف/ت/خ', 350, top - 14, '800 24px Tajawal', PAL.sub, { shadow:false });
+    txt(x, 'الفارق', 230, top - 14, '800 24px Tajawal', PAL.sub, { shadow:false }); txt(x, 'النقاط', 120, top - 14, '800 24px Tajawal', PAL.sub, { shadow:false });
     for (let i = 0; i < rows.length; i++){
       const r = rows[i], y = top + i * rowH;
-      x.fillStyle = i === 0 ? 'rgba(245,201,92,.16)' : 'rgba(255,255,255,.06)'; rr(x, 60, y, W - 120, rowH - 14, 22); x.fill();
+      x.fillStyle = i === 0 ? 'rgba(245,201,92,.16)' : PAL.panel; rr(x, 60, y, W - 120, rowH - 14, 22); x.fill();
       const mid = y + (rowH - 14) / 2;
-      txt(x, String(i + 1), W - 100, mid + 16, '700 46px "Chakra Petch"', i === 0 ? gold(x, mid - 24, mid + 24) : '#5ff2de', { shadow:false });
+      txt(x, String(i + 1), W - 100, mid + 16, '700 46px "Chakra Petch"', i === 0 ? gold(x, mid - 24, mid + 24) : PAL.accent, { shadow:false });
       fit(x, await teamImg(r.team), W - 190, mid, (rowH - 14) * .7);
-      txt(x, r.team, W - 250, mid + 14, '900 38px Tajawal', '#fff', { align:'right', max:W - 820, shadow:false });
-      txt(x, String(r.p), 470, mid + 14, '700 36px "Chakra Petch"', '#fff', { shadow:false });
-      txt(x, `${r.w}/${r.d}/${r.l}`, 350, mid + 14, '700 34px "Chakra Petch"', '#fff', { shadow:false, dir:'ltr' });
-      txt(x, (r.gf - r.ga > 0 ? '+' : '') + (r.gf - r.ga), 230, mid + 14, '700 36px "Chakra Petch"', '#fff', { shadow:false, dir:'ltr' });
-      txt(x, String(r.pts), 120, mid + 18, '700 50px "Chakra Petch"', i === 0 ? gold(x, mid - 30, mid + 30) : '#5ff2de', { shadow:false });
+      txt(x, r.team, W - 250, mid + 14, '900 38px Tajawal', PAL.fg, { align:'right', max:W - 820, shadow:false });
+      txt(x, String(r.p), 470, mid + 14, '700 36px "Chakra Petch"', PAL.fg, { shadow:false });
+      txt(x, `${r.w}/${r.d}/${r.l}`, 350, mid + 14, '700 34px "Chakra Petch"', PAL.fg, { shadow:false, dir:'ltr' });
+      txt(x, (r.gf - r.ga > 0 ? '+' : '') + (r.gf - r.ga), 230, mid + 14, '700 36px "Chakra Petch"', PAL.fg, { shadow:false, dir:'ltr' });
+      txt(x, String(r.pts), 120, mid + 18, '700 50px "Chakra Petch"', i === 0 ? gold(x, mid - 30, mid + 30) : PAL.accent, { shadow:false });
     }
-    const P = pts(); txt(x, `الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l}`, W / 2, H - 110, '700 26px Tajawal', 'rgba(255,255,255,.6)', { shadow:false });
+    const P = pts(); txt(x, `الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l}`, W / 2, H - 110, '700 26px Tajawal', PAL.faint, { shadow:false });
     return footer(x, W, H);
   }
 }

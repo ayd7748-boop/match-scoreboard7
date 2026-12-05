@@ -19,7 +19,7 @@ module.exports = L.wrap(async (req, res) => {
     const priv = L.atLeast(role, 'manager');
     const list = [];
     for (let i = 1; i < flat.length; i += 2) {
-      try { const m = JSON.parse(flat[i]); if (!priv) { m.logCount = (m.log || []).length; delete m.log; } list.push(m); } catch (e) {}
+      try { const m = JSON.parse(flat[i]); m.tournament = L.renameLeague(m.tournament); if (!priv) { m.logCount = (m.log || []).length; delete m.log; } list.push(m); } catch (e) {}
     }
     list.sort((a, b2) => String(b2.date).localeCompare(String(a.date)));
     return res.status(200).json({ site, matches: list, private: priv });

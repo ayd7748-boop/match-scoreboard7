@@ -118,6 +118,7 @@ async function getCfg(site) {
 }
 
 const str = (v, n) => String(v == null ? '' : v).slice(0, n);
+const renameLeague = (s) => String(s || '').split('دوري مرتقى التكتيكي الاحترافي').join('دوري مرتقى الاحترافي').split('دوري مرتقى التكتيكي').join('دوري مرتقى الاحترافي');
 const num = (v, max) => (Number.isFinite(+v) ? Math.max(0, Math.min(max || 999, Math.round(+v))) : 0);
 
 function cleanMatch(m) {
@@ -145,4 +146,4 @@ function wrap(fn) {
   };
 }
 
-module.exports = { SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, cleanMatch, str, num, wrap };
+module.exports = { renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, cleanMatch, str, num, wrap };

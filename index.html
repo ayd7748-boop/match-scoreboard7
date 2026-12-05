@@ -2156,7 +2156,7 @@ body.scoreboard-mode #var-overlay{display:none !important;}
             <img class="league-mark" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFoAAAC2CAYAAABZLpr7AAAD1UlEQVR4nO2c3W3cMBAGlSANuAl3kerTRZpICc5LFMs6keKSu5/4M/MUIBdDHMztHRBztw0kfHv6Aay8vf/8SP3dn9+/uj1Ptw+WE2qhF/ldPMS2+Ym94ynxj4tWCT6jFv6Y6KcEn1EJl4vuRfCZaOFS0b1KPhIlXCJ6BMFHImSHix5N8hFP4WGiRxZ8xEv2d48fcmYWydvmdxZ30TNJ3vE4U0jRM9Iq21X0jDUfaTmfm+jZJbfiInolybVnbRa9kuSdmjPzYViJVXaT6BVrrqVaNJJtDhgdIqpEU/MnpS4oWoRZNDW/UuKEokUgWoRJNGMjzZ0bihaBaBHFohkb9+QcUbQIRItAtAhEi0C0M6kPRESLKBLNV7t2KFoEokUgWkSR6F6ukI0MRYtAtDOpdz+iRSBaBKJFIFoEoh3JfQ0uFs136TYoWgSiRZhEMz7S3LmhaBFm0VT9SokTihZRJZqqPyl1QdEiqkVTtc0BRYtoEr1y1dazNxe9ouyaM7uMjpVk156VGS3CTfQKVbec0bXomWW3ns19dMwo2+NMzGgRIaJnqrrrTY7wCqJFhImeaXx4QNEZPGNBtIhQ0SOPD+9np2gRiBaBaBHhokec0xHPTNEiEH0i6h0oET3i+PCGokUgWgSiD0SOOJno1ec0RYtA9D+i33GIFiEVvfKcpuhNEwCiRchFrzo+fpS86Lz3ziLr7f3nx/764597pGS/393z7z/j/LrkP2KpoA+7cGZ0IMeqk6J7fouPwNlftmhk+8HoCOAq0FvRVG2jae8dstthdIgwlcp36zRsoOkEdio5wAYaAWGLUai6Dlb9NCBZjLK6bPm+jhWR7+tYvWoLFG3kscUoK1X9+L6OlWTXwugopJvFKFSdh1U/BbCBRkC3i1FmqprtBgPCTqUEw2w3GFk2V5QFDHlzduSqvaHoE1H/049oEaGiR/09kIjnpmgRYaJHrXnH+/lDRI8uOQJGRwbPYNxFU/M1FH2DVziuoqk5jZvomSV7nI3RIcJF9Mw177SekaJFNIteoeadlrNStIgm0SvVvFN75mrRK0pugdFRQU1kVaKp2Q5FV2KNzSyamuswiUbyVyw+GB0iikVT8zWlXihaRJFoas5T4oeiRdyKpuYy7jxlRSPZRs4Xo0NEUjQ1+3IpGsn1pNwxOkS8iKbmdq4cUrSIL6Kp2Y+zS4oW8V80NftzdErRgXDPEuYlLO3RZ/4Q2w1GlxwBH4YJur9nSM3XUHSGbu8Zzlhzd9ffZpTsCaOjgG6uv1HzPVwWKoTrb4PAZSEDj1x/W01yK4wOAKjgL6DLghlk99AtAAAAAElFTkSuQmCC" alt="شعار الدوري">
             <div class="brand-copy">
                 <span class="brand-kicker">الدوري الرياضي • 2026</span>
-                <h1 id="main-title-display">دوري مرتقى التكتيكي الاحترافي</h1>
+                <h1 id="main-title-display">دوري مرتقى الاحترافي</h1>
             </div>
         </div>
         <div class="top-controls">
@@ -2179,7 +2179,7 @@ body.scoreboard-mode #var-overlay{display:none !important;}
         <div class="tournament-box">
             <label>اسم البطولة / الكأس</label>
             <select id="select-tournament">
-                <option value="دوري مرتقى التكتيكي" selected>دوري مرتقى التكتيكي</option>
+                <option value="دوري مرتقى الاحترافي" selected>دوري مرتقى الاحترافي</option>
                 <option value="كأس النخبة">كأس النخبة</option>
                 <option value="كأس السوبر">كأس السوبر</option>
                 <option value="كأس المؤسسة">كأس المؤسسة</option>
@@ -2540,7 +2540,7 @@ function updateMortgaBrandLogos() {
 
         let selectedTeam1 = "السلطان";
         let selectedTeam2 = "التعاون";
-        let tournamentTitle = "دوري مرتقى التكتيكي";
+        let tournamentTitle = "دوري مرتقى الاحترافي";
         let score1 = 0;
         let score2 = 0;
         let timeLeft = 12 * 60;
@@ -3702,7 +3702,7 @@ body.light-theme .goal-overlay.m3d-goal-live .goal-title{
     el.id = 'm3d-intro';
     el.innerHTML = '<div class="m3d-ring"></div>' +
       (src ? '<div class="m3d-coin"><img src="'+src+'" alt=""><img class="back" src="'+src+'" alt=""></div>' : '') +
-      '<h1>دوري مرتقى التكتيكي الاحترافي</h1><p>الموسم الرياضي • 2026</p><div class="m3d-load"><i></i></div>';
+      '<h1>دوري مرتقى الاحترافي</h1><p>الموسم الرياضي • 2026</p><div class="m3d-load"><i></i></div>';
     document.body.appendChild(el);
     const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 1000); };
     el.addEventListener('click', close);
@@ -4344,6 +4344,8 @@ body.scoreboard-mode .active-card-banner{font-size:min(1.2rem,2.2vh)!important;m
 
 #m3p-wait{position:fixed!important;inset:0!important;z-index:10020!important;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:#fff;font-family:Tajawal,sans-serif;background:radial-gradient(circle at 50% 40%,rgba(36,231,207,.18),transparent 45%),linear-gradient(145deg,#071b32,#030d18)}
 #m3p-wait.show{display:flex}
+body.light-theme #m3p-wait{color:#17351d;background:radial-gradient(circle at 50% 40%,rgba(130,199,67,.22),transparent 45%),linear-gradient(145deg,#f6fbf3,#e6f1e2)}
+body.light-theme #m3p-wait small{color:#2f8f3d}body.light-theme #m3p-wait p{color:#b07f1c}
 #m3p-wait img{width:120px;height:150px;object-fit:contain;animation:m3pCoin 4s ease-in-out infinite}
 #m3p-wait small{color:#24e7cf;font-weight:900;letter-spacing:.1em}
 #m3p-wait h1{margin:0;font-size:clamp(2.4rem,6vw,4.6rem);font-weight:900}
@@ -4619,7 +4621,8 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       if (!wasRunning && G.running && left === HALF_SECS && (S.el[S.half - 1] || 0) === 0) whistle([.55]); // kick-off
       save(); return r;
     });
-    wrap('broadcastState', function(o, a){ const r = o.apply(this, a); send({ type: 'PRO_STATE', half: S.half, pens: S.pens, full: S.full }); return r; });
+    wrap('broadcastState', function(o, a){ const r = o.apply(this, a); send({ type: 'PRO_STATE', half: S.half, pens: S.pens, full: S.full, theme: document.body.classList.contains('light-theme') ? 'light' : 'dark' }); return r; });
+    wrap('toggleTheme', function(o, a){ const r = o.apply(this, a); try{ broadcastState(); }catch(e){} return r; });
     wrap('clearLog', function(o, a){ const r = o.apply(this, a); save(); return r; });
     // fix: original download button never downloaded the file
     window.downloadLog = function(){
@@ -4766,6 +4769,17 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     };
     $('m3p-cok').onclick = go; $('m3p-cno').onclick = () => m.classList.remove('show'); inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
   }
+  function teamBadge(name, color){
+    try{
+      const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 256, 256); g.addColorStop(0, color || '#24e7cf'); g.addColorStop(1, '#071b32');
+      x.fillStyle = g; x.beginPath(); x.arc(128, 128, 120, 0, Math.PI * 2); x.fill();
+      x.lineWidth = 8; x.strokeStyle = '#f5c95c'; x.stroke();
+      x.fillStyle = '#fff'; x.font = '900 96px Tajawal, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl';
+      x.fillText(String(name || '?').replace(/^ال/, '').trim().split(/\s+/).map(w => w.charAt(0)).slice(0, 2).join(''), 128, 136);
+      return c.toDataURL('image/png');
+    }catch(e){ return ''; }
+  }
   let remoteCfg = store.get('m3p-cfg', null);
   function applyCfg(c){
     if (!c || !c.teams) return;
@@ -4775,6 +4789,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
         const t = c.teams[n];
         teamPlayersData[n] = (t.players || []).map(p => p.name).filter(Boolean);
         if (t.logo) TEAM_LOGOS[n] = LOG_BASE + '/api/photo?id=' + encodeURIComponent(t.logo);
+        else if (!TEAM_LOGOS[n]) TEAM_LOGOS[n] = teamBadge(n, t.color);
       });
       ['select-team-1', 'select-team-2'].forEach((id, i) => {
         const sel = $(id); if (!sel) return; const cur = sel.value;
@@ -4947,7 +4962,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     const [ll, l1, l2] = await Promise.all([loadImg(leagueLogo()), loadImg(logo(m.t1)), loadImg(logo(m.t2))]);
     const fit = (img, cx, cy, box) => { if (!img) return; const s = box / Math.max(img.width, img.height); x.drawImage(img, cx - img.width*s/2, cy - img.height*s/2, img.width*s, img.height*s); };
     fit(ll, W/2, 95, 110);
-    x.fillStyle = '#ffffff'; x.font = '900 46px Tajawal, sans-serif'; x.fillText('دوري مرتقى التكتيكي الاحترافي', W/2, 210);
+    x.fillStyle = '#ffffff'; x.font = '900 46px Tajawal, sans-serif'; x.fillText('دوري مرتقى الاحترافي', W/2, 210);
     x.fillStyle = '#5ff2de'; x.font = '800 30px Tajawal, sans-serif'; x.fillText(/مرتقى/.test(m.tournament || '') ? (m.tournament || '') : `${m.tournament || ''} • ${CFG.label || ''}`, W/2, 255);
     x.fillStyle = '#93bcc6'; x.font = '700 26px Tajawal, sans-serif'; x.fillText(new Date(m.date || Date.now()).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }), W/2, 295);
     // teams (team 1 on the right, like the site)
@@ -5067,7 +5082,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   function fullState(){
     return { type: 'STATE_UPDATE', tournamentTitle: G.title, selectedTeam1: G.t1, selectedTeam2: G.t2, score1: G.s1, score2: G.s2, timeLeft: G.left,
       timeStr: fmt(G.left), activeCardTeam1: (() => { try{ return activeCardTeam1; }catch(e){ return ''; } })(),
-      activeCardTeam2: (() => { try{ return activeCardTeam2; }catch(e){ return ''; } })(), isMatchStarted: G.started && !S.full, full: !!S.full };
+      activeCardTeam2: (() => { try{ return activeCardTeam2; }catch(e){ return ''; } })(), isMatchStarted: G.started && !S.full, full: !!S.full, theme: document.body.classList.contains('light-theme') ? 'light' : 'dark' };
   }
   if (MAIN){
     try{
@@ -5170,11 +5185,19 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     const badge = document.createElement('div'); badge.id = 'm3p-screen-badge'; badge.textContent = '🟡 بانتظار جهاز المباراة...';
     const wait = document.createElement('div'); wait.id = 'm3p-wait';
     const lg = document.querySelector('.league-mark');
-    wait.innerHTML = `${lg ? `<img src="${lg.src}" alt="">` : ''}<small>دوري مرتقى التكتيكي الاحترافي</small><h1>${esc(CFG.short || '')}</h1><p id="m3p-wait-msg">بانتظار بدء المباراة...</p><span class="m3p-muted">اضغط على الشاشة لملء الشاشة</span>`;
+    wait.innerHTML = `${lg ? `<img src="${lg.src}" alt="">` : ''}<small>دوري مرتقى الاحترافي</small><h1>${esc(CFG.short || '')}</h1><p id="m3p-wait-msg">بانتظار بدء المباراة...</p><span class="m3p-muted">اضغط على الشاشة لملء الشاشة</span>`;
     const setWait = (on, msg) => { wait.classList.toggle('show', !!on); if (msg) { const m = wait.querySelector('#m3p-wait-msg'); if (m) m.textContent = msg; } };
     let started = false, target = '', peer = null, conn = null, retryT = 0;
+    const applyTheme = (th) => {
+      if (!th) return; const light = th === 'light';
+      if (document.body.classList.contains('light-theme') === light) return;
+      document.body.classList.toggle('light-theme', light);
+      try{ updateMortgaBrandLogos(); }catch(e){} try{ updateLeagueBrandImages(); }catch(e){}
+      const lgw = wait.querySelector('img'), lgm = document.querySelector('.league-mark'); if (lgw && lgm) lgw.src = lgm.src;
+    };
     const onData = (d) => {
       if (!d) return;
+      if (d.theme) applyTheme(d.theme);
       if (String(d.type).startsWith('PRO_')) onPro(d); else { try{ handleAudienceMessage(d); }catch(e){} }
       if (d.type === 'STATE_UPDATE'){ started = !!d.isMatchStarted && !d.full; }
       if (d.type === 'PRO_FULL'){ started = false; setTimeout(() => setWait(!started, 'بانتظار المباراة القادمة...'), 15000); return; }
@@ -5270,7 +5293,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     let L = $('m3p-lobby');
     if (!L){
       L = document.createElement('div'); L.id = 'm3p-lobby';
-      L.innerHTML = `<div class="lb-bar"><img class="lb-logo" alt=""><div class="lb-ttl"><small>دوري مرتقى التكتيكي الاحترافي</small><b>${esc(CFG.short || 'دوري مرتقى')}</b></div>
+      L.innerHTML = `<div class="lb-bar"><img class="lb-logo" alt=""><div class="lb-ttl"><small>دوري مرتقى الاحترافي</small><b>${esc(CFG.short || 'دوري مرتقى')}</b></div>
         <div class="lb-acts"><button class="m3p-btn" data-lb="stats">📊 الإحصائيات والإدارة</button><button class="m3p-btn teal" data-lb="ops">🗓️ المباريات المجدولة</button><button class="m3p-btn" data-lb="logout">خروج</button></div></div>
         <div class="lb-body"><iframe class="lb-frame" title="إحصائيات الدوري" allow="web-share; clipboard-write; fullscreen"></iframe><div class="lb-ops"></div></div>`;
       document.body.appendChild(L);
@@ -5364,7 +5387,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   function startFixture(f){
     if (!f) return;
     if (!authTok() && Date.now() - offlineOk > 5000){ askStartCode(() => startFixture(f), true); return; }
-    setSelect('select-tournament', f.tournament || 'دوري مرتقى التكتيكي');
+    setSelect('select-tournament', f.tournament || 'دوري مرتقى الاحترافي');
     setSelect('select-team-1', f.t1); setSelect('select-team-2', f.t2);
     if (typeof window.chooseProgram === 'function'){ window.chooseProgram(f.program || 'مرتقى الشباب'); }
     pendingFixture = f.id;
