@@ -9,6 +9,9 @@ const SITES = [
 ];
 const SLUG = { 'juniors':'match-scoreboard6', 'juniors-joker':'match-scoreboard7', 'programs':'match-scoreboard8', 'programs-joker':'match-scoreboard9' };
 const FIXED = SLUG[location.pathname.replace(/^\/+|\/+$/g, '')] || '';
+const MERGED = { 'match-scoreboard6':'https://murtqa-juniors.vercel.app', 'match-scoreboard7':'https://murtqa-juniors-joker.vercel.app', 'match-scoreboard8':'https://murtqa-programs.vercel.app', 'match-scoreboard9':'https://murtqa-programs-joker.vercel.app' };
+// opened on its own (not inside the match link) -> go to the merged link, which shows the same stats + sign-in
+if (FIXED && window.top === window && !/[?&]standalone/.test(location.search)) { location.replace(MERGED[FIXED] + '/'); }
 const LOC = 'ar-SA-u-nu-latn', DLOC = 'ar-SA-u-ca-gregory-nu-latn';
 const ROLE_NAME = { admin:'مسؤول النظام', manager:'إدارة الدوري', operator:'مشغّل المباريات' };
 const RANK = { operator:1, manager:2, admin:3 };

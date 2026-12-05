@@ -5178,8 +5178,8 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     if (!L){
       L = document.createElement('div'); L.id = 'm3p-lobby';
       L.innerHTML = `<div class="lb-bar"><img class="lb-logo" alt=""><div class="lb-ttl"><small>دوري مرتقى التكتيكي الاحترافي</small><b>${esc(CFG.short || 'دوري مرتقى')}</b></div>
-        <div class="lb-acts"><button class="m3p-btn" data-lb="stats">📊 الإحصائيات</button><button class="m3p-btn teal" data-lb="ops">🗓️ المباريات المجدولة</button><button class="m3p-btn" data-lb="logout">خروج</button></div></div>
-        <div class="lb-body"><iframe class="lb-frame" title="إحصائيات الدوري"></iframe><div class="lb-ops"></div></div>`;
+        <div class="lb-acts"><button class="m3p-btn" data-lb="stats">📊 الإحصائيات والإدارة</button><button class="m3p-btn teal" data-lb="ops">🗓️ المباريات المجدولة</button><button class="m3p-btn" data-lb="logout">خروج</button></div></div>
+        <div class="lb-body"><iframe class="lb-frame" title="إحصائيات الدوري" allow="web-share; clipboard-write; fullscreen"></iframe><div class="lb-ops"></div></div>`;
       document.body.appendChild(L);
       const lg = document.querySelector('.league-mark'); if (lg) L.querySelector('.lb-logo').src = lg.src;
       L.addEventListener('click', e => {
@@ -5217,8 +5217,9 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       store.set('m3p-auth', { token: e.data.token, role: e.data.role, exp: e.data.exp });
       if (e.data.okh) store.set('m3p-okh', e.data.okh);
       setTimeout(backfillLog, 1000);
-      if (!G.started) showLobby('ops');
-    } else if (e.data.type === 'murtqa-logout'){ store.del('m3p-auth'); }
+      // operator -> scheduled matches; manager/admin stay on stats + admin tools (button to switch)
+      if (!G.started) showLobby(e.data.role === 'operator' ? 'ops' : 'public');
+    } else if (e.data.type === 'murtqa-logout'){ store.del('m3p-auth'); if (!G.started) showLobby('public'); }
   });
   function hideLobby(){ const L = $('m3p-lobby'); if (L) L.classList.remove('show'); document.body.classList.remove('m3p-lobby-on'); }
   const dayStr = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }); };
