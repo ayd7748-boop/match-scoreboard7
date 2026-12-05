@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+<script>if(/\/tv\/?$/.test(location.pathname)&&!/mode=/.test(location.search)){history.replaceState(null,'','/?mode=scoreboard&live=1')}</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>إدارة البطولة التكتيكية الاحترافية</title>
@@ -4313,6 +4314,13 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
 
 /* toast */
 #m3p-ask{z-index:10040!important}
+#m3p-wait{position:fixed!important;inset:0!important;z-index:10020!important;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:#fff;font-family:Tajawal,sans-serif;background:radial-gradient(circle at 50% 40%,rgba(36,231,207,.18),transparent 45%),linear-gradient(145deg,#071b32,#030d18)}
+#m3p-wait.show{display:flex}
+#m3p-wait img{width:120px;height:150px;object-fit:contain;animation:m3pCoin 4s ease-in-out infinite}
+#m3p-wait small{color:#24e7cf;font-weight:900;letter-spacing:.1em}
+#m3p-wait h1{margin:0;font-size:clamp(2.4rem,6vw,4.6rem);font-weight:900}
+#m3p-wait p{margin:6px 0;font-size:clamp(1.2rem,2.6vw,2rem);color:#f5c95c;font-weight:800;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.45}}
 @media (pointer:coarse){.btn-ref,.btn-card-action,.reset-btn,.btn-decision,.btn-change-teams{min-height:48px!important}#m3p-dock button{min-height:44px}}
 #m3p-ask .m3p-panel,#m3p-inst .m3p-panel{width:min(560px,100%)}
 #m3p-screen .m3p-panel{width:min(640px,100%)}
@@ -4519,7 +4527,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       });
       rebuildLog(logEntries);
       $('selection-screen').style.display = 'none'; $('match-screen').style.display = 'block';
-      updateHalfBadge(); broadcastState();
+      updateHalfBadge(); broadcastState(); startLive(); keepAwake(true);
       toast('✓ تم استكمال المباراة المحفوظة — المؤقت متوقف، اضغط عليه للتشغيل', 4500);
     }catch(e){ console.warn('restore failed', e); toast('تعذر استكمال المباراة المحفوظة'); }
   }
@@ -4534,7 +4542,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     wrap('startSelectedMatch', function(o, a){
       if (!startAllowed()){ askStartCode(() => window.startSelectedMatch()); return; }
       const r = o.apply(this, a);
-      if (G.started && (G.t1 !== G.t2) && Date.now() - (S.born || 0) > 1500){ S = fresh(); S.born = Date.now(); S.fixture = pendingFixture; pendingFixture = ''; if (window.selectedProgram){ const ttl = $('main-title-display'); if (ttl) ttl.textContent = G.fullTitle; } updateHalfBadge(); whistle([.5]); save(); pushLog(true); }
+      if (G.started && (G.t1 !== G.t2) && Date.now() - (S.born || 0) > 1500){ S = fresh(); S.born = Date.now(); S.fixture = pendingFixture; pendingFixture = ''; startLive(); keepAwake(true); if (window.selectedProgram){ const ttl = $('main-title-display'); if (ttl) ttl.textContent = G.fullTitle; } updateHalfBadge(); whistle([.5]); save(); pushLog(true); }
       return r;
     });
     wrap('addScore', function(o, a){
@@ -4668,7 +4676,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   async function endMatch(manual){
     if (S.full) { showFullOver({ t1: G.t1, t2: G.t2, s1: G.s1, s2: G.s2 }); return; }
     try{ if (G.running){ clearInterval(timerId); timerId = null; } }catch(e){}
-    S.full = true; S.ended[S.half - 1] = true;
+    S.full = true; S.ended[S.half - 1] = true; keepAwake(false);
     whistle([.45, .45, 1.3]);
     try{ addLog(`🏁 نهاية المباراة: ${G.t1} ${G.s1} - ${G.s2} ${G.t2}${manual ? ' (إنهاء يدوي)' : ''}`); }catch(e){}
     recordMatch();
@@ -5017,14 +5025,54 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       syncChannel.postMessage = function(msg){ orig(msg); screenConns.forEach(c => { try{ if (c.open) c.send(msg); }catch(e){} }); };
     }catch(e){}
   }
+  /* ---- shared: attach a display screen connection (works for the random code and the permanent /tv link) ---- */
+  let screenTick = 0;
+  function attachScreen(c){
+    c.on('open', () => {
+      screenConns.add(c);
+      try{ c.send(fullState()); c.send({ type: 'PRO_STATE', half: S.half, pens: S.pens, full: S.full }); if (S.pens) c.send({ type: 'PRO_PENS', pens: S.pens, t1: G.t1, t2: G.t2 }); }catch(e){}
+      toast('📺 تم ربط شاشة الجمهور'); if ($('m3p-screen') && $('m3p-screen').classList.contains('show')) openScreenPanel();
+    });
+    c.on('close', () => { screenConns.delete(c); });
+    if (!screenTick) screenTick = setInterval(() => { if (screenConns.size) screenConns.forEach(x => { try{ x.open && x.send(fullState()); }catch(e){} }); }, 1000);
+  }
+  /* permanent TV link: the device running the match registers a fixed id per program */
+  let livePeer = null, liveRetry = 0;
+  function startLive(){
+    if (!MAIN || livePeer || typeof Peer === 'undefined') return;
+    livePeer = new Peer('murtqa-live-' + String(CFG.id || 'x').toLowerCase());
+    livePeer.on('connection', attachScreen);
+    livePeer.on('disconnected', () => { try{ livePeer.reconnect(); }catch(e){} });
+    livePeer.on('error', (e) => {
+      const taken = e && e.type === 'unavailable-id';
+      try{ livePeer.destroy(); }catch(err){} livePeer = null;
+      // another device already holds the link (or a network blip): try again shortly
+      clearTimeout(liveRetry); liveRetry = setTimeout(startLive, taken ? 15000 : 5000);
+    });
+  }
+  /* keep the screen awake during a match (phone running the match / iPad on the TV) */
+  let wakeLock = null, wantAwake = false;
+  async function keepAwake(on){
+    wantAwake = on !== false;
+    try{
+      if (!wantAwake){ if (wakeLock){ await wakeLock.release(); wakeLock = null; } return; }
+      if ('wakeLock' in navigator && !wakeLock && document.visibilityState === 'visible'){ wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+    }catch(e){}
+  }
+  document.addEventListener('visibilitychange', () => { if (wantAwake && document.visibilityState === 'visible') keepAwake(true); });
   function openScreenPanel(){
     const body = modal('m3p-screen', '📺 شاشة العرض على جهاز آخر');
     const render = () => {
       const url = location.href.split('?')[0] + '?mode=scoreboard&screen=' + screenCode;
-      body.innerHTML = `<p class="m3p-muted" style="font-size:.95rem;line-height:1.8;margin-top:0">افتح هذا الرابط على التلفزيون أو أي لابتوب أو جوال (حتى لو كان بعيدًا)، وتنعكس عليه النتيجة والوقت والاحتفالات مباشرة.</p>
+      const tv = location.origin + '/tv';
+      body.innerHTML = `<div class="m3p-row" style="justify-content:space-between;background:rgba(245,201,92,.08);border:1px solid rgba(245,201,92,.3);border-radius:14px;padding:12px;margin-bottom:14px">
+          <div><b>📺 الرابط الثابت لشاشة الجمهور</b><div class="m3p-link" style="margin:4px 0 0;text-align:right">${esc(tv)}</div><div class="m3p-muted">افتحه مرة على الآيباد المتصل بالتلفزيون ويتصل لحاله بكل مباراة.</div></div>
+          <button class="m3p-btn gold" id="m3p-copytv">نسخ</button></div>
+        <p class="m3p-muted" style="font-size:.9rem;line-height:1.8;margin-top:0">أو رابط مؤقت لهذه الجلسة فقط:</p>
         <div class="m3p-screen-code">${screenCode || '······'}</div><div class="m3p-link">${screenCode ? esc(url) : 'جاري تجهيز الرمز...'}</div>
         <div class="m3p-row" style="justify-content:center"><button class="m3p-btn gold" id="m3p-copy">نسخ الرابط</button><button class="m3p-btn" id="m3p-openhere">فتح هنا في نافذة</button></div>
         <p class="m3p-muted" style="text-align:center;margin-bottom:0">الشاشات المتصلة الآن: <b>${screenConns.size}</b></p>`;
+      const ctv = body.querySelector('#m3p-copytv'); if (ctv) ctv.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(tv).then(() => toast('✓ تم نسخ رابط شاشة الجمهور')); };
       const cp = body.querySelector('#m3p-copy'); if (cp) cp.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(url).then(() => toast('✓ تم نسخ رابط الشاشة')); };
       const oh = body.querySelector('#m3p-openhere'); if (oh) oh.onclick = () => window.open(url, 'ScoreboardRemote', 'width=1280,height=720');
     };
@@ -5033,32 +5081,41 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; screenCode = Array.from({ length: 6 }, () => al[Math.floor(Math.random() * al.length)]).join('');
       screenPeer = new Peer('murtqa-screen-' + screenCode.toLowerCase());
       screenPeer.on('open', render);
-      screenPeer.on('connection', c => {
-        c.on('open', () => { screenConns.add(c); try{ c.send(fullState()); c.send({ type: 'PRO_STATE', half: S.half, pens: S.pens, full: S.full }); if (S.pens) c.send({ type: 'PRO_PENS', pens: S.pens, t1: G.t1, t2: G.t2 }); }catch(e){}
-          toast('📺 تم ربط شاشة عرض جديدة'); if ($('m3p-screen') && $('m3p-screen').classList.contains('show')) render(); });
-        c.on('close', () => { screenConns.delete(c); });
-      });
+      screenPeer.on('connection', attachScreen);
       screenPeer.on('error', e => { console.warn(e); body.innerHTML = '<div class="m3p-empty">تعذر إنشاء رمز الشاشة. أغلق النافذة وحاول مرة أخرى.</div>'; screenPeer = null; });
-      // keep remote screens' timer fresh
-      setInterval(() => { if (screenConns.size) screenConns.forEach(c => { try{ c.open && c.send(fullState()); }catch(e){} }); }, 1000);
     }
     render();
   }
-  if (BOARD && qs.get('screen')){
-    const code = qs.get('screen').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  if (BOARD && (qs.get('screen') || qs.get('live'))){
+    const code = (qs.get('screen') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    const target = code ? 'murtqa-screen-' + code.toLowerCase() : 'murtqa-live-' + String(CFG.id || 'x').toLowerCase();
     const badge = document.createElement('div'); badge.id = 'm3p-screen-badge'; badge.textContent = '🔴 جاري الاتصال...';
+    const wait = document.createElement('div'); wait.id = 'm3p-wait';
+    const lg = document.querySelector('.league-mark');
+    wait.innerHTML = `${lg ? `<img src="${lg.src}" alt="">` : ''}<small>دوري مرتقى التكتيكي الاحترافي</small><h1>${esc(CFG.short || '')}</h1><p id="m3p-wait-msg">بانتظار بدء المباراة...</p><span class="m3p-muted">اضغط على الشاشة لملء الشاشة</span>`;
+    const setWait = (on, msg) => { wait.classList.toggle('show', !!on); if (msg) { const m = wait.querySelector('#m3p-wait-msg'); if (m) m.textContent = msg; } };
+    let started = false;
+    const onData = (d) => {
+      if (!d) return;
+      if (String(d.type).startsWith('PRO_')) onPro(d); else { try{ handleAudienceMessage(d); }catch(e){} }
+      if (d.type === 'STATE_UPDATE'){ started = !!d.isMatchStarted; setWait(!started, 'بانتظار بدء المباراة...'); }
+    };
     const connect = () => {
       if (typeof Peer === 'undefined'){ badge.textContent = 'تعذر تحميل خدمة الربط'; return; }
       const p = new Peer();
+      let opened = false, timer = setTimeout(() => { if (!opened){ try{ p.destroy(); }catch(e){} setTimeout(connect, 2000); } }, 12000);
       p.on('open', () => {
-        const c = p.connect('murtqa-screen-' + code.toLowerCase(), { reliable: true });
-        c.on('open', () => { badge.textContent = '🟢 متصل'; setTimeout(() => badge.style.opacity = '.35', 3000); });
-        c.on('data', d => { if (!d) return; if (String(d.type).startsWith('PRO_')) onPro(d); else try{ handleAudienceMessage(d); }catch(e){} });
-        c.on('close', () => { badge.style.opacity = '1'; badge.textContent = '🔴 انقطع الاتصال — إعادة المحاولة...'; try{ p.destroy(); }catch(e){} setTimeout(connect, 3000); });
+        const c = p.connect(target, { reliable: true });
+        c.on('open', () => { opened = true; clearTimeout(timer); badge.style.opacity = '1'; badge.textContent = '🟢 متصل'; setTimeout(() => badge.style.opacity = '.3', 3000); });
+        c.on('data', onData);
+        c.on('close', () => { badge.style.opacity = '1'; badge.textContent = '🔴 انقطع الاتصال — إعادة المحاولة...'; if (!started) setWait(true, 'بانتظار جهاز المباراة...'); try{ p.destroy(); }catch(e){} setTimeout(connect, 3000); });
       });
-      p.on('error', () => { badge.style.opacity = '1'; badge.textContent = '🔴 تعذر الاتصال — إعادة المحاولة...'; try{ p.destroy(); }catch(e){} setTimeout(connect, 4000); });
+      p.on('error', () => { clearTimeout(timer); badge.style.opacity = '1'; badge.textContent = '🟡 بانتظار جهاز المباراة...'; if (!started) setWait(true, 'بانتظار بدء المباراة من جهاز التحكم...'); try{ p.destroy(); }catch(e){} setTimeout(connect, 4000); });
     };
-    const go = () => { document.body.appendChild(badge); connect(); };
+    const go = () => {
+      document.body.appendChild(wait); document.body.appendChild(badge); setWait(true); connect(); keepAwake(true);
+      document.addEventListener('click', () => { keepAwake(true); const el = document.documentElement; try{ (el.requestFullscreen || el.webkitRequestFullscreen || function(){}).call(el); }catch(e){} }, { once: true });
+    };
     if (document.readyState === 'complete') go(); else addEventListener('load', go);
   }
 
@@ -5233,6 +5290,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
       // no free match setup: public sees stats, the operator (with code) sees the scheduled matches
       showLobby(authTok() ? 'ops' : 'public');
+      if (authTok()) setTimeout(startLive, 1500);
       wrap('backToSelection', function(o, a){ showLobby(authTok() ? 'ops' : 'public'); });
     }
   }
