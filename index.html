@@ -4840,7 +4840,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
         : '<div class="m3p-empty">اختر اللاعب من القائمة قبل تسجيل الهدف أو البطاقة، وتظهر إحصائياته هنا.</div>';
     } else {
       html += ms.length ? ms.slice().reverse().map(m => `<div class="m3p-match"><div style="flex:1"><div style="font-weight:900">${esc(m.t1)} <span class="m3p-muted">ضد</span> ${esc(m.t2)}</div>
-        <div class="m3p-muted">${esc(m.tournament || '')} • ${new Date(m.date).toLocaleDateString('ar-SA')}${m.pens ? ` • ترجيح ${m.pens[0]}-${m.pens[1]}` : ''}</div></div>
+        <div class="m3p-muted">${esc(m.tournament || '')} • ${new Date(m.date).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn')}${m.pens ? ` • ترجيح ${m.pens[0]}-${m.pens[1]}` : ''}</div></div>
         <div class="sc">${m.s1} - ${m.s2}</div><button class="m3p-btn" data-rep="${esc(m.id)}">📄</button><button class="m3p-btn red" data-del="${esc(m.id)}">🗑</button></div>`).join('')
         : '<div class="m3p-empty">لا توجد مباريات محفوظة بعد.</div>';
     }
@@ -4890,7 +4890,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     fit(ll, W/2, 95, 110);
     x.fillStyle = '#ffffff'; x.font = '900 46px Tajawal, sans-serif'; x.fillText('دوري مرتقى التكتيكي الاحترافي', W/2, 210);
     x.fillStyle = '#5ff2de'; x.font = '800 30px Tajawal, sans-serif'; x.fillText(/مرتقى/.test(m.tournament || '') ? (m.tournament || '') : `${m.tournament || ''} • ${CFG.label || ''}`, W/2, 255);
-    x.fillStyle = '#93bcc6'; x.font = '700 26px Tajawal, sans-serif'; x.fillText(new Date(m.date || Date.now()).toLocaleDateString('ar-SA', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }), W/2, 295);
+    x.fillStyle = '#93bcc6'; x.font = '700 26px Tajawal, sans-serif'; x.fillText(new Date(m.date || Date.now()).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }), W/2, 295);
     // teams (team 1 on the right, like the site)
     fit(l1, W - 230, 450, 190); fit(l2, 230, 450, 190);
     x.fillStyle = '#ffffff'; x.font = '900 40px Tajawal, sans-serif'; x.fillText(m.t1, W - 230, 600); x.fillText(m.t2, 230, 600);
@@ -5120,8 +5120,8 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     if (!L){
       L = document.createElement('div'); L.id = 'm3p-lobby';
       L.innerHTML = `<div class="lb-bar"><img class="lb-logo" alt=""><div class="lb-ttl"><small>دوري مرتقى التكتيكي الاحترافي</small><b>${esc(CFG.short || 'دوري مرتقى')}</b></div>
-        <div class="lb-acts"><button class="m3p-btn" data-lb="stats">📊 الإحصائيات</button><button class="m3p-btn teal" data-lb="ops">🗓️ المباريات المجدولة</button><button class="m3p-btn gold" data-lb="login">🔐 دخول مشغّل المباريات</button><button class="m3p-btn" data-lb="logout">خروج</button></div></div>
-        <div class="lb-body"><iframe class="lb-frame" title="إحصائيات الدوري" loading="lazy"></iframe><div class="lb-ops"></div></div>`;
+        <div class="lb-acts"><button class="m3p-btn" data-lb="stats">📊 الإحصائيات</button><button class="m3p-btn teal" data-lb="ops">🗓️ المباريات المجدولة</button><button class="m3p-btn" data-lb="logout">خروج</button></div></div>
+        <div class="lb-body"><iframe class="lb-frame" title="إحصائيات الدوري"></iframe><div class="lb-ops"></div></div>`;
       document.body.appendChild(L);
       const lg = document.querySelector('.league-mark'); if (lg) L.querySelector('.lb-logo').src = lg.src;
       L.addEventListener('click', e => {
@@ -5142,7 +5142,6 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     if (mode === 'ops' && !authed){ askStartCode(() => showLobby('ops'), true); mode = 'public'; }
     lobbyMode = mode;
     L.classList.add('show'); document.body.classList.add('m3p-lobby-on');
-    L.querySelector('[data-lb=login]').hidden = authed;
     L.querySelector('[data-lb=logout]').hidden = !authed;
     L.querySelector('[data-lb=ops]').hidden = !authed || mode === 'ops';
     L.querySelector('[data-lb=stats]').hidden = mode === 'public';
@@ -5153,9 +5152,19 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       if (fr.getAttribute('src') !== src) fr.setAttribute('src', src);
     } else { fr.style.display = 'none'; ops.style.display = 'block'; renderOps(ops); }
   }
+  addEventListener('message', async (e) => {
+    if (!MAIN || !e.data || typeof e.data !== 'object') return;
+    try{ if (new URL(LOG_BASE).origin !== e.origin) return; }catch(err){ return; }
+    if (e.data.type === 'murtqa-auth' && e.data.token){
+      store.set('m3p-auth', { token: e.data.token, role: e.data.role, exp: e.data.exp });
+      if (e.data.okh) store.set('m3p-okh', e.data.okh);
+      setTimeout(backfillLog, 1000);
+      if (!G.started) showLobby('ops');
+    } else if (e.data.type === 'murtqa-logout'){ store.del('m3p-auth'); }
+  });
   function hideLobby(){ const L = $('m3p-lobby'); if (L) L.classList.remove('show'); document.body.classList.remove('m3p-lobby-on'); }
-  const dayStr = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleDateString('ar-SA-u-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long' }); };
-  const timeStr = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleTimeString('ar-SA', { hour: 'numeric', minute: '2-digit' }); };
+  const dayStr = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }); };
+  const timeStr = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' }); };
   async function renderOps(box){
     box.innerHTML = '<div class="lb-empty">جاري تحميل المباريات المجدولة...</div>';
     let fixtures = [], played = new Set();
@@ -5177,15 +5186,15 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       html += `<div class="lb-resume"><div>⏸️ مباراة لم تكتمل: <b>${esc(saved.selectedTeam1)} ${saved.score1} - ${saved.score2} ${esc(saved.selectedTeam2)}</b> <span class="m3p-muted">• الوقت ${fmt(+saved.timeLeft || 0)}</span></div>
         <div class="m3p-row"><button class="m3p-btn gold" data-resume="1">▶ استكمال</button><button class="m3p-btn" data-resume="0">تجاهل</button></div></div>`;
     }
-    const upcoming = fixtures.filter(f => !played.has(f.id) && new Date(f.date).getTime() > now - 12 * 3600e3);
+    const upcoming = fixtures.filter(f => !played.has(f.id) && new Date(f.date).getTime() + (f.noTime ? 864e5 : 12 * 3600e3) > now);
     const done = fixtures.filter(f => played.has(f.id)).slice(-6).reverse();
     html += `<h2 class="lb-h">🗓️ المباريات المجدولة</h2>`;
     if (!upcoming.length) html += `<div class="lb-empty">لا توجد مباريات مجدولة لهذا الرابط.<br><span class="m3p-muted">يضيفها مسؤول النظام أو إدارة الدوري من صفحة الإحصائيات ← 📅 القادمة.</span></div>`;
     upcoming.forEach((f, i) => {
-      const t = new Date(f.date).getTime(), soon = t - now < 3 * 3600e3;
+      const t = new Date(f.date).getTime(), soon = f.noTime ? new Date(f.date).toDateString() === new Date().toDateString() : t - now < 3 * 3600e3;
       html += `<div class="lb-fx ${soon ? 'soon' : ''}" style="animation-delay:${i * .05}s">
         <div class="lb-tm"><img src="${esc(TEAM_LOGOS[f.t1] || '')}" alt=""><b>${esc(f.t1)}</b></div>
-        <div class="lb-mid"><div class="lb-vs">VS</div><div>${esc(dayStr(f.date))}</div><div class="lb-time">${esc(timeStr(f.date))}</div>
+        <div class="lb-mid"><div class="lb-vs">VS</div><div>${esc(dayStr(f.date))}</div><div class="lb-time">${f.noTime ? '<span style="font-family:Tajawal;font-size:.85rem">الوقت يُحدد لاحقًا</span>' : esc(timeStr(f.date))}</div>
           ${f.tournament || f.program || f.venue ? `<div class="m3p-muted">${[f.program, f.tournament, f.venue && '📍 ' + f.venue].filter(Boolean).map(esc).join(' • ')}</div>` : ''}</div>
         <div class="lb-tm"><img src="${esc(TEAM_LOGOS[f.t2] || '')}" alt=""><b>${esc(f.t2)}</b></div>
         <button class="m3p-btn gold lb-go" data-fx="${esc(f.id)}">▶ بدء المباراة</button></div>`;

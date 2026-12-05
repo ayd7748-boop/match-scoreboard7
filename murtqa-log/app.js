@@ -9,6 +9,7 @@ const SITES = [
 ];
 const SLUG = { 'juniors':'match-scoreboard6', 'juniors-joker':'match-scoreboard7', 'programs':'match-scoreboard8', 'programs-joker':'match-scoreboard9' };
 const FIXED = SLUG[location.pathname.replace(/^\/+|\/+$/g, '')] || '';
+const LOC = 'ar-SA-u-nu-latn', DLOC = 'ar-SA-u-ca-gregory-nu-latn';
 const ROLE_NAME = { admin:'مسؤول النظام', manager:'إدارة الدوري', operator:'مشغّل المباريات' };
 const RANK = { operator:1, manager:2, admin:3 };
 const A = window.MURTQA_ASSETS || { logos:{}, league:'' };
@@ -51,8 +52,11 @@ function avatar(name, team, cls){
   const ini = String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('');
   return `<span class="av ${cls||''}">${esc(ini)}</span>`;
 }
-const dateKey = (d) => { const x = new Date(d); return isNaN(x) ? 'بدون تاريخ' : x.toLocaleDateString('ar-SA-u-ca-gregory', { weekday:'long', year:'numeric', month:'long', day:'numeric' }); };
-const timeOf = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleTimeString('ar-SA', { hour:'numeric', minute:'2-digit' }); };
+const dateKey = (d) => { const x = new Date(d); return isNaN(x) ? 'بدون تاريخ' : x.toLocaleDateString(DLOC, { weekday:'long', year:'numeric', month:'long', day:'numeric' }); };
+const timeOf = (d, noTime) => { if (noTime) return ''; const x = new Date(d); return isNaN(x) ? '' : x.toLocaleTimeString(LOC, { hour:'numeric', minute:'2-digit' }); };
+const fxEnd = (f) => new Date(f.date).getTime() + (f.noTime ? 864e5 : 3 * 3600e3);
+const dateOnly = (d) => { const x = d ? new Date(d) : new Date(); const p = (n) => String(n).padStart(2, '0'); return isNaN(x) ? '' : `${x.getFullYear()}-${p(x.getMonth()+1)}-${p(x.getDate())}`; };
+const hhmm = (d) => { const x = new Date(d); const p = (n) => String(n).padStart(2, '0'); return isNaN(x) ? '' : `${p(x.getHours())}:${p(x.getMinutes())}`; };
 function statusChip(m){
   if (m.status === 'finished') return '<span class="chip st-fin">انتهت</span>' + (m.edited ? ' <span class="chip st-edit">معدّلة</span>' : '');
   const stale = Date.now() - new Date(m.updated || m.date).getTime() > 3 * 3600e3;
@@ -101,7 +105,9 @@ function renderAuth(){
   if (S.role){ b.className = 'auth on'; b.innerHTML = `👤 ${ROLE_NAME[S.role]} • خروج`; }
   else { b.className = 'auth'; b.innerHTML = '🔒 دخول المسؤولين'; }
 }
+async function okHash(s){ try{ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('murtqa|' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }catch(e){ return ''; } }
 function logout(expired){
+  try{ if (window.parent !== window) window.parent.postMessage({ type:'murtqa-logout' }, '*'); }catch(e){}
   S.role = null; S.token = null; ss.set('mlog-tok', null); renderAuth(); renderTabs();
   if (['designs','admin'].includes(S.tab)) S.tab = 'matches';
   if (expired) toast('انتهت الجلسة — سجّل الدخول من جديد');
@@ -109,7 +115,7 @@ function logout(expired){
 }
 function loginDialog(){
   const sh = sheet2(`<div style="text-align:center"><div style="font-size:2.2rem">🔐</div><h2 style="margin:6px 0 0">دخول المسؤولين</h2>
-    <p class="note" id="lmsg">أدخل الرمز السري (مسؤول النظام أو إدارة الدوري)</p>
+    <p class="note" id="lmsg">أدخل الرمز السري (مسؤول النظام أو إدارة الدوري أو مشغّل المباريات)</p>
     <input id="lcode" class="code-in" type="password" autocomplete="off" inputmode="text">
     <div class="row" style="justify-content:center"><button class="btn gold" id="lok">دخول</button><button class="btn" data-close>إلغاء</button></div></div>`);
   const inp = $('#lcode', sh); setTimeout(() => inp.focus(), 60);
@@ -118,7 +124,7 @@ function loginDialog(){
     $('#lok', sh).disabled = true;
     try{
       const j = await api('auth', { method:'POST', body:{ code }, noLogout:true });
-      if (j.role === 'operator'){ $('#lmsg', sh).textContent = 'هذا رمز تشغيل المباريات فقط — لا يفتح لوحة الإدارة.'; return; }
+      try{ if (window.parent !== window) window.parent.postMessage({ type:'murtqa-auth', token:j.token, role:j.role, exp:j.exp, okh: await okHash(code) }, '*'); }catch(e){}
       S.role = j.role; S.token = j.token; ss.set('mlog-tok', j.token);
       closeSheet2(); renderAuth(); renderTabs(); toast('✓ مرحبًا — ' + ROLE_NAME[j.role]);
       if (S.site) load();
@@ -283,10 +289,11 @@ function editMatch(m){
   const names = S.cfg ? (S.cfg.order || Object.keys(S.cfg.teams)) : [];
   m = JSON.parse(JSON.stringify(m || { id:'', date:new Date().toISOString(), status:'finished', tournament:(S.matches[0] || {}).tournament || 'دوري مرتقى التكتيكي', t1:names[0] || '', t2:names[1] || '', s1:0, s2:0, half:2, pens:null, events:[] }));
   const sh = sheet(`<div class="sh-top"><h2 style="margin:0">${isNew ? '➕ إضافة مباراة' : '✏️ تعديل المباراة'}</h2><button class="x" data-close>✕</button></div>
-    <div class="grid3">
-      <div class="fld"><label>التاريخ والوقت</label><input type="datetime-local" id="e-date" value="${localDT(m.date)}"></div>
+    <div class="grid4">
+      <div class="fld"><label>التاريخ</label><input type="date" id="e-day" value="${dateOnly(m.date)}"></div>
+      <div class="fld"><label>الوقت (اختياري)</label><input type="time" id="e-time" value="${isNew ? '' : hhmm(m.date)}"></div>
       <div class="fld"><label>البطولة</label><input id="e-tour" value="${esc(m.tournament)}" list="tours"><datalist id="tours">${[...new Set(S.matches.map(x => x.tournament).filter(Boolean))].map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
-      <div class="fld"><label>الحالة</label><select id="e-st"><option value="finished" ${m.status === 'finished' ? 'selected' : ''}>انتهت</option><option value="live" ${m.status !== 'finished' ? 'selected' : ''}>مباشرة / لم تنتهِ</option></select></div>
+      <div class="fld"><label>الحالة</label><select id="e-st">${isNew ? '<option value="upcoming" selected>📅 قادمة (موعد)</option>' : ''}<option value="finished" ${!isNew && m.status === 'finished' ? 'selected' : ''}>✅ انتهت</option><option value="live" ${!isNew && m.status !== 'finished' ? 'selected' : ''}>● مباشرة / لم تنتهِ</option></select></div>
     </div>
     <div class="grid2" style="margin-top:10px">
       <div class="fld"><label>الفريق الأول (يمين)</label><div class="row"><select id="e-t1" style="flex:1">${teamOptions(m.t1)}</select><input id="e-s1" type="number" min="0" value="${m.s1}" style="width:80px"></div></div>
@@ -327,9 +334,16 @@ function editMatch(m){
   $('#e-save', sh).onclick = async () => {
     const t1 = $('#e-t1', sh).value, t2 = $('#e-t2', sh).value;
     if (!t1 || !t2 || t1 === t2) { toast('اختر فريقين مختلفين'); return; }
-    const dt = new Date($('#e-date', sh).value);
-    m.date = isNaN(dt) ? m.date : dt.toISOString();
+    const day = $('#e-day', sh).value, tm = $('#e-time', sh).value;
+    if (!day){ toast('حدد التاريخ'); return; }
+    const dt = new Date(day + 'T' + (tm || '00:00'));
+    if (!isNaN(dt)) m.date = dt.toISOString();
     m.tournament = $('#e-tour', sh).value.trim(); m.status = $('#e-st', sh).value;
+    if (m.status === 'upcoming'){
+      const nf = { id:'f' + Date.now(), site:S.site, date:m.date, noTime:!tm, t1:$('#e-t1', sh).value, t2:$('#e-t2', sh).value, tournament:m.tournament, program:'', venue:'', note:'' };
+      if (nf.t1 === nf.t2){ toast('اختر فريقين مختلفين'); return; }
+      closeSheet(); S.tab = 'fixtures'; history.replaceState(null, '', FIXED ? '#fixtures' : '#' + S.site + '/fixtures'); renderTabs(); await saveFixtures(S.fixtures.concat(nf)); return;
+    }
     m.t1 = t1; m.t2 = t2; m.s1 = +$('#e-s1', sh).value || 0; m.s2 = +$('#e-s2', sh).value || 0;
     m.pens = $('#e-pen', sh).checked ? [+$('#e-p1', sh).value || 0, +$('#e-p2', sh).value || 0] : null;
     m.events.forEach(e => { e.teamName = e.team === 2 ? t2 : t1; e.half = e.half || 1; if (e.type === 'goal' && !e.pts) e.pts = 1; });
@@ -427,7 +441,7 @@ function openPlayer(name, team){
   sheet2(`<div style="text-align:center">${avatar(name, team, '')}
     <h2 style="margin:10px 0 2px">${esc(name)}</h2><div class="note">${esc(team || '')}${p.num ? ' • #' + p.num : ''}${p.pos ? ' • ' + esc(p.pos) : ''}</div>
     <div class="info" style="margin-top:12px"><span>مباريات <b>${s.mp}</b></span><span>⚽ <b>${s.g}</b></span><span>⭐ <b>${s.star}</b></span><span>🟨 <b>${s.y}</b></span><span>🟥 <b>${s.r}</b></span></div>
-    ${goals.length ? `<div class="raw" style="text-align:right">${goals.map(x => `<div><span>⚽ ضد ${esc(x.e.team === 2 ? x.m.t1 : x.m.t2)} ${x.e.min ? `(د ${x.e.min})` : ''}</span><span>${esc(new Date(x.m.date).toLocaleDateString('ar-SA-u-ca-gregory'))}</span></div>`).join('')}</div>` : ''}
+    ${goals.length ? `<div class="raw" style="text-align:right">${goals.map(x => `<div><span>⚽ ضد ${esc(x.e.team === 2 ? x.m.t1 : x.m.t2)} ${x.e.min ? `(د ${x.e.min})` : ''}</span><span>${esc(new Date(x.m.date).toLocaleDateString(DLOC))}</span></div>`).join('')}</div>` : ''}
     <div class="row" style="justify-content:center;margin-top:12px">${can('manager') ? '<button class="btn gold" id="dzp">🎨 تصميم للاعب</button>' : ''}<button class="btn" data-close>إغلاق</button></div></div>`);
   const sh = $('#sheet2'); sh.querySelector('.av').style.cssText = 'width:110px;height:110px;font-size:2.2rem;margin:0 auto';
   const d = $('#dzp', sh); if (d) d.onclick = () => { closeSheet2(); closeSheet(); S.tab = 'designs'; S.tpl = 'player'; S.dzPlayer = { name, team }; renderTabs(); render(); };
@@ -487,9 +501,9 @@ function vFixtures(){
   const now = Date.now();
   const fx = S.fixtures.filter(f => !f.site || f.site === S.site).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const played = new Set(S.matches.map(m => m.fixture).filter(Boolean));
-  const up = fx.filter(f => !played.has(f.id) && new Date(f.date).getTime() > now - 3 * 3600e3), past = fx.filter(f => !up.includes(f));
-  const card = (f, i) => `<div class="fx" style="animation-delay:${i * .05}s"><div class="tm">${logo(f.t1)}<span>${esc(f.t1)}</span></div><div class="vs">VS<div class="note" style="font-family:Tajawal">${esc(dateKey(f.date))}<br>${esc(timeOf(f.date))}</div></div>
-    <div class="tm l"><span>${esc(f.t2)}</span>${logo(f.t2)}</div><div class="cd" data-cd="${esc(f.date)}"></div>
+  const up = fx.filter(f => !played.has(f.id) && fxEnd(f) > now), past = fx.filter(f => !up.includes(f));
+  const card = (f, i) => `<div class="fx" style="animation-delay:${i * .05}s"><div class="tm">${logo(f.t1)}<span>${esc(f.t1)}</span></div><div class="vs">VS<div class="note" style="font-family:Tajawal">${esc(dateKey(f.date))}<br>${f.noTime ? 'الوقت يُحدد لاحقًا' : esc(timeOf(f.date))}</div></div>
+    <div class="tm l"><span>${esc(f.t2)}</span>${logo(f.t2)}</div><div class="cd" data-cd="${esc(f.date)}" data-nt="${f.noTime ? 1 : ''}"></div>
     ${f.tournament || f.program || f.venue || f.note ? `<div class="note" style="grid-column:1/-1;text-align:center">${[f.program, f.tournament, f.venue && '📍 ' + f.venue, f.note].filter(Boolean).map(esc).join(' • ')}${played.has(f.id) ? ' • ✅ لُعبت' : ''}</div>` : ''}
     ${can('manager') ? `<div class="row" style="grid-column:1/-1;justify-content:center"><button class="btn sm" data-ef="${esc(f.id)}">✏️ تعديل</button><button class="btn sm" data-df="${esc(f.id)}">🎨 ملصق</button><button class="btn sm red" data-xf="${esc(f.id)}">🗑</button></div>` : ''}</div>`;
   let html = `<div class="sec-title"><h2>📅 المباريات القادمة</h2>${can('manager') ? '<button class="btn gold sm" id="add-f">➕ موعد مباراة</button>' : ''}</div>`;
@@ -504,6 +518,11 @@ function vFixtures(){
 }
 function tickCountdowns(){
   $$('[data-cd]').forEach(el => {
+    if (el.dataset.nt){
+      const t = new Date(el.dataset.cd); t.setHours(0, 0, 0, 0); const n = new Date(); n.setHours(0, 0, 0, 0);
+      const days = Math.round((t - n) / 864e5);
+      el.textContent = days > 10 ? `بعد ${days} يومًا` : days > 2 ? `بعد ${days} أيام` : days === 2 ? 'بعد يومين' : days === 1 ? 'غدًا' : days === 0 ? 'اليوم' : ''; return;
+    }
     const d = new Date(el.dataset.cd).getTime() - Date.now();
     if (d <= 0){ el.textContent = d > -3 * 3600e3 ? 'الآن' : ''; return; }
     const D = Math.floor(d / 864e5), H = Math.floor(d % 864e5 / 36e5), M = Math.floor(d % 36e5 / 6e4), Sx = Math.floor(d % 6e4 / 1e3);
@@ -518,7 +537,8 @@ function editFixture(f){
   const isNew = !f; const names = S.cfg ? (S.cfg.order || Object.keys(S.cfg.teams)) : [];
   f = Object.assign({ id:'', site:S.site, date:new Date(Date.now() + 864e5).toISOString(), t1:names[0], t2:names[1], tournament:(S.matches[0] || {}).tournament || '', venue:'', note:'' }, f || {});
   const sh = sheet2(`<h2 style="margin:0 0 12px">${isNew ? '➕ موعد مباراة' : '✏️ تعديل الموعد'}</h2>
-    <div class="fld"><label>التاريخ والوقت</label><input type="datetime-local" id="f-date" value="${localDT(f.date)}"></div>
+    <div class="grid2"><div class="fld"><label>التاريخ</label><input type="date" id="f-day" value="${dateOnly(f.date)}"></div><div class="fld"><label>الوقت (اختياري)</label><input type="time" id="f-time" value="${f.noTime || isNew ? '' : hhmm(f.date)}"></div></div>
+    <p class="note" style="margin:6px 0 0">اترك الوقت فارغًا إذا لم يُحدد بعد — يظهر التاريخ فقط.</p>
     <div class="grid2" style="margin-top:8px"><div class="fld"><label>الفريق الأول</label><select id="f-t1">${teamOptions(f.t1)}</select></div><div class="fld"><label>الفريق الثاني</label><select id="f-t2">${teamOptions(f.t2)}</select></div></div>
     <div class="grid2" style="margin-top:8px"><div class="fld"><label>البطولة</label><input id="f-tour" value="${esc(f.tournament)}"></div>
       ${(SITES.find(s => s.id === (f.site || S.site)) || {}).prog.length > 1 ? `<div class="fld"><label>البرنامج</label><select id="f-prog">${['مرتقى الشباب','مرتقى الناشئين'].map(p => `<option ${f.program === p ? 'selected' : ''}>${p}</option>`).join('')}</select></div>` : '<div></div>'}</div>
@@ -526,8 +546,8 @@ function editFixture(f){
     <div class="row" style="margin-top:14px"><button class="btn gold" id="f-save">💾 حفظ</button><button class="btn" data-close>إلغاء</button></div>`);
   $('#f-save', sh).onclick = async () => {
     const t1 = $('#f-t1', sh).value, t2 = $('#f-t2', sh).value; if (t1 === t2){ toast('اختر فريقين مختلفين'); return; }
-    const d = new Date($('#f-date', sh).value); if (isNaN(d)){ toast('حدد التاريخ'); return; }
-    const nf = Object.assign({}, f, { id: f.id || ('f' + Date.now()), date:d.toISOString(), t1, t2, tournament:$('#f-tour', sh).value.trim(), program:($('#f-prog', sh) || {}).value || '', venue:$('#f-venue', sh).value.trim(), note:$('#f-note', sh).value.trim(), site:f.site || S.site });
+    const day = $('#f-day', sh).value, tm = $('#f-time', sh).value; const d = new Date(day + 'T' + (tm || '00:00')); if (!day || isNaN(d)){ toast('حدد التاريخ'); return; }
+    const nf = Object.assign({}, f, { id: f.id || ('f' + Date.now()), date:d.toISOString(), noTime:!tm, t1, t2, tournament:$('#f-tour', sh).value.trim(), program:($('#f-prog', sh) || {}).value || '', venue:$('#f-venue', sh).value.trim(), note:$('#f-note', sh).value.trim(), site:f.site || S.site });
     const list = S.fixtures.filter(x => x.id !== nf.id).concat(nf);
     closeSheet2(); await saveFixtures(list);
   };
@@ -545,7 +565,7 @@ async function vAdmin(){
     html += `<div class="card-box"><h4>🔐 الرموز السرية</h4><p class="note">رمزك الرئيسي (DELETE_PIN في Vercel) يعمل دائمًا كمسؤول نظام ولا يُقفل الحساب. الرموز هنا تُحفظ مشفّرة ولا يمكن عرضها بعد الحفظ.</p>
       <div id="codes-st" class="note">...</div>
       ${[['manager','إدارة الدوري','يدخل لوحة الإدارة ويعدّل المباريات واللاعبين والتصاميم'],['operator','مشغّل المباريات','يبدأ المباريات في المواقع الأربعة فقط'],['admin','مسؤول نظام إضافي','صلاحيات كاملة مثل رمزك']].map(([r, n, d]) =>
-        `<div class="row" style="margin-top:10px"><div style="flex:1;min-width:180px"><b>${n}</b><div class="note">${d}</div></div><input type="password" id="c-${r}" placeholder="رمز جديد (4 أحرف على الأقل)" autocomplete="new-password" style="width:210px"><button class="btn teal sm" data-code="${r}">حفظ</button><button class="btn sm red" data-clear="${r}">إلغاء الرمز</button></div>`).join('')}</div>
+        `<div class="row" style="margin-top:10px"><div style="flex:1;min-width:180px"><b>${n}</b><div class="note">${d}</div></div><input type="password" id="c-${r}" placeholder="رمز جديد (3 أحرف على الأقل)" autocomplete="new-password" style="width:210px"><button class="btn teal sm" data-code="${r}">حفظ</button><button class="btn sm red" data-clear="${r}">إلغاء الرمز</button></div>`).join('')}</div>
     <div class="card-box"><h4>🏆 نظام النقاط</h4><div class="row"><label>الفوز <input id="pw" type="number" min="0" value="${P.w}" style="width:70px"></label><label>التعادل <input id="pd" type="number" min="0" value="${P.d}" style="width:70px"></label><label>الخسارة <input id="pl" type="number" min="0" value="${P.l}" style="width:70px"></label><button class="btn gold" id="p-save">حفظ</button></div></div>
     <div class="card-box"><h4>🖼️ الخصوصية</h4><label class="row"><input type="checkbox" id="a-ph" ${S.cfg.showPhotos !== false ? 'checked' : ''}> إظهار صور اللاعبين للزوار (بدون رمز)</label><p class="note">عند الإلغاء تظهر الصور للمسؤولين فقط.</p></div>
     <div class="card-box"><h4>💾 النسخ الاحتياطي</h4><div class="row"><button class="btn teal" id="bk">⬇ تنزيل نسخة كاملة</button><button class="btn" id="rs">⬆ استرجاع من نسخة</button></div></div>
@@ -562,7 +582,7 @@ async function vAdmin(){
   const loadCodes = async () => { try{ const j = await api('admin?what=codes'); $('#codes-st').innerHTML = `الحالة: إدارة الدوري ${j.set.manager ? '✅ مضبوط' : '— غير مضبوط'} • مشغّل المباريات ${j.set.operator ? '✅ مضبوط' : '— غير مضبوط (يُقبل رمز الإدارة أو رمزك لبدء المباريات)'}`; }catch(e){} };
   loadCodes();
   $$('[data-code]').forEach(b => b.onclick = async () => {
-    const r = b.dataset.code, v = $('#c-' + r).value.trim(); if (v.length < 4){ toast('الرمز قصير — 4 أحرف على الأقل'); return; }
+    const r = b.dataset.code, v = $('#c-' + r).value.trim(); if (v.length < 3){ toast('الرمز قصير — 3 أحرف على الأقل'); return; }
     try{ await api('admin', { method:'POST', body:{ op:'code', role:r, code:v } }); $('#c-' + r).value = ''; toast('✓ تم حفظ الرمز'); loadCodes(); }catch(e){ toast('تعذر الحفظ: ' + e.message); }
   });
   $$('[data-clear]').forEach(b => b.onclick = async () => {
@@ -589,11 +609,11 @@ async function vAdmin(){
   };
   try{
     const t = await api('admin?what=trash');
-    $('#trash').innerHTML = t.trash.length ? t.trash.map((x, i) => `<div><span>${esc(x.m.t1)} ${x.m.s1}-${x.m.s2} ${esc(x.m.t2)} <small>(${esc(siteLabel(x.site))})</small></span><span>${new Date(x.t).toLocaleString('ar-SA')} <button class="btn sm teal" data-ut="${i}">استرجاع</button></span></div>`).join('') : 'فارغة';
+    $('#trash').innerHTML = t.trash.length ? t.trash.map((x, i) => `<div><span>${esc(x.m.t1)} ${x.m.s1}-${x.m.s2} ${esc(x.m.t2)} <small>(${esc(siteLabel(x.site))})</small></span><span>${new Date(x.t).toLocaleString(DLOC)} <button class="btn sm teal" data-ut="${i}">استرجاع</button></span></div>`).join('') : 'فارغة';
     $$('[data-ut]').forEach(b => b.onclick = async () => { try{ await api('admin', { method:'POST', body:{ op:'untrash', index:+b.dataset.ut } }); toast('✓ تم الاسترجاع'); load(); }catch(e){ toast(e.message); } });
     const a = await api('admin?what=audit');
     const AN = { login:'دخول', 'edit-match':'تعديل مباراة', 'add-match':'إضافة مباراة', 'delete-match':'حذف مباراة', 'edit-config':'تعديل الفرق/الإعدادات', 'edit-fixtures':'تعديل المواعيد', 'set-code':'تغيير رمز', backup:'نسخة احتياطية', restore:'استرجاع', 'restore-match':'استرجاع مباراة' };
-    $('#audit').innerHTML = a.audit.length ? a.audit.map(x => `<div><span>${esc(ROLE_NAME[x.role] || x.role)} — ${esc(AN[x.action] || x.action)} <small>${esc(x.detail)}</small></span><span>${new Date(x.t).toLocaleString('ar-SA')}</span></div>`).join('') : 'لا يوجد نشاط بعد';
+    $('#audit').innerHTML = a.audit.length ? a.audit.map(x => `<div><span>${esc(ROLE_NAME[x.role] || x.role)} — ${esc(AN[x.action] || x.action)} <small>${esc(x.detail)}</small></span><span>${new Date(x.t).toLocaleString(DLOC)}</span></div>`).join('') : 'لا يوجد نشاط بعد';
   }catch(e){}
 }
 
@@ -619,7 +639,7 @@ function vDesigns(){
     vs:`<div class="fld"><label>من المواعيد</label><select id="d-fx"><option value="">— اختيار يدوي —</option>${fx.map(f => `<option value="${esc(f.id)}" ${S.dzFixture === f.id ? 'selected' : ''}>${esc(f.t1)} × ${esc(f.t2)} — ${esc(dateKey(f.date))}</option>`).join('')}</select></div>
       <div class="grid2"><div class="fld"><label>الفريق الأول</label><select id="d-v1">${teamOptions(names[0])}</select></div><div class="fld"><label>الفريق الثاني</label><select id="d-v2">${teamOptions(names[1])}</select></div></div>
       <div class="fld"><label>الموعد</label><input type="datetime-local" id="d-vd" value="${localDT(new Date(Date.now() + 864e5))}"></div>`,
-    result:`<div class="fld"><label>المباراة</label><select id="d-m">${matchesF().map(m => `<option value="${esc(m.id)}" ${S.dzMatch === m.id ? 'selected' : ''}>${esc(m.t1)} ${m.s1}-${m.s2} ${esc(m.t2)} — ${esc(new Date(m.date).toLocaleDateString('ar-SA-u-ca-gregory'))}</option>`).join('')}</select></div>`,
+    result:`<div class="fld"><label>المباراة</label><select id="d-m">${matchesF().map(m => `<option value="${esc(m.id)}" ${S.dzMatch === m.id ? 'selected' : ''}>${esc(m.t1)} ${m.s1}-${m.s2} ${esc(m.t2)} — ${esc(new Date(m.date).toLocaleDateString(DLOC))}</option>`).join('')}</select></div>`,
   };
   $('#view').innerHTML = `<div class="dz"><div class="dz-side">
       ${TPL.map(t => `<button class="tpl ${S.tpl === t[0] ? 'on' : ''}" data-tpl="${t[0]}"><span style="font-size:1.4rem">${t[1]}</span><span>${t[2]}<small>${t[3]}</small></span></button>`).join('')}
@@ -686,7 +706,7 @@ async function header(x, W, top, title, sub){
   txt(x, title, W / 2, top + 220, '900 76px Tajawal', gold(x, top + 160, top + 230), { blur:30 });
   if (sub) txt(x, sub, W / 2, top + 270, '800 30px Tajawal', '#5ff2de');
 }
-function footer(x, W, H){ txt(x, siteLabel(S.site) + ' • ' + (S.tour || 'كل البطولات') + ' • ' + new Date().toLocaleDateString('ar-SA-u-ca-gregory', { year:'numeric', month:'long', day:'numeric' }), W / 2, H - 62, '700 24px Tajawal', 'rgba(255,255,255,.55)', { shadow:false }); }
+function footer(x, W, H){ txt(x, siteLabel(S.site) + ' • ' + (S.tour || 'كل البطولات') + ' • ' + new Date().toLocaleDateString(DLOC, { year:'numeric', month:'long', day:'numeric' }), W / 2, H - 62, '700 24px Tajawal', 'rgba(255,255,255,.55)', { shadow:false }); }
 const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('');
 async function playerImg(name, team){ const p = findPlayer(name, team); return p && p.photo ? loadImg(photoURL(p.photo)) : null; }
 async function teamImg(n){ return loadImg(teamLogoSrc(n)); }
@@ -763,7 +783,7 @@ async function drawDesign(){
   if (T === 'vs' || T === 'result'){
     let t1, t2, line1, line2, m = null;
     if (T === 'vs'){ t1 = $('#d-v1').value; t2 = $('#d-v2').value; const d = new Date($('#d-vd').value); line1 = isNaN(d) ? '' : dateKey(d); line2 = isNaN(d) ? '' : timeOf(d);
-      const f = S.fixtures.find(y => y.id === S.dzFixture); if (f && f.venue) line2 += ' • ' + f.venue; }
+      const f = S.fixtures.find(y => y.id === S.dzFixture); if (f && f.noTime && f.id === S.dzFixture && localDT(f.date) === $('#d-vd').value) line2 = ''; if (f && f.venue) line2 += (line2 ? ' • ' : '') + f.venue; }
     else { m = S.matches.find(y => y.id === ($('#d-m') || {}).value) || matchesF()[0]; if (!m){ bgLux(x, W, H); txt(x, 'لا توجد مباريات', W / 2, H / 2, '800 44px Tajawal', '#fff'); return; } t1 = m.t1; t2 = m.t2; line1 = dateKey(m.date); line2 = m.tournament || ''; }
     bgLux(x, W, H, T === 'vs' ? 'rgba(245,201,92,' : null);
     await header(x, W, 40, T === 'vs' ? 'مواجهة قادمة' : (m.status === 'finished' ? 'النتيجة النهائية' : 'مباشر الآن'), T === 'vs' ? (S.tour || '') : '');

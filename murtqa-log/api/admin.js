@@ -24,7 +24,7 @@ module.exports = L.wrap(async (req, res) => {
     if (b.op === 'code') {
       if (!['admin', 'manager', 'operator'].includes(b.role)) return res.status(400).json({ error: 'role' });
       const code = String(b.code || '').trim();
-      if (code && code.length < 4) return res.status(400).json({ error: 'code-too-short' });
+      if (code && code.length < 3) return res.status(400).json({ error: 'code-too-short' });
       const set = await L.setCode(b.role, code);
       await L.audit(role, 'set-code', b.role + (code ? '' : ' (cleared)'));
       return res.status(200).json({ ok: true, set });
