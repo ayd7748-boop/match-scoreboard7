@@ -7,6 +7,8 @@ const SITES = [
   { id:'match-scoreboard8', name:'البرنامجين', prog:['youth','junior'], joker:false, url:'murtqa-programs.vercel.app' },
   { id:'match-scoreboard9', name:'البرنامجين', prog:['youth','junior'], joker:true, url:'murtqa-programs-joker.vercel.app' },
 ];
+const SLUG = { 'juniors':'match-scoreboard6', 'juniors-joker':'match-scoreboard7', 'programs':'match-scoreboard8', 'programs-joker':'match-scoreboard9' };
+const FIXED = SLUG[location.pathname.replace(/^\/+|\/+$/g, '')] || '';
 const ROLE_NAME = { admin:'مسؤول النظام', manager:'إدارة الدوري', operator:'مشغّل المباريات' };
 const RANK = { operator:1, manager:2, admin:3 };
 const A = window.MURTQA_ASSETS || { logos:{}, league:'' };
@@ -131,7 +133,7 @@ $('#auth-btn').onclick = () => S.role ? logout() : loginDialog();
 
 /* ---------------- overlays ---------------- */
 function sheet(html){ const ov = $('#ov'), sh = $('#sheet'); sh.innerHTML = html; ov.classList.add('show'); ov.scrollTop = 0; bindClose(sh, closeSheet); return sh; }
-function closeSheet(){ $('#ov').classList.remove('show'); $('#sheet').innerHTML = ''; if (S.site) history.replaceState(null, '', '#' + S.site + '/' + S.tab); }
+function closeSheet(){ $('#ov').classList.remove('show'); $('#sheet').innerHTML = ''; if (S.site) history.replaceState(null, '', FIXED ? '#' + S.tab : '#' + S.site + '/' + S.tab); }
 function sheet2(html){ const ov = $('#ov2'), sh = $('#sheet2'); sh.innerHTML = html; ov.classList.add('show'); bindClose(sh, closeSheet2); return sh; }
 function closeSheet2(){ $('#ov2').classList.remove('show'); $('#sheet2').innerHTML = ''; }
 function bindClose(sh, fn){ $$('[data-close]', sh).forEach(b => b.onclick = fn); }
@@ -174,6 +176,7 @@ function siteBadge(s){
 }
 function siteLabel(id){ const s = SITES.find(x => x.id === id) || {}; return s.name || ''; }
 function renderSites(){
+  if (!$('#sites')) return;
   $('#sites').innerHTML = SITES.map((s, i) => `<button class="site ${s.id === S.site ? 'on' : ''}" data-s="${s.id}" style="animation-delay:${i*.06}s">
     <div class="cnt">${S.counts[s.id] ?? '·'}<small>مباراة</small></div>${siteBadge(s)}<div class="nm">${esc(s.name)}</div><div class="sub">${s.url}</div></button>`).join('');
   $$('#sites [data-s]').forEach(b => b.onclick = () => choose(b.dataset.s));
@@ -182,7 +185,7 @@ const TABS = [['matches','⚽ المباريات'],['table','🏆 الترتيب
 function renderTabs(){
   $('#tabs').hidden = !S.site;
   $('#tab-row').innerHTML = TABS.filter(t => !t[2] || can(t[2])).map(t => `<button class="tab ${t[2] ? 'priv' : ''} ${S.tab === t[0] ? 'on' : ''}" data-t="${t[0]}">${t[1]}</button>`).join('');
-  $$('#tab-row [data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + S.site + '/' + S.tab); renderTabs(); render(); });
+  $$('#tab-row [data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', FIXED ? '#' + S.tab : '#' + S.site + '/' + S.tab); renderTabs(); render(); });
   const tours = [...new Set(S.matches.map(m => m.tournament).filter(Boolean))];
   $('#tour').innerHTML = '<option value="">كل البطولات</option>' + tours.map(t => `<option ${t === S.tour ? 'selected' : ''}>${esc(t)}</option>`).join('');
 }
@@ -190,8 +193,8 @@ $('#tour').onchange = () => { S.tour = $('#tour').value; render(); };
 
 async function choose(id, tab){
   S.site = id; if (tab) S.tab = tab;
-  history.replaceState(null, '', '#' + id + '/' + S.tab);
-  renderSites(); renderTabs();
+  history.replaceState(null, '', FIXED ? '#' + S.tab : '#' + id + '/' + S.tab);
+  if (!FIXED) renderSites(); renderTabs();
   $('#view').innerHTML = '<div class="hint">جاري التحميل...</div>';
   await load();
 }
@@ -240,7 +243,7 @@ const ICON = { goal:'⚽', yellow:'🟨', red:'🟥', penalty:'🎯', foul:'⚠�
 function evText(e){ return e.type === 'goal' ? (e.pts > 1 ? 'هدف مضاعف (x2)' : 'هدف') : e.type === 'card' ? (e.label || 'كرت') : e.type === 'yellow' ? 'بطاقة صفراء' : e.type === 'red' ? 'بطاقة حمراء' : e.type === 'penalty' ? 'ركلة جزاء' : e.type === 'foul' ? 'خطأ' : (e.label || e.type); }
 function openMatch(id){
   const m = S.matches.find(x => x.id === id); if (!m) return;
-  history.replaceState(null, '', '#' + S.site + '/matches/' + id);
+  history.replaceState(null, '', FIXED ? '#matches/' + id : '#' + S.site + '/matches/' + id);
   const evs = (m.events || []).slice().sort((a, b) => (a.half - b.half) || (a.min - b.min));
   let tl = '', h = 0;
   evs.forEach((e, i) => {
@@ -812,6 +815,16 @@ renderSites(); renderAuth();
   try{ const j = await api('matches'); S.counts = j.counts || {}; renderSites(); }catch(e){}
   await loadCfg();
   const h = decodeURIComponent(location.hash.slice(1)).split('/');
+  if (FIXED){
+    const s = SITES.find(x => x.id === FIXED);
+    $('#sites').remove();
+    $('.ttl h1').innerHTML = `${esc(s.name)} <span class="hdr-badge">${siteBadge(s).replace('class="ic"', 'class="ic sm"')}</span>`;
+    document.title = 'دوري مرتقى — ' + s.name + (s.joker ? ' (الكروت الخاصة)' : '');
+    S.tab = (h[0] && TABS.some(t => t[0] === h[0])) ? h[0] : 'stats';
+    await choose(FIXED);
+    if (h[0] === 'matches' && h[1]) openMatch(h[1]);
+    return;
+  }
   if (SITES.some(s => s.id === h[0])){
     if (h[1] && TABS.some(t => t[0] === h[1])) S.tab = h[1];
     await choose(h[0]);

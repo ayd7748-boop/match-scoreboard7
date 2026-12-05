@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    { "source": "/juniors", "destination": "/index.html" },
+    { "source": "/juniors-joker", "destination": "/index.html" },
+    { "source": "/programs", "destination": "/index.html" },
+    { "source": "/programs-joker", "destination": "/index.html" }
+  ]
+}
