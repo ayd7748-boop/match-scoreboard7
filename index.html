@@ -4314,6 +4314,34 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
 
 /* toast */
 #m3p-ask{z-index:10040!important}
+/* ---------- control screen: big start / pause button for the clock ---------- */
+#m3p-clock{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;margin:10px auto 4px;padding:14px 26px;border-radius:16px;
+  font:900 1.15rem Tajawal,sans-serif;color:#022622;background:linear-gradient(135deg,#24e7cf,#16a894);box-shadow:0 12px 28px -8px rgba(36,231,207,.55);min-width:220px;text-align:center}
+#m3p-clock.run{background:linear-gradient(135deg,#f5c95c,#d99a22);color:#2a1c00;box-shadow:0 12px 28px -8px rgba(245,201,92,.55)}
+#m3p-clock:active{transform:scale(.97)}
+body.scoreboard-mode #m3p-clock{display:none!important}
+/* ---------- audience (TV) screen: display only + fits any screen ---------- */
+body.scoreboard-mode .timer-display,body.scoreboard-mode .score,body.scoreboard-mode .team-badge{pointer-events:none!important;cursor:default!important}
+body.scoreboard-mode{padding:1.4vh 2vw!important;min-height:100vh;height:100vh;overflow:hidden!important;box-sizing:border-box}
+body.scoreboard-mode .header{min-height:0!important;margin-bottom:1.2vh!important;padding:.8vh 2vw!important}
+body.scoreboard-mode .league-mark{height:min(94px,7vh)!important;width:auto!important}
+body.scoreboard-mode .brand-copy h1,body.scoreboard-mode .header h1{font-size:min(2.7rem,4.2vh)!important;line-height:1.2!important}
+body.scoreboard-mode .brand-kicker{font-size:min(.9rem,1.6vh)!important}
+body.scoreboard-mode .match-screen::before{margin:0 auto 1vh!important}
+body.scoreboard-mode .timer-section{margin:0 auto 1.6vh!important;gap:1vw!important}
+body.scoreboard-mode .timer-container{padding:1vh 3vw!important;min-width:0!important}
+body.scoreboard-mode #timer-label,body.scoreboard-mode .reset-btn,body.scoreboard-mode .btn-var{display:none!important}
+body.scoreboard-mode .timer-display{font-size:min(8rem,13vh)!important;line-height:1!important}
+body.scoreboard-mode .m3p-half{font-size:min(1.3rem,2.2vh)!important;padding:.4vh 1.4vw!important}
+body.scoreboard-mode .m3d-timebar{margin:.8vh auto .3vh!important}
+body.scoreboard-mode .teams-match-grid{gap:2vw!important;margin-top:0!important}
+body.scoreboard-mode .team-box{padding:2vh 2vw!important;min-height:0!important}
+body.scoreboard-mode .team-badge{width:min(210px,19vh)!important;height:min(210px,19vh)!important;margin:0 auto 1vh!important}
+body.scoreboard-mode .team-name{font-size:min(4.4rem,6.4vh)!important;margin:0 0 1vh!important;line-height:1.15!important}
+body.scoreboard-mode .team-vs-strip{display:none!important}
+body.scoreboard-mode .score{font-size:min(10.8rem,16vh)!important;padding:0 4vw!important;line-height:1.1!important;margin:0 auto!important}
+body.scoreboard-mode .active-card-banner{font-size:min(1.2rem,2.2vh)!important;margin-top:1vh!important;padding:.6vh 1vw!important}
+
 #m3p-wait{position:fixed!important;inset:0!important;z-index:10020!important;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:#fff;font-family:Tajawal,sans-serif;background:radial-gradient(circle at 50% 40%,rgba(36,231,207,.18),transparent 45%),linear-gradient(145deg,#071b32,#030d18)}
 #m3p-wait.show{display:flex}
 #m3p-wait img{width:120px;height:150px;object-fit:contain;animation:m3pCoin 4s ease-in-out infinite}
@@ -4652,6 +4680,26 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     if (BOARD) setTimeout(closeOver, 15000);
   }
 
+
+  /* ================= clock button on the control screen ================= */
+  function clockBtn(){
+    if (!MAIN) return null;
+    let b = $('m3p-clock');
+    if (!b){
+      const tm = $('main-timer'); if (!tm) return null;
+      b = document.createElement('button'); b.id = 'm3p-clock'; b.type = 'button';
+      const bar = tm.parentElement.querySelector('.m3d-timebar');
+      (bar || tm).insertAdjacentElement('afterend', b);
+      b.addEventListener('click', (e) => { e.stopPropagation(); try{ window.toggleTimer(); }catch(err){} syncClockBtn(); });
+    }
+    return b;
+  }
+  function syncClockBtn(){
+    const b = clockBtn(); if (!b) return;
+    const run = G.running && G.left > 0;
+    b.classList.toggle('run', run);
+    b.textContent = run ? '⏸ إيقاف الوقت' : (G.left === 0 ? '⏱️ انتهى الوقت' : (G.left === HALF_SECS ? '▶ تشغيل الوقت' : '▶ استئناف الوقت'));
+  }
   /* ================= half / full time detection (main) ================= */
   let lastLeft = null;
   function tick(){
@@ -4672,6 +4720,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     if (G.running) pushLog(false);
   }
   setInterval(tick, 1000);
+  setInterval(() => { if (MAIN) syncClockBtn(); }, 500);
 
   async function endMatch(manual){
     if (S.full) { showFullOver({ t1: G.t1, t2: G.t2, s1: G.s1, s2: G.s2 }); return; }
