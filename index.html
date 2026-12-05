@@ -5119,7 +5119,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     let L = $('m3p-lobby');
     if (!L){
       L = document.createElement('div'); L.id = 'm3p-lobby';
-      L.innerHTML = `<div class="lb-bar"><img class="lb-logo" alt=""><div class="lb-ttl"><small>دوري مرتقى التكتيكي الاحترافي</small><b>${esc(CFG.short || 'دوري مرتقى')}</b></div>${CFG.joker && typeof ORIGINAL_CARD_IMAGES !== 'undefined' && ORIGINAL_CARD_IMAGES.joker ? `<img class="lb-jk" src="${ORIGINAL_CARD_IMAGES.joker}" alt="">` : ''}
+      L.innerHTML = `<div class="lb-bar"><img class="lb-logo" alt=""><div class="lb-ttl"><small>دوري مرتقى التكتيكي الاحترافي</small><b>${esc(CFG.short || 'دوري مرتقى')}</b></div>
         <div class="lb-acts"><button class="m3p-btn" data-lb="stats">📊 الإحصائيات</button><button class="m3p-btn teal" data-lb="ops">🗓️ المباريات المجدولة</button><button class="m3p-btn gold" data-lb="login">🔐 دخول مشغّل المباريات</button><button class="m3p-btn" data-lb="logout">خروج</button></div></div>
         <div class="lb-body"><iframe class="lb-frame" title="إحصائيات الدوري" loading="lazy"></iframe><div class="lb-ops"></div></div>`;
       document.body.appendChild(L);

@@ -386,7 +386,7 @@ function teamRecord(n){ return standings().find(t => t.team === n) || { p:0, w:0
 function vTeams(){
   const names = S.cfg ? (S.cfg.order || Object.keys(S.cfg.teams)) : [];
   const st = standings();
-  let html = `<div class="sec-title"><h2>👥 فرق ${esc(siteLabel(S.site))}${(SITES.find(s => s.id === S.site) || {}).joker && A.joker ? ` <img src="${A.joker}" alt="" style="height:30px;vertical-align:middle;border-radius:5px;transform:rotate(-8deg);box-shadow:0 0 0 2px rgba(245,201,92,.6)">` : ''}</h2>${can('manager') ? '<div class="row"><button class="btn sm" id="copy-t">📋 نسخ الفرق من رابط آخر</button><button class="btn gold sm" id="add-t">➕ فريق جديد</button></div>' : ''}</div><div class="teams">`;
+  let html = `<div class="sec-title"><h2>👥 فرق ${esc(siteLabel(S.site))}</h2>${can('manager') ? '<div class="row"><button class="btn sm" id="copy-t">📋 نسخ الفرق من رابط آخر</button><button class="btn gold sm" id="add-t">➕ فريق جديد</button></div>' : ''}</div><div class="teams">`;
   names.forEach((n, i) => {
     const r = teamRecord(n), rk = st.findIndex(t => t.team === n) + 1, t = teamInfo(n) || {};
     html += `<button class="team" data-team="${esc(n)}" style="--tc:${esc(t.color || '#24e7cf')}55;animation-delay:${i * .06}s"><span class="rk">#${rk}</span>${logo(n)}<div class="nm">${esc(n)}</div>
@@ -820,7 +820,7 @@ renderSites(); renderAuth();
   if (FIXED){
     const s = SITES.find(x => x.id === FIXED);
     $('#sites').remove();
-    $('.ttl h1').innerHTML = `${esc(s.name)} <span class="hdr-badge">${siteBadge(s).replace('class="ic"', 'class="ic sm"')}</span>`;
+    $('.ttl h1').textContent = s.name;
     document.title = 'دوري مرتقى — ' + s.name + (s.joker ? ' (الكروت الخاصة)' : '');
     S.tab = (h[0] && TABS.some(t => t[0] === h[0])) ? h[0] : 'stats';
     await choose(FIXED);
