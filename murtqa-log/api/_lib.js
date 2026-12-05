@@ -48,16 +48,34 @@ async function roleForCode(code) {
   if (process.env.DELETE_PIN && code === process.env.DELETE_PIN) return 'admin'; // master code (never locks you out)
   const s = await salt();
   const h = sha(s + '|' + code);
-  const codes = await getJSON('sec:codes', {});
+  const codes = await allCodes();
   for (const r of ['admin', 'manager', 'operator']) if (codes[r] && codes[r] === h) return r;
   return null;
 }
+async function allCodes() {
+  const legacy = await getJSON('sec:codes', {});
+  const flat = (await redis(['HGETALL', 'sec:codes2'])) || [];
+  const out = Object.assign({}, legacy);
+  for (let i = 0; i < flat.length; i += 2) out[flat[i]] = flat[i + 1]; // a saved (or cleared) new-style value always wins
+  for (const k of Object.keys(out)) if (!out[k]) delete out[k];
+  return out;
+}
 async function setCode(role, code) {
   const s = await salt();
-  const codes = await getJSON('sec:codes', {});
-  if (code) codes[role] = sha(s + '|' + String(code).trim()); else delete codes[role];
-  await setJSON('sec:codes', codes);
-  return Object.keys(codes);
+  code = String(code || '').trim();
+  if (code) {
+    const h = sha(s + '|' + code);
+    if (process.env.DELETE_PIN && code === process.env.DELETE_PIN) throw Object.assign(new Error('code-in-use'), { code: 409 });
+    const flat = (await redis(['HGETALL', 'sec:codes2'])) || [];
+    for (let i = 0; i < flat.length; i += 2) if (flat[i] !== role && flat[i + 1] === h) throw Object.assign(new Error('code-in-use'), { code: 409 });
+    await redis(['HSET', 'sec:codes2', role, h]);
+  } else {
+    await redis(['HSET', 'sec:codes2', role, '']);
+  }
+  // retire the old single-JSON storage field for this role
+  const legacy = await getJSON('sec:codes', {});
+  if (legacy[role]) { delete legacy[role]; await setJSON('sec:codes', legacy); }
+  return Object.keys(await allCodes());
 }
 function sign(role, hours) {
   const p = Buffer.from(JSON.stringify({ r: role, e: Date.now() + hours * 3600e3 })).toString('base64url');
@@ -127,4 +145,4 @@ function wrap(fn) {
   };
 }
 
-module.exports = { SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, cleanMatch, str, num, wrap };
+module.exports = { SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, cleanMatch, str, num, wrap };

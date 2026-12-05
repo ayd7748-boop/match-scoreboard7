@@ -565,7 +565,7 @@ async function vAdmin(){
     html += `<div class="card-box"><h4>🔐 الرموز السرية</h4><p class="note">رمزك الرئيسي (DELETE_PIN في Vercel) يعمل دائمًا كمسؤول نظام ولا يُقفل الحساب. الرموز هنا تُحفظ مشفّرة ولا يمكن عرضها بعد الحفظ.</p>
       <div id="codes-st" class="note">...</div>
       ${[['manager','إدارة الدوري','يدخل لوحة الإدارة ويعدّل المباريات واللاعبين والتصاميم'],['operator','مشغّل المباريات','يبدأ المباريات في المواقع الأربعة فقط'],['admin','مسؤول نظام إضافي','صلاحيات كاملة مثل رمزك']].map(([r, n, d]) =>
-        `<div class="row" style="margin-top:10px"><div style="flex:1;min-width:180px"><b>${n}</b><div class="note">${d}</div></div><input type="password" id="c-${r}" placeholder="رمز جديد (3 أحرف على الأقل)" autocomplete="new-password" style="width:210px"><button class="btn teal sm" data-code="${r}">حفظ</button><button class="btn sm red" data-clear="${r}">إلغاء الرمز</button></div>`).join('')}</div>
+        `<div class="row" style="margin-top:10px"><div style="flex:1;min-width:180px"><b>${n}</b><div class="note">${d}</div></div><input type="text" id="c-${r}" placeholder="رمز جديد (3 أحرف على الأقل)" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore inputmode="text" style="width:210px"><button class="btn teal sm" data-code="${r}">حفظ</button><button class="btn sm red" data-clear="${r}">إلغاء الرمز</button></div>`).join('')}</div>
     <div class="card-box"><h4>🏆 نظام النقاط</h4><div class="row"><label>الفوز <input id="pw" type="number" min="0" value="${P.w}" style="width:70px"></label><label>التعادل <input id="pd" type="number" min="0" value="${P.d}" style="width:70px"></label><label>الخسارة <input id="pl" type="number" min="0" value="${P.l}" style="width:70px"></label><button class="btn gold" id="p-save">حفظ</button></div></div>
     <div class="card-box"><h4>🖼️ الخصوصية</h4><label class="row"><input type="checkbox" id="a-ph" ${S.cfg.showPhotos !== false ? 'checked' : ''}> إظهار صور اللاعبين للزوار (بدون رمز)</label><p class="note">عند الإلغاء تظهر الصور للمسؤولين فقط.</p></div>
     <div class="card-box"><h4>💾 النسخ الاحتياطي</h4><div class="row"><button class="btn teal" id="bk">⬇ تنزيل نسخة كاملة</button><button class="btn" id="rs">⬆ استرجاع من نسخة</button></div></div>
@@ -579,11 +579,12 @@ async function vAdmin(){
     try{ const j = await api('config', { method:'PUT', body:{ site:S.site, cfg, note:'best player' } }); S.cfg = j.cfg; toast('✓ تم الحفظ'); }catch(e){ toast('تعذر الحفظ: ' + e.message); }
   };
   if (!can('admin')) return;
-  const loadCodes = async () => { try{ const j = await api('admin?what=codes'); $('#codes-st').innerHTML = `الحالة: إدارة الدوري ${j.set.manager ? '✅ مضبوط' : '— غير مضبوط'} • مشغّل المباريات ${j.set.operator ? '✅ مضبوط' : '— غير مضبوط (يُقبل رمز الإدارة أو رمزك لبدء المباريات)'}`; }catch(e){} };
+  const loadCodes = async () => { try{ const j = await api('admin?what=codes'); $('#codes-st').innerHTML = `الحالة: إدارة الدوري ${j.set.manager ? '✅ مضبوط' : '— غير مضبوط'} • مشغّل المباريات ${j.set.operator ? '✅ مضبوط' : '— غير مضبوط'} • مسؤول نظام إضافي ${j.set.admin ? '✅ مضبوط' : '— غير مضبوط'}<br>بعد الحفظ جرّب كل رمز من زر الدخول: يظهر اسم الصلاحية على الزر.`; }catch(e){} };
   loadCodes();
   $$('[data-code]').forEach(b => b.onclick = async () => {
     const r = b.dataset.code, v = $('#c-' + r).value.trim(); if (v.length < 3){ toast('الرمز قصير — 3 أحرف على الأقل'); return; }
-    try{ await api('admin', { method:'POST', body:{ op:'code', role:r, code:v } }); $('#c-' + r).value = ''; toast('✓ تم حفظ الرمز'); loadCodes(); }catch(e){ toast('تعذر الحفظ: ' + e.message); }
+    try{ await api('admin', { method:'POST', body:{ op:'code', role:r, code:v } }); $('#c-' + r).value = ''; toast('✓ تم حفظ رمز ' + ({ manager:'إدارة الدوري', operator:'مشغّل المباريات', admin:'مسؤول النظام الإضافي' }[r])); loadCodes(); }
+    catch(e){ toast(e.message === 'code-in-use' ? '⚠️ هذا الرمز مستخدم لصلاحية أخرى — اختر رمزًا مختلفًا' : 'تعذر الحفظ: ' + e.message, 4500); }
   });
   $$('[data-clear]').forEach(b => b.onclick = async () => {
     if (!(await confirmBox('إلغاء الرمز', 'إلغاء هذا الرمز؟ من يستخدمه لن يستطيع الدخول.', 'إلغاء الرمز'))) return;

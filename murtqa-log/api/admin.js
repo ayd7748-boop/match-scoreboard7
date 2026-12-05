@@ -9,7 +9,7 @@ module.exports = L.wrap(async (req, res) => {
   if (req.method === 'GET') {
     const what = req.query.what;
     if (what === 'audit') return res.status(200).json({ audit: ((await L.redis(['LRANGE', 'audit', 0, 199])) || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean) });
-    if (what === 'codes') { const c = await L.getJSON('sec:codes', {}); return res.status(200).json({ set: { admin: !!c.admin, manager: !!c.manager, operator: !!c.operator }, master: !!process.env.DELETE_PIN }); }
+    if (what === 'codes') { const c = await L.allCodes(); return res.status(200).json({ set: { admin: !!c.admin, manager: !!c.manager, operator: !!c.operator }, master: !!process.env.DELETE_PIN }); }
     if (what === 'trash') return res.status(200).json({ trash: ((await L.redis(['LRANGE', 'trash', 0, 99])) || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean) });
     if (what === 'backup') {
       const out = { v: 2, at: new Date().toISOString(), cfgs: {}, fixtures: await L.getJSON('fixtures', []), matches: {} };
