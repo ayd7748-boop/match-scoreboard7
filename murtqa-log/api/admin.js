@@ -1,0 +1,52 @@
+// GET  /api/admin?what=audit|backup|codes    admin
+// POST /api/admin {op:'code', role, code}    admin  (set/clear a role code)
+// POST /api/admin {op:'restore', data}       admin  (restore a backup)
+const L = require('./_lib');
+module.exports = L.wrap(async (req, res) => {
+  const b = L.body(req);
+  const role = L.roleOf(req, b);
+  if (!L.atLeast(role, 'admin')) return res.status(401).json({ error: 'need-admin' });
+  if (req.method === 'GET') {
+    const what = req.query.what;
+    if (what === 'audit') return res.status(200).json({ audit: ((await L.redis(['LRANGE', 'audit', 0, 199])) || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean) });
+    if (what === 'codes') { const c = await L.getJSON('sec:codes', {}); return res.status(200).json({ set: { admin: !!c.admin, manager: !!c.manager, operator: !!c.operator }, master: !!process.env.DELETE_PIN }); }
+    if (what === 'trash') return res.status(200).json({ trash: ((await L.redis(['LRANGE', 'trash', 0, 99])) || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean) });
+    if (what === 'backup') {
+      const out = { v: 1, at: new Date().toISOString(), cfg: await L.getCfg(), fixtures: await L.getJSON('fixtures', []), matches: {} };
+      for (const s of L.SITES) { const flat = (await L.redis(['HGETALL', 'm:' + s])) || []; out.matches[s] = []; for (let i = 1; i < flat.length; i += 2) { try { out.matches[s].push(JSON.parse(flat[i])); } catch (e) {} } }
+      await L.audit(role, 'backup', '');
+      return res.status(200).json(out);
+    }
+    return res.status(400).json({ error: 'what?' });
+  }
+  if (req.method === 'POST') {
+    if (b.op === 'code') {
+      if (!['admin', 'manager', 'operator'].includes(b.role)) return res.status(400).json({ error: 'role' });
+      const code = String(b.code || '').trim();
+      if (code && code.length < 4) return res.status(400).json({ error: 'code-too-short' });
+      const set = await L.setCode(b.role, code);
+      await L.audit(role, 'set-code', b.role + (code ? '' : ' (cleared)'));
+      return res.status(200).json({ ok: true, set });
+    }
+    if (b.op === 'restore') {
+      const d = b.data || {};
+      let n = 0;
+      if (d.cfg) await L.setJSON('cfg:global', d.cfg);
+      if (Array.isArray(d.fixtures)) await L.setJSON('fixtures', d.fixtures);
+      for (const s of L.SITES) for (const m of ((d.matches || {})[s] || [])) { if (m && m.id) { await L.redis(['HSET', 'm:' + s, m.id, JSON.stringify(m)]); n++; } }
+      await L.audit(role, 'restore', n + ' matches');
+      return res.status(200).json({ ok: true, matches: n });
+    }
+    if (b.op === 'untrash') {
+      const list = (await L.redis(['LRANGE', 'trash', 0, 99])) || [];
+      const i = Number(b.index); const x = list[i] && JSON.parse(list[i]);
+      if (!x) return res.status(404).json({ error: 'not found' });
+      await L.redis(['HSET', 'm:' + x.site, x.m.id, JSON.stringify(x.m)]);
+      await L.redis(['LREM', 'trash', 1, list[i]]);
+      await L.audit(role, 'restore-match', x.site + ': ' + x.m.id);
+      return res.status(200).json({ ok: true });
+    }
+    return res.status(400).json({ error: 'op?' });
+  }
+  return res.status(405).json({ error: 'method' });
+});

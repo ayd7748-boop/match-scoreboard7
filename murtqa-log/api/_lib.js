@@ -1,0 +1,129 @@
+// Shared helpers for the murtqa-log API (files starting with _ are not routes on Vercel)
+const crypto = require('crypto');
+
+const SITES = ['match-scoreboard6', 'match-scoreboard7', 'match-scoreboard8', 'match-scoreboard9'];
+const ROLES = { operator: 1, manager: 2, admin: 3 };
+const ORIGIN_RE = /^https:\/\/(murtqa-[a-z0-9-]+|match-scoreboard\d*(-[a-z0-9]+)?)\.vercel\.app$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+const SECRET = 'murtqa|' + (TOKEN || 'dev') + '|' + (process.env.DELETE_PIN || '');
+
+async function redis(cmd) {
+  if (!URL_ || !TOKEN) throw Object.assign(new Error('database not connected'), { code: 503 });
+  const r = await fetch(URL_, { method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: JSON.stringify(cmd) });
+  const j = await r.json();
+  if (j.error) throw new Error(j.error);
+  return j.result;
+}
+async function getJSON(key, def) { const v = await redis(['GET', key]); if (!v) return def; try { return JSON.parse(v); } catch (e) { return def; } }
+async function setJSON(key, val) { return redis(['SET', key, JSON.stringify(val)]); }
+
+function cors(req, res) {
+  const origin = req.headers.origin || '';
+  if (ORIGIN_RE.test(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'content-type,x-pin,authorization');
+  }
+  if (req.method === 'OPTIONS') { res.status(204).end(); return true; }
+  return false;
+}
+function body(req) {
+  let b = req.body;
+  if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = null; } }
+  return b || {};
+}
+
+/* ---------- codes & tokens ---------- */
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+async function salt() {
+  let s = await redis(['GET', 'sec:salt']);
+  if (!s) { s = crypto.randomBytes(16).toString('hex'); await redis(['SET', 'sec:salt', s, 'NX']); s = await redis(['GET', 'sec:salt']); }
+  return s;
+}
+async function roleForCode(code) {
+  code = String(code || '').trim();
+  if (!code) return null;
+  if (process.env.DELETE_PIN && code === process.env.DELETE_PIN) return 'admin'; // master code (never locks you out)
+  const s = await salt();
+  const h = sha(s + '|' + code);
+  const codes = await getJSON('sec:codes', {});
+  for (const r of ['admin', 'manager', 'operator']) if (codes[r] && codes[r] === h) return r;
+  return null;
+}
+async function setCode(role, code) {
+  const s = await salt();
+  const codes = await getJSON('sec:codes', {});
+  if (code) codes[role] = sha(s + '|' + String(code).trim()); else delete codes[role];
+  await setJSON('sec:codes', codes);
+  return Object.keys(codes);
+}
+function sign(role, hours) {
+  const p = Buffer.from(JSON.stringify({ r: role, e: Date.now() + hours * 3600e3 })).toString('base64url');
+  return p + '.' + crypto.createHmac('sha256', SECRET).update(p).digest('base64url');
+}
+function verify(tok) {
+  if (!tok || typeof tok !== 'string' || !tok.includes('.')) return null;
+  const [p, s] = tok.split('.');
+  const good = crypto.createHmac('sha256', SECRET).update(p).digest('base64url');
+  if (s.length !== good.length || !crypto.timingSafeEqual(Buffer.from(s), Buffer.from(good))) return null;
+  try { const d = JSON.parse(Buffer.from(p, 'base64url').toString()); return d.e > Date.now() ? d.r : null; } catch (e) { return null; }
+}
+function roleOf(req, b) {
+  const h = req.headers.authorization || '';
+  const tok = h.startsWith('Bearer ') ? h.slice(7) : (b && b.token) || req.query.token || '';
+  return verify(tok);
+}
+const atLeast = (role, need) => !!role && (ROLES[role] || 0) >= ROLES[need];
+async function rateLimit(req, key, max, secs) {
+  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'x';
+  const k = `rl:${key}:${ip}`;
+  const n = await redis(['INCR', k]);
+  if (n === 1) await redis(['EXPIRE', k, secs]);
+  return n <= max;
+}
+async function audit(role, action, detail) {
+  try {
+    await redis(['LPUSH', 'audit', JSON.stringify({ t: new Date().toISOString(), role, action, detail: String(detail || '').slice(0, 200) })]);
+    await redis(['LTRIM', 'audit', 0, 499]);
+  } catch (e) {}
+}
+
+/* ---------- roster config ---------- */
+const SEED = require('./_seed.json');
+const DEFAULT_CFG = { points: { w: 1, d: 1, l: 0 }, showPhotos: true, best: null, teams: SEED.teams, order: Object.keys(SEED.teams) };
+async function getCfg() {
+  const c = await getJSON('cfg:global', null);
+  return JSON.parse(JSON.stringify(Object.assign({}, DEFAULT_CFG, c || {})));
+}
+
+const str = (v, n) => String(v == null ? '' : v).slice(0, n);
+const num = (v, max) => (Number.isFinite(+v) ? Math.max(0, Math.min(max || 999, Math.round(+v))) : 0);
+
+function cleanMatch(m) {
+  const ev = Array.isArray(m.events) ? m.events.slice(0, 300).map((e) => ({
+    type: str(e.type, 12), team: num(e.team, 2), teamName: str(e.teamName, 40), player: str(e.player, 60),
+    label: str(e.label, 80), min: num(e.min, 200), half: num(e.half, 3) || 1, pts: num(e.pts, 3), star: !!e.star,
+  })) : [];
+  return {
+    id: str(m.id, 40), date: str(m.date, 30), updated: new Date().toISOString(),
+    status: m.status === 'finished' ? 'finished' : 'live',
+    tournament: str(m.tournament, 80), program: str(m.program, 40),
+    t1: str(m.t1, 40), t2: str(m.t2, 40), s1: num(m.s1), s2: num(m.s2), half: num(m.half, 3) || 1,
+    pens: Array.isArray(m.pens) && m.pens.length === 2 ? [num(m.pens[0]), num(m.pens[1])] : null,
+    events: ev, log: Array.isArray(m.log) ? m.log.slice(-500).map((l) => str(l, 240)) : [],
+    edited: !!m.edited, manual: !!m.manual,
+  };
+}
+
+function wrap(fn) {
+  return async (req, res) => {
+    if (cors(req, res)) return;
+    res.setHeader('Cache-Control', 'no-store');
+    try { await fn(req, res); }
+    catch (e) { res.status(e.code || 500).json({ error: String(e.message || e) }); }
+  };
+}
+
+module.exports = { SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, cleanMatch, str, num, wrap };

@@ -4502,6 +4502,7 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
 
   if (MAIN){
     wrap('startSelectedMatch', function(o, a){
+      if (!startAllowed()){ askStartCode(() => window.startSelectedMatch()); return; }
       const r = o.apply(this, a);
       if (G.started && (G.t1 !== G.t2) && Date.now() - (S.born || 0) > 1500){ S = fresh(); S.born = Date.now(); updateHalfBadge(); whistle([.5]); save(); }
       return r;
@@ -4646,6 +4647,63 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
     save();
   }
 
+  /* ================= start code + roster from the log admin ================= */
+  const LOG_BASE = ((() => { try{ return localStorage.getItem('m3p-log-api'); }catch(e){ return ''; } })() || 'https://murtqa-log.vercel.app/api/matches').replace(/\/api\/matches$/, '');
+  function authTok(){ const a = store.get('m3p-auth', null); return a && a.exp > Date.now() + 60e3 ? a.token : ''; }
+  let offlineOk = 0;
+  function startAllowed(){ return !!authTok() || Date.now() - offlineOk < 5000; }
+  async function sha256(s){ try{ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('murtqa|' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }catch(e){ return ''; } }
+  function askStartCode(then){
+    const b = modal('m3p-code', '🔐 رمز بدء المباراة');
+    b.innerHTML = `<p style="margin:0 0 6px;line-height:1.8">لا تبدأ المباراة إلا برمز سري من إدارة الدوري.</p><p class="m3p-muted" id="m3p-cmsg" style="margin:0">يُطلب الرمز مرة كل 14 ساعة على هذا الجهاز.</p>
+      <input id="m3p-cin" type="password" autocomplete="off" style="width:100%;margin:14px 0;padding:14px;border-radius:14px;font:700 1.3rem 'Chakra Petch',monospace;text-align:center;letter-spacing:.3em;background:#071b2f;color:#fff;border:1px solid rgba(159,194,207,.3)">
+      <div class="m3p-row"><button class="m3p-btn gold" id="m3p-cok">▶ بدء المباراة</button><button class="m3p-btn" id="m3p-cno">إلغاء</button></div>`;
+    const inp = $('m3p-cin'), msg = $('m3p-cmsg'), m = $('m3p-code'); setTimeout(() => inp.focus(), 60);
+    const go = async () => {
+      const code = inp.value.trim(); if (!code) return;
+      $('m3p-cok').disabled = true; msg.textContent = 'جاري التحقق...';
+      try{
+        const r = await fetch(LOG_BASE + '/api/auth', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ code, site: CFG.id }) });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.token){
+          store.set('m3p-auth', { token: j.token, role: j.role, exp: j.exp }); store.set('m3p-okh', await sha256(code));
+          m.classList.remove('show'); toast('✓ تم التحقق — ' + ({ admin: 'مسؤول النظام', manager: 'إدارة الدوري', operator: 'مشغّل المباريات' }[j.role] || '')); then(); setTimeout(backfillLog, 1500); return;
+        }
+        msg.textContent = r.status === 429 ? 'محاولات كثيرة — انتظر 10 دقائق.' : 'الرمز غير صحيح.'; inp.select();
+      }catch(e){
+        // offline: accept a code that was verified before on this device
+        const h = await sha256(code);
+        if (h && h === store.get('m3p-okh', '')){ offlineOk = Date.now(); m.classList.remove('show'); toast('✓ بدون إنترنت — تم قبول الرمز المحفوظ'); then(); }
+        else msg.textContent = 'لا يوجد اتصال بالإنترنت، ولم يُستخدم هذا الرمز على هذا الجهاز من قبل.';
+      }finally{ const b2 = $('m3p-cok'); if (b2) b2.disabled = false; }
+    };
+    $('m3p-cok').onclick = go; $('m3p-cno').onclick = () => m.classList.remove('show'); inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  }
+  let remoteCfg = store.get('m3p-cfg', null);
+  function applyCfg(c){
+    if (!c || !c.teams) return;
+    try{
+      const names = (c.order || Object.keys(c.teams)).filter(n => c.teams[n]);
+      names.forEach(n => {
+        const t = c.teams[n];
+        teamPlayersData[n] = (t.players || []).map(p => p.name).filter(Boolean);
+        if (t.logo) TEAM_LOGOS[n] = LOG_BASE + '/api/photo?id=' + encodeURIComponent(t.logo);
+      });
+      ['select-team-1', 'select-team-2'].forEach((id, i) => {
+        const sel = $(id); if (!sel) return; const cur = sel.value;
+        const have = [...sel.options].map(o => o.value);
+        names.forEach(n => { if (!have.includes(n)){ const o = document.createElement('option'); o.value = o.textContent = n; sel.appendChild(o); } });
+        [...sel.options].forEach(o => { if (!names.includes(o.value) && o.value !== cur) o.remove(); });
+        if (!names.includes(cur) && !G.started && names[i]) sel.value = names[i];
+      });
+      if (!G.started){ try{ populatePlayerDropdowns(); refreshTeamLogos(); }catch(e){} }
+    }catch(e){ console.warn('applyCfg', e); }
+  }
+  async function syncCfg(){
+    applyCfg(remoteCfg);
+    try{ const r = await fetch(LOG_BASE + '/api/config', { cache: 'no-store' }); const j = await r.json(); if (j && j.cfg){ remoteCfg = j.cfg; store.set('m3p-cfg', j.cfg); applyCfg(j.cfg); } }catch(e){}
+  }
+
   /* ================= central match log (murtqa-log.vercel.app) ================= */
   const LOG_API = (() => { try{ return localStorage.getItem('m3p-log-api'); }catch(e){ return ''; } })() || 'https://murtqa-log.vercel.app/api/matches';
   let lastPush = 0, pushTimer = 0;
@@ -4657,7 +4715,9 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
   function worthLogging(){ return G.s1 + G.s2 > 0 || S.events.length > 0 || (S.el[0] || 0) + (S.el[1] || 0) >= 20 || S.full; }
   function postLog(match, beacon){
     if (!CFG.id || !(/^https:/.test(location.protocol) || /localhost|127\.0\.0\.1/.test(LOG_API))) return Promise.resolve(false);
-    const body = JSON.stringify({ site: CFG.id, match });
+    const tk = authTok();
+    if (!tk) return Promise.resolve(false); // no valid start code yet -> retry later
+    const body = JSON.stringify({ site: CFG.id, match, token: tk });
     try{
       if (beacon && navigator.sendBeacon){ navigator.sendBeacon(LOG_API, new Blob([body], { type: 'text/plain' })); return Promise.resolve(false); }
       return fetch(LOG_API, { method: 'POST', headers: { 'content-type': 'text/plain' }, body, keepalive: body.length < 60000 }).then(r => r.ok).catch(() => false);
@@ -4700,7 +4760,8 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
     matches.forEach(m => {
       const a = row(m.t1), b = row(m.t2);
       a.p++; b.p++; a.gf += m.s1; a.ga += m.s2; b.gf += m.s2; b.ga += m.s1;
-      if (m.s1 > m.s2){ a.w++; b.l++; a.pts += 3; } else if (m.s2 > m.s1){ b.w++; a.l++; b.pts += 3; } else { a.d++; b.d++; a.pts++; b.pts++; }
+      const P = (remoteCfg && remoteCfg.points) || { w: 1, d: 1, l: 0 };
+      if (m.s1 > m.s2){ a.w++; b.l++; a.pts += P.w; b.pts += P.l; } else if (m.s2 > m.s1){ b.w++; a.l++; b.pts += P.w; a.pts += P.l; } else { a.d++; b.d++; a.pts += P.d; b.pts += P.d; }
     });
     return Object.values(T).sort((x, y) => y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || x.team.localeCompare(y.team, 'ar'));
   }
@@ -5029,6 +5090,7 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
     if (MAIN){
       addEventListener('pagehide', () => { save(); pushLog(true, true); }); addEventListener('beforeunload', save);
       setTimeout(backfillLog, 4000);
+      syncCfg(); setInterval(syncCfg, 5 * 60e3);
       document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
       const st = store.get(KEY, null);
       if (st && st.started && Date.now() - (st.t || 0) < 24 * 3600 * 1000){
