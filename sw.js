@@ -1,5 +1,5 @@
 /* دوري مرتقى — يعمل بدون إنترنت بعد أول فتح */
-const CACHE = 'murtqa-va3caf4e2';
+const CACHE = 'murtqa-v282edec8';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
   'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'];

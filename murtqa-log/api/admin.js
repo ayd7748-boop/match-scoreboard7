@@ -44,6 +44,7 @@ module.exports = L.wrap(async (req, res) => {
       const i = Number(b.index); const x = list[i] && JSON.parse(list[i]);
       if (!x) return res.status(404).json({ error: 'not found' });
       await L.redis(['HSET', 'm:' + x.site, x.m.id, JSON.stringify(x.m)]);
+      await L.redis(['SREM', 'del:' + x.site, x.m.id]);
       await L.redis(['LREM', 'trash', 1, list[i]]);
       await L.audit(role, 'restore-match', x.site + ': ' + x.m.id);
       return res.status(200).json({ ok: true });

@@ -31,6 +31,8 @@ module.exports = L.wrap(async (req, res) => {
     const m = L.cleanMatch(b.match);
     if (!m.id) m.id = 'a' + Date.now();
     const key = 'm:' + b.site;
+    if (!admin && (await L.redis(['SISMEMBER', 'del:' + b.site, m.id]))) return res.status(200).json({ ok: true, deleted: true });
+    if (admin) await L.redis(['SREM', 'del:' + b.site, m.id]);
     const prev = await L.redis(['HGET', key, m.id]);
     let p = null; try { p = prev ? JSON.parse(prev) : null; } catch (e) {}
     if (!admin) {
@@ -59,6 +61,9 @@ module.exports = L.wrap(async (req, res) => {
     if (!L.SITES.includes(site) || !id) return res.status(400).json({ error: 'bad request' });
     const prev = await L.redis(['HGET', 'm:' + site, id]);
     await L.redis(['HDEL', 'm:' + site, id]);
+    await L.redis(['SADD', 'del:' + site, id]);
+    const live = await L.getJSON('live:' + site, null);
+    if (live && live.match === id) await L.redis(['DEL', 'live:' + site]);  // the TV goes back to waiting
     if (prev) { await L.redis(['LPUSH', 'trash', JSON.stringify({ site, t: Date.now(), m: JSON.parse(prev) })]); await L.redis(['LTRIM', 'trash', 0, 99]); }
     await L.audit(role || 'manager', 'delete-match', `${site}: ${id}`);
     return res.status(200).json({ ok: true });

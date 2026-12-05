@@ -4717,7 +4717,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       } else endMatch();
     }
     save();
-    if (G.running) pushLog(false);
+    if (G.started && !S.full) pushLog(false);   // also notices a delete from the admin while the clock is paused
   }
   setInterval(tick, 1000);
   setInterval(() => { if (MAIN) syncClockBtn(); }, 500);
@@ -4725,7 +4725,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   async function endMatch(manual){
     if (S.full) { showFullOver({ t1: G.t1, t2: G.t2, s1: G.s1, s2: G.s2 }); return; }
     try{ if (G.running){ clearInterval(timerId); timerId = null; } }catch(e){}
-    S.full = true; S.ended[S.half - 1] = true; keepAwake(false);
+    S.full = true; S.ended[S.half - 1] = true; keepAwake(false); releaseLive(25000);
     whistle([.45, .45, 1.3]);
     try{ addLog(`🏁 نهاية المباراة: ${G.t1} ${G.s1} - ${G.s2} ${G.t2}${manual ? ' (إنهاء يدوي)' : ''}`); }catch(e){}
     recordMatch();
@@ -4807,7 +4807,8 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     const body = JSON.stringify({ site: CFG.id, match, token: tk });
     try{
       if (beacon && navigator.sendBeacon){ navigator.sendBeacon(LOG_API, new Blob([body], { type: 'text/plain' })); return Promise.resolve(false); }
-      return fetch(LOG_API, { method: 'POST', headers: { 'content-type': 'text/plain' }, body, keepalive: body.length < 60000 }).then(r => r.ok).catch(() => false);
+      return fetch(LOG_API, { method: 'POST', headers: { 'content-type': 'text/plain' }, body, keepalive: body.length < 60000 })
+        .then(async r => { let j = {}; try{ j = await r.json(); }catch(e){} if (j.deleted){ if (match && match.id === S.id && G.started) remoteDeleted(); return true; } return r.ok; }).catch(() => false);
     }catch(e){ return Promise.resolve(false); }
   }
   function pushLog(force, beacon){
@@ -5085,20 +5086,48 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     c.on('close', () => { screenConns.delete(c); });
     if (!screenTick) screenTick = setInterval(() => { if (screenConns.size) screenConns.forEach(x => { try{ x.open && x.send(fullState()); }catch(e){} }); }, 1000);
   }
-  /* permanent TV link: the device running the match registers a fixed id per program */
-  let livePeer = null, liveRetry = 0;
-  const LIVE_ID = 'murtqa-live-' + String(CFG.id || 'x').toLowerCase() + (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? '-dev' : '');
+  /* TV link: the device that starts a match claims the program's TV (newest match wins), via the log API */
+  let livePeer = null, liveRetry = 0, liveReleaseT = 0;
+  const DEV = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const newLiveId = () => 'murtqa-live-' + String(CFG.id || 'x').toLowerCase() + '-' + Math.random().toString(36).slice(2, 9) + (DEV ? '-dev' : '');
+  function liveApi(body){
+    const tk = authTok(); if (!tk) return Promise.resolve({});
+    return fetch(LOG_BASE + '/api/live', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify(Object.assign({ site: CFG.id, token: tk }, body)) })
+      .then(r => r.json()).catch(() => ({}));
+  }
+  function claimLive(){
+    if (!livePeer || !livePeer.open || !G.started || S.full) return;
+    clearTimeout(liveReleaseT);
+    liveApi({ peer: livePeer.id, match: S.id }).then(j => { if (j && j.deleted) remoteDeleted(); });
+  }
+  function releaseLive(delay){
+    clearTimeout(liveReleaseT);
+    const id = S.id;
+    liveReleaseT = setTimeout(() => { if (!G.started || S.full || S.id !== id) liveApi({ peer: '', match: id }); }, delay || 0);
+  }
   function startLive(){
-    if (!MAIN || livePeer || typeof Peer === 'undefined') return;
-    livePeer = new Peer(LIVE_ID);
+    if (!MAIN || typeof Peer === 'undefined') return;
+    if (livePeer){ claimLive(); return; }
+    livePeer = new Peer(newLiveId());
+    livePeer.on('open', claimLive);
     livePeer.on('connection', attachScreen);
     livePeer.on('disconnected', () => { try{ livePeer.reconnect(); }catch(e){} });
     livePeer.on('error', (e) => {
-      const taken = e && e.type === 'unavailable-id';
+      if (e && e.type === 'peer-unavailable') return;           // a viewer went away: harmless
       try{ livePeer.destroy(); }catch(err){} livePeer = null;
-      // another device already holds the link (or a network blip): try again shortly
-      clearTimeout(liveRetry); liveRetry = setTimeout(startLive, taken ? 15000 : 5000);
+      clearTimeout(liveRetry); liveRetry = setTimeout(startLive, 5000);
     });
+  }
+  setInterval(() => { if (MAIN && G.started && !S.full && authTok()) startLive(); }, 60000); // keep the claim fresh
+  /* the league admin deleted this match from the log: stop it here and free the TV */
+  function remoteDeleted(){
+    if (!G.started) return;
+    try{ if (timerId){ clearInterval(timerId); timerId = null; } }catch(e){}
+    const id = S.id; S = fresh(); store.del(KEY);
+    try{ $('match-screen').style.display = 'none'; broadcastState(); }catch(e){}
+    liveApi({ peer: '', match: id });
+    showLobby(authTok() ? 'ops' : 'public');
+    toast('⛔ حذفت إدارة الدوري هذه المباراة — تم إيقافها هنا', 6000);
   }
   /* keep the screen awake during a match (phone running the match / iPad on the TV) */
   let wakeLock = null, wantAwake = false;
@@ -5138,13 +5167,12 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   }
   if (BOARD && (qs.get('screen') || qs.get('live'))){
     const code = (qs.get('screen') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-    const target = code ? 'murtqa-screen-' + code.toLowerCase() : LIVE_ID;
-    const badge = document.createElement('div'); badge.id = 'm3p-screen-badge'; badge.textContent = '🔴 جاري الاتصال...';
+    const badge = document.createElement('div'); badge.id = 'm3p-screen-badge'; badge.textContent = '🟡 بانتظار جهاز المباراة...';
     const wait = document.createElement('div'); wait.id = 'm3p-wait';
     const lg = document.querySelector('.league-mark');
     wait.innerHTML = `${lg ? `<img src="${lg.src}" alt="">` : ''}<small>دوري مرتقى التكتيكي الاحترافي</small><h1>${esc(CFG.short || '')}</h1><p id="m3p-wait-msg">بانتظار بدء المباراة...</p><span class="m3p-muted">اضغط على الشاشة لملء الشاشة</span>`;
     const setWait = (on, msg) => { wait.classList.toggle('show', !!on); if (msg) { const m = wait.querySelector('#m3p-wait-msg'); if (m) m.textContent = msg; } };
-    let started = false;
+    let started = false, target = '', peer = null, conn = null, retryT = 0;
     const onData = (d) => {
       if (!d) return;
       if (String(d.type).startsWith('PRO_')) onPro(d); else { try{ handleAudienceMessage(d); }catch(e){} }
@@ -5152,20 +5180,33 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       if (d.type === 'PRO_FULL'){ started = false; setTimeout(() => setWait(!started, 'بانتظار المباراة القادمة...'), 15000); return; }
       if (d.type === 'STATE_UPDATE' || d.type === 'PRO_STATE'){ if (boardFull) started = false; setWait(!started, boardFull ? 'بانتظار المباراة القادمة...' : 'بانتظار بدء المباراة...'); }
     };
-    const connect = () => {
+    const drop = () => { clearTimeout(retryT); try{ conn && conn.close(); }catch(e){} try{ peer && peer.destroy(); }catch(e){} peer = null; conn = null; };
+    const connect = (id) => {
+      drop(); target = id;
+      if (!id){ started = false; closeOver(); setWait(true, 'بانتظار بدء المباراة...'); badge.style.opacity = '1'; badge.textContent = '🟡 بانتظار جهاز المباراة...'; return; }
       if (typeof Peer === 'undefined'){ badge.textContent = 'تعذر تحميل خدمة الربط'; return; }
-      const p = new Peer();
-      let opened = false, timer = setTimeout(() => { if (!opened){ try{ p.destroy(); }catch(e){} setTimeout(connect, 2000); } }, 12000);
+      const p = peer = new Peer();
       p.on('open', () => {
-        const c = p.connect(target, { reliable: true });
-        c.on('open', () => { opened = true; clearTimeout(timer); badge.style.opacity = '1'; badge.textContent = '🟢 متصل'; setTimeout(() => badge.style.opacity = '.3', 3000); });
+        if (p !== peer) return;
+        const c = conn = p.connect(id, { reliable: true });
+        c.on('open', () => { badge.style.opacity = '1'; badge.textContent = '🟢 متصل'; setTimeout(() => badge.style.opacity = '.3', 3000); });
         c.on('data', onData);
-        c.on('close', () => { badge.style.opacity = '1'; badge.textContent = '🔴 انقطع الاتصال — إعادة المحاولة...'; if (!started) setWait(true, 'بانتظار جهاز المباراة...'); try{ p.destroy(); }catch(e){} setTimeout(connect, 3000); });
+        c.on('close', () => { if (p !== peer) return; badge.style.opacity = '1'; badge.textContent = '🔴 انقطع الاتصال — إعادة المحاولة...'; if (!started) setWait(true, 'بانتظار جهاز المباراة...'); retryT = setTimeout(() => { if (target === id) connect(id); }, 3000); });
       });
-      p.on('error', () => { clearTimeout(timer); badge.style.opacity = '1'; badge.textContent = '🟡 بانتظار جهاز المباراة...'; if (!started) setWait(true, 'بانتظار بدء المباراة من جهاز التحكم...'); try{ p.destroy(); }catch(e){} setTimeout(connect, 4000); });
+      p.on('error', () => { if (p !== peer) return; badge.style.opacity = '1'; badge.textContent = '🟡 بانتظار جهاز المباراة...'; retryT = setTimeout(() => { if (target === id) connect(id); }, 4000); });
+    };
+    // which device runs this program's match right now? (newest started match wins; none -> waiting screen)
+    const poll = async () => {
+      if (code){ if (!target) connect('murtqa-screen-' + code.toLowerCase()); return; }
+      try{
+        const j = await fetch(LOG_BASE + '/api/live?site=' + encodeURIComponent(CFG.id) + '&n=' + Date.now(), { cache: 'no-store' }).then(r => r.json());
+        let id = (j && j.peer) || '';
+        if (id && DEV !== /-dev$/.test(id)) id = '';               // a test copy never drives a real TV (and vice versa)
+        if (id !== target) connect(id);
+      }catch(e){}
     };
     const go = () => {
-      document.body.appendChild(wait); document.body.appendChild(badge); setWait(true); connect(); keepAwake(true);
+      document.body.appendChild(wait); document.body.appendChild(badge); setWait(true); poll(); setInterval(poll, 4000); keepAwake(true);
       document.addEventListener('click', () => { keepAwake(true); const el = document.documentElement; try{ (el.requestFullscreen || el.webkitRequestFullscreen || function(){}).call(el); }catch(e){} }, { once: true });
     };
     if (document.readyState === 'complete') go(); else addEventListener('load', go);
@@ -5343,8 +5384,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
       // no free match setup: public sees stats, the operator (with code) sees the scheduled matches
       showLobby(authTok() ? 'ops' : 'public');
-      if (authTok()) setTimeout(startLive, 1500);
-      wrap('backToSelection', function(o, a){ showLobby(authTok() ? 'ops' : 'public'); });
+      wrap('backToSelection', function(o, a){ releaseLive(0); showLobby(authTok() ? 'ops' : 'public'); });
     }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true }); else boot();
