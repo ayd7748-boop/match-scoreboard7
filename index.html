@@ -4701,7 +4701,7 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
   }
   async function syncCfg(){
     applyCfg(remoteCfg);
-    try{ const r = await fetch(LOG_BASE + '/api/config', { cache: 'no-store' }); const j = await r.json(); if (j && j.cfg){ remoteCfg = j.cfg; store.set('m3p-cfg', j.cfg); applyCfg(j.cfg); } }catch(e){}
+    try{ const r = await fetch(LOG_BASE + '/api/config?site=' + encodeURIComponent(CFG.id || ''), { cache: 'no-store' }); const j = await r.json(); if (j && j.cfg){ remoteCfg = j.cfg; store.set('m3p-cfg', j.cfg); applyCfg(j.cfg); } }catch(e){}
   }
 
   /* ================= central match log (murtqa-log.vercel.app) ================= */

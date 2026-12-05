@@ -2,10 +2,10 @@
 (function(){
 'use strict';
 const SITES = [
-  { id:'match-scoreboard6', name:'الناشئين', ic:'⚽', url:'murtqa-juniors.vercel.app' },
-  { id:'match-scoreboard7', name:'الناشئين • الجوكر', ic:'🃏', url:'murtqa-juniors-joker.vercel.app' },
-  { id:'match-scoreboard8', name:'البرنامجين', ic:'🏟️', url:'murtqa-programs.vercel.app' },
-  { id:'match-scoreboard9', name:'البرنامجين • الجوكر', ic:'🎴', url:'murtqa-programs-joker.vercel.app' },
+  { id:'match-scoreboard6', name:'الناشئين', prog:['junior'], joker:false, url:'murtqa-juniors.vercel.app' },
+  { id:'match-scoreboard7', name:'الناشئين', prog:['junior'], joker:true, url:'murtqa-juniors-joker.vercel.app' },
+  { id:'match-scoreboard8', name:'البرنامجين', prog:['youth','junior'], joker:false, url:'murtqa-programs.vercel.app' },
+  { id:'match-scoreboard9', name:'البرنامجين', prog:['youth','junior'], joker:true, url:'murtqa-programs-joker.vercel.app' },
 ];
 const ROLE_NAME = { admin:'مسؤول النظام', manager:'إدارة الدوري', operator:'مشغّل المباريات' };
 const RANK = { operator:1, manager:2, admin:3 };
@@ -167,9 +167,15 @@ function pickImage(size){
 }
 
 /* ---------------- sites & tabs ---------------- */
+function siteBadge(s){
+  const P = A.programs || {};
+  const logos = s.prog.map(k => P[k] ? `<img class="prog" src="${P[k]}" alt="">` : '').join('');
+  return `<div class="ic">${logos || '⚽'}${s.joker && A.joker ? `<img class="jk" src="${A.joker}" alt="" title="بالكروت الخاصة">` : ''}</div>`;
+}
+function siteLabel(id){ const s = SITES.find(x => x.id === id) || {}; return s.name || ''; }
 function renderSites(){
   $('#sites').innerHTML = SITES.map((s, i) => `<button class="site ${s.id === S.site ? 'on' : ''}" data-s="${s.id}" style="animation-delay:${i*.06}s">
-    <div class="cnt">${S.counts[s.id] ?? '·'}<small>مباراة</small></div><div class="ic">${s.ic}</div><div class="nm">${esc(s.name)}</div><div class="sub">${s.url}</div></button>`).join('');
+    <div class="cnt">${S.counts[s.id] ?? '·'}<small>مباراة</small></div>${siteBadge(s)}<div class="nm">${esc(s.name)}</div><div class="sub">${s.url}</div></button>`).join('');
   $$('#sites [data-s]').forEach(b => b.onclick = () => choose(b.dataset.s));
 }
 const TABS = [['matches','⚽ المباريات'],['table','🏆 الترتيب'],['stats','📊 الإحصائيات'],['teams','👥 الفرق'],['fixtures','📅 القادمة'],['designs','🎨 التصاميم','manager'],['admin','⚙️ الإدارة','manager']];
@@ -190,7 +196,8 @@ async function choose(id, tab){
   await load();
 }
 async function loadCfg(){
-  try{ const j = await api('config'); S.cfg = j.cfg; S.fixtures = j.fixtures || []; if (j.role && S.token) S.role = j.role; else if (!j.role && S.token) { S.role = null; } renderAuth(); }catch(e){}
+  if (!S.site) return;
+  try{ const j = await api('config?site=' + encodeURIComponent(S.site)); S.cfg = j.cfg; S.fixtures = j.fixtures || []; if (j.role && S.token) S.role = j.role; else if (!j.role && S.token) { S.role = null; } renderAuth(); }catch(e){}
 }
 async function load(){
   if (!S.site) return;
@@ -376,7 +383,7 @@ function teamRecord(n){ return standings().find(t => t.team === n) || { p:0, w:0
 function vTeams(){
   const names = S.cfg ? (S.cfg.order || Object.keys(S.cfg.teams)) : [];
   const st = standings();
-  let html = `<div class="sec-title"><h2>👥 الفرق</h2>${can('manager') ? '<button class="btn gold sm" id="add-t">➕ فريق جديد</button>' : ''}</div><div class="teams">`;
+  let html = `<div class="sec-title"><h2>👥 فرق ${esc(siteLabel(S.site))}${(SITES.find(s => s.id === S.site) || {}).joker && A.joker ? ` <img src="${A.joker}" alt="" style="height:30px;vertical-align:middle;border-radius:5px;transform:rotate(-8deg);box-shadow:0 0 0 2px rgba(245,201,92,.6)">` : ''}</h2>${can('manager') ? '<div class="row"><button class="btn sm" id="copy-t">📋 نسخ الفرق من رابط آخر</button><button class="btn gold sm" id="add-t">➕ فريق جديد</button></div>' : ''}</div><div class="teams">`;
   names.forEach((n, i) => {
     const r = teamRecord(n), rk = st.findIndex(t => t.team === n) + 1, t = teamInfo(n) || {};
     html += `<button class="team" data-team="${esc(n)}" style="--tc:${esc(t.color || '#24e7cf')}55;animation-delay:${i * .06}s"><span class="rk">#${rk}</span>${logo(n)}<div class="nm">${esc(n)}</div>
@@ -386,6 +393,20 @@ function vTeams(){
   $('#view').innerHTML = html;
   $$('[data-team]').forEach(b => b.onclick = () => openTeam(b.dataset.team));
   const at = $('#add-t'); if (at) at.onclick = () => editTeam(null);
+  const ct = $('#copy-t'); if (ct) ct.onclick = () => {
+    const others = SITES.filter(s => s.id !== S.site);
+    const sh = sheet2(`<h2 style="margin:0 0 8px">📋 نسخ الفرق</h2><p class="note">تُستبدل فرق ولاعبو هذا الرابط بفرق الرابط المختار (مع الصور). المباريات لا تتأثر.</p>
+      <select id="cp-src" style="width:100%">${others.map(s => `<option value="${s.id}">${esc(s.name)} — ${s.url}</option>`).join('')}</select>
+      <div class="row" style="margin-top:14px"><button class="btn gold" id="cp-ok">نسخ</button><button class="btn" data-close>إلغاء</button></div>`);
+    $('#cp-ok', sh).onclick = async () => {
+      try{
+        const src = (await api('config?site=' + encodeURIComponent($('#cp-src', sh).value))).cfg;
+        const cfg = JSON.parse(JSON.stringify(S.cfg)); cfg.teams = src.teams; cfg.order = src.order;
+        const j = await api('config', { method:'PUT', body:{ site:S.site, cfg, note:'copy teams from ' + $('#cp-src', sh).value } });
+        S.cfg = j.cfg; closeSheet2(); toast('✓ تم نسخ الفرق'); render();
+      }catch(e){ toast('تعذر النسخ: ' + e.message); }
+    };
+  };
 }
 function openTeam(n){
   const t = teamInfo(n) || { players:[] }, r = teamRecord(n), ps = playerStats();
@@ -449,13 +470,13 @@ function editTeam(n){
     t.color = $('#t-color', sh).value; t.players = t.players.filter(p => p.name.trim());
     if (!isNew && nn !== n){ delete cfg.teams[n]; cfg.order = (cfg.order || []).map(x => x === n ? nn : x); }
     cfg.teams[nn] = t; if (!(cfg.order || []).includes(nn)) cfg.order = [...(cfg.order || []), nn];
-    try{ const j = await api('config', { method:'PUT', body:{ cfg, note: 'team ' + nn } }); S.cfg = j.cfg; closeSheet(); toast('✓ تم حفظ الفريق'); render(); }
+    try{ const j = await api('config', { method:'PUT', body:{ site:S.site, cfg, note: 'team ' + nn } }); S.cfg = j.cfg; closeSheet(); toast('✓ تم حفظ الفريق'); render(); }
     catch(e){ toast('تعذر الحفظ: ' + e.message); }
   };
   const del = $('#t-del', sh); if (del) del.onclick = async () => {
     if (!(await confirmBox('حذف الفريق', `حذف <b>${esc(n)}</b> ولاعبيه من القائمة؟ المباريات السابقة لا تتأثر.`, 'حذف'))) return;
     delete cfg.teams[n]; cfg.order = (cfg.order || []).filter(x => x !== n);
-    try{ const j = await api('config', { method:'PUT', body:{ cfg, note: 'delete team ' + n } }); S.cfg = j.cfg; closeSheet(); toast('✓ تم الحذف'); render(); }catch(e){ toast('تعذر الحذف: ' + e.message); }
+    try{ const j = await api('config', { method:'PUT', body:{ site:S.site, cfg, note: 'delete team ' + n } }); S.cfg = j.cfg; closeSheet(); toast('✓ تم الحذف'); render(); }catch(e){ toast('تعذر الحذف: ' + e.message); }
   };
 }
 
@@ -513,7 +534,7 @@ async function vAdmin(){
   const P = pts(), allPlayers = [];
   Object.entries(S.cfg.teams).forEach(([t, v]) => (v.players || []).forEach(p => allPlayers.push({ t, n:p.name })));
   const best = S.cfg.best || {};
-  let html = `<div class="card-box"><h4>👑 أفضل لاعب في الدوري</h4><p class="note">اتركه "تلقائي" ليُحسب من الأهداف والمميز والبطاقات، أو اختر لاعبًا بنفسك.</p>
+  let html = `<p class="note" style="margin-top:0">⚙️ أفضل لاعب والنقاط والخصوصية خاصة بهذا الرابط (${esc(siteLabel(S.site))} — ${esc((SITES.find(s => s.id === S.site) || {}).url || '')}). الرموز السرية واحدة لكل الروابط.</p><div class="card-box"><h4>👑 أفضل لاعب في الدوري</h4><p class="note">اتركه "تلقائي" ليُحسب من الأهداف والمميز والبطاقات، أو اختر لاعبًا بنفسك.</p>
     <div class="row"><select id="a-best" style="flex:1;min-width:200px"><option value="">تلقائي</option>${allPlayers.map(p => `<option value="${esc(p.t + '|' + p.n)}" ${best.name === p.n && best.team === p.t ? 'selected' : ''}>${esc(p.n)} — ${esc(p.t)}</option>`).join('')}</select>
     <input id="a-bnote" placeholder="سبب الاختيار (اختياري)" value="${esc(best.note || '')}" style="flex:1;min-width:180px"><button class="btn gold" id="a-bsave">حفظ</button></div></div>`;
   if (can('admin')){
@@ -531,7 +552,7 @@ async function vAdmin(){
   $('#a-bsave').onclick = async () => {
     const v = $('#a-best').value, cfg = JSON.parse(JSON.stringify(S.cfg));
     cfg.best = v ? { team:v.split('|')[0], name:v.split('|').slice(1).join('|'), note:$('#a-bnote').value.trim() } : null;
-    try{ const j = await api('config', { method:'PUT', body:{ cfg, note:'best player' } }); S.cfg = j.cfg; toast('✓ تم الحفظ'); }catch(e){ toast('تعذر الحفظ: ' + e.message); }
+    try{ const j = await api('config', { method:'PUT', body:{ site:S.site, cfg, note:'best player' } }); S.cfg = j.cfg; toast('✓ تم الحفظ'); }catch(e){ toast('تعذر الحفظ: ' + e.message); }
   };
   if (!can('admin')) return;
   const loadCodes = async () => { try{ const j = await api('admin?what=codes'); $('#codes-st').innerHTML = `الحالة: إدارة الدوري ${j.set.manager ? '✅ مضبوط' : '— غير مضبوط'} • مشغّل المباريات ${j.set.operator ? '✅ مضبوط' : '— غير مضبوط (يُقبل رمز الإدارة أو رمزك لبدء المباريات)'}`; }catch(e){} };
@@ -546,11 +567,11 @@ async function vAdmin(){
   });
   $('#p-save').onclick = async () => {
     const cfg = JSON.parse(JSON.stringify(S.cfg)); cfg.points = { w:+$('#pw').value || 0, d:+$('#pd').value || 0, l:+$('#pl').value || 0 };
-    try{ const j = await api('config', { method:'PUT', body:{ cfg, note:'points' } }); S.cfg = j.cfg; toast('✓ تم حفظ نظام النقاط'); }catch(e){ toast(e.message); }
+    try{ const j = await api('config', { method:'PUT', body:{ site:S.site, cfg, note:'points' } }); S.cfg = j.cfg; toast('✓ تم حفظ نظام النقاط'); }catch(e){ toast(e.message); }
   };
   $('#a-ph').onchange = async () => {
     const cfg = JSON.parse(JSON.stringify(S.cfg)); cfg.showPhotos = $('#a-ph').checked;
-    try{ const j = await api('config', { method:'PUT', body:{ cfg, note:'photos visibility' } }); S.cfg = j.cfg; toast('✓ تم'); }catch(e){ toast(e.message); }
+    try{ const j = await api('config', { method:'PUT', body:{ site:S.site, cfg, note:'photos visibility' } }); S.cfg = j.cfg; toast('✓ تم'); }catch(e){ toast(e.message); }
   };
   $('#bk').onclick = async () => {
     try{ const j = await api('admin?what=backup'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(j, null, 1)], { type:'application/json' })); a.download = `murtqa-backup-${new Date().toISOString().slice(0,10)}.json`; a.click(); }catch(e){ toast(e.message); }
@@ -564,7 +585,7 @@ async function vAdmin(){
   };
   try{
     const t = await api('admin?what=trash');
-    $('#trash').innerHTML = t.trash.length ? t.trash.map((x, i) => `<div><span>${esc(x.m.t1)} ${x.m.s1}-${x.m.s2} ${esc(x.m.t2)} <small>(${esc((SITES.find(s => s.id === x.site) || {}).name || x.site)})</small></span><span>${new Date(x.t).toLocaleString('ar-SA')} <button class="btn sm teal" data-ut="${i}">استرجاع</button></span></div>`).join('') : 'فارغة';
+    $('#trash').innerHTML = t.trash.length ? t.trash.map((x, i) => `<div><span>${esc(x.m.t1)} ${x.m.s1}-${x.m.s2} ${esc(x.m.t2)} <small>(${esc(siteLabel(x.site))})</small></span><span>${new Date(x.t).toLocaleString('ar-SA')} <button class="btn sm teal" data-ut="${i}">استرجاع</button></span></div>`).join('') : 'فارغة';
     $$('[data-ut]').forEach(b => b.onclick = async () => { try{ await api('admin', { method:'POST', body:{ op:'untrash', index:+b.dataset.ut } }); toast('✓ تم الاسترجاع'); load(); }catch(e){ toast(e.message); } });
     const a = await api('admin?what=audit');
     const AN = { login:'دخول', 'edit-match':'تعديل مباراة', 'add-match':'إضافة مباراة', 'delete-match':'حذف مباراة', 'edit-config':'تعديل الفرق/الإعدادات', 'edit-fixtures':'تعديل المواعيد', 'set-code':'تغيير رمز', backup:'نسخة احتياطية', restore:'استرجاع', 'restore-match':'استرجاع مباراة' };
@@ -661,7 +682,7 @@ async function header(x, W, top, title, sub){
   txt(x, title, W / 2, top + 220, '900 76px Tajawal', gold(x, top + 160, top + 230), { blur:30 });
   if (sub) txt(x, sub, W / 2, top + 270, '800 30px Tajawal', '#5ff2de');
 }
-function footer(x, W, H){ txt(x, (SITES.find(s => s.id === S.site) || {}).name + ' • ' + (S.tour || 'كل البطولات') + ' • ' + new Date().toLocaleDateString('ar-SA-u-ca-gregory', { year:'numeric', month:'long', day:'numeric' }), W / 2, H - 62, '700 24px Tajawal', 'rgba(255,255,255,.55)', { shadow:false }); }
+function footer(x, W, H){ txt(x, siteLabel(S.site) + ' • ' + (S.tour || 'كل البطولات') + ' • ' + new Date().toLocaleDateString('ar-SA-u-ca-gregory', { year:'numeric', month:'long', day:'numeric' }), W / 2, H - 62, '700 24px Tajawal', 'rgba(255,255,255,.55)', { shadow:false }); }
 const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('');
 async function playerImg(name, team){ const p = findPlayer(name, team); return p && p.photo ? loadImg(photoURL(p.photo)) : null; }
 async function teamImg(n){ return loadImg(teamLogoSrc(n)); }

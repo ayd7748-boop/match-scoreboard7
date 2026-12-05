@@ -93,8 +93,9 @@ async function audit(role, action, detail) {
 /* ---------- roster config ---------- */
 const SEED = require('./_seed.json');
 const DEFAULT_CFG = { points: { w: 1, d: 1, l: 0 }, showPhotos: true, best: null, teams: SEED.teams, order: Object.keys(SEED.teams) };
-async function getCfg() {
-  const c = await getJSON('cfg:global', null);
+async function getCfg(site) {
+  // each link has its own teams/players/points; falls back to the shared seed
+  const c = (SITES.includes(site) && await getJSON('cfg:' + site, null)) || await getJSON('cfg:global', null);
   return JSON.parse(JSON.stringify(Object.assign({}, DEFAULT_CFG, c || {})));
 }
 

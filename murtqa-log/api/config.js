@@ -1,11 +1,11 @@
-// GET /api/config            public roster + points + best player + fixtures
-// PUT /api/config {cfg}      manager+ (points & showPhotos: admin only)
+// GET /api/config?site=...        public roster + points + best player + fixtures of that link
+// PUT /api/config {site, cfg}     manager+ (points & showPhotos: admin only)
 const L = require('./_lib');
 module.exports = L.wrap(async (req, res) => {
   const b = L.body(req);
   const role = L.roleOf(req, b);
   if (req.method === 'GET') {
-    const cfg = await L.getCfg();
+    const cfg = await L.getCfg(L.str(req.query.site, 40));
     const fixtures = (await L.getJSON('fixtures', [])).filter(f => f && f.id);
     if (!cfg.showPhotos && !L.atLeast(role, 'manager')) {
       for (const t of Object.values(cfg.teams)) (t.players || []).forEach(p => { delete p.photo; });
@@ -14,7 +14,8 @@ module.exports = L.wrap(async (req, res) => {
   }
   if (req.method === 'PUT') {
     if (!L.atLeast(role, 'manager')) return res.status(401).json({ error: 'need-code' });
-    const cur = await L.getCfg();
+    if (!L.SITES.includes(b.site)) return res.status(400).json({ error: 'site required' });
+    const cur = await L.getCfg(b.site);
     const n = b.cfg || {};
     const teams = {};
     for (const [name, t] of Object.entries(n.teams || cur.teams)) {
@@ -35,8 +36,8 @@ module.exports = L.wrap(async (req, res) => {
       if (n.points) next.points = { w: L.num(n.points.w, 10), d: L.num(n.points.d, 10), l: L.num(n.points.l, 10) };
       if (typeof n.showPhotos === 'boolean') next.showPhotos = n.showPhotos;
     }
-    await L.setJSON('cfg:global', next);
-    await L.audit(role, 'edit-config', b.note || 'teams/players');
+    await L.setJSON('cfg:' + b.site, next);
+    await L.audit(role, 'edit-config', b.site + ': ' + (b.note || 'teams/players'));
     return res.status(200).json({ ok: true, cfg: next });
   }
   return res.status(405).json({ error: 'method' });

@@ -12,7 +12,8 @@ module.exports = L.wrap(async (req, res) => {
     if (what === 'codes') { const c = await L.getJSON('sec:codes', {}); return res.status(200).json({ set: { admin: !!c.admin, manager: !!c.manager, operator: !!c.operator }, master: !!process.env.DELETE_PIN }); }
     if (what === 'trash') return res.status(200).json({ trash: ((await L.redis(['LRANGE', 'trash', 0, 99])) || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean) });
     if (what === 'backup') {
-      const out = { v: 1, at: new Date().toISOString(), cfg: await L.getCfg(), fixtures: await L.getJSON('fixtures', []), matches: {} };
+      const out = { v: 2, at: new Date().toISOString(), cfgs: {}, fixtures: await L.getJSON('fixtures', []), matches: {} };
+      for (const s of L.SITES) out.cfgs[s] = await L.getCfg(s);
       for (const s of L.SITES) { const flat = (await L.redis(['HGETALL', 'm:' + s])) || []; out.matches[s] = []; for (let i = 1; i < flat.length; i += 2) { try { out.matches[s].push(JSON.parse(flat[i])); } catch (e) {} } }
       await L.audit(role, 'backup', '');
       return res.status(200).json(out);
@@ -32,6 +33,7 @@ module.exports = L.wrap(async (req, res) => {
       const d = b.data || {};
       let n = 0;
       if (d.cfg) await L.setJSON('cfg:global', d.cfg);
+      for (const s of L.SITES) if (d.cfgs && d.cfgs[s]) await L.setJSON('cfg:' + s, d.cfgs[s]);
       if (Array.isArray(d.fixtures)) await L.setJSON('fixtures', d.fixtures);
       for (const s of L.SITES) for (const m of ((d.matches || {})[s] || [])) { if (m && m.id) { await L.redis(['HSET', 'm:' + s, m.id, JSON.stringify(m)]); n++; } }
       await L.audit(role, 'restore', n + ' matches');
