@@ -111,10 +111,18 @@ async function audit(role, action, detail) {
 /* ---------- roster config ---------- */
 const SEED = require('./_seed.json');
 const DEFAULT_CFG = { points: { w: 1, d: 1, l: 0 }, showPhotos: true, best: null, free: [], teams: SEED.teams, order: Object.keys(SEED.teams) };
+// money + match settings of a link (juniors-with-joker starts with the balances on and the helper cards off)
+const defEco = (site) => ({ on: site === 'match-scoreboard7', start: 100000, win: 20000, draw: 5000, loss: 1000, yellow: 100, red: 300, blue: 500 });
+const defGame = (site) => ({ half: 12, cards: site !== 'match-scoreboard7', blue: site === 'match-scoreboard7', var: true, pens: true });
 async function getCfg(site) {
   // each link has its own teams/players/points; falls back to the shared seed
   const c = (SITES.includes(site) && await getJSON('cfg:' + site, null)) || await getJSON('cfg:global', null);
-  return JSON.parse(JSON.stringify(Object.assign({}, DEFAULT_CFG, c || {})));
+  const out = JSON.parse(JSON.stringify(Object.assign({}, DEFAULT_CFG, c || {})));
+  out.eco = Object.assign(defEco(site), out.eco || {});
+  out.game = Object.assign(defGame(site), out.game || {});
+  out.transfers = Array.isArray(out.transfers) ? out.transfers : [];
+  out.adj = Array.isArray(out.adj) ? out.adj : [];
+  return out;
 }
 
 const str = (v, n) => String(v == null ? '' : v).slice(0, n);

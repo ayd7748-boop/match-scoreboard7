@@ -45,6 +45,7 @@ function teamLogoSrc(n){ const t = teamInfo(n); return (t && t.logo) ? photoURL(
 function logo(n, cls){ const s = teamLogoSrc(n); return s ? `<img class="lg ${cls||''}" src="${s}" alt="">` : `<span class="badge ${cls||''}">${esc(String(n||'?').replace(/^ال/,'').charAt(0))}</span>`; }
 function findPlayer(name, team){
   if (!S.cfg) return null;
+  if (team){ const t = (S.cfg.transfers || []).find(x => x.player === name && x.to === team); if (t && !((S.cfg.teams[team] || {}).players || []).some(x => x.name === name)) team = t.from; }
   const teams = team ? [team] : Object.keys(S.cfg.teams);
   for (const t of teams){ const p = ((S.cfg.teams[t] || {}).players || []).find(x => x.name === name); if (p) return Object.assign({ team: t }, p); }
   const f = (S.cfg.free || []).find(x => x.name === name); if (f) return Object.assign({ team: '' }, f);
@@ -85,22 +86,196 @@ function standings(){
 }
 function playerStats(){
   const P = {};
-  const row = (name, team) => P[name + '|' + team] || (P[name + '|' + team] = { name, team, g:0, y:0, r:0, star:0, mp:new Set(), pts:0 });
+  const row = (name, team) => P[name + '|' + team] || (P[name + '|' + team] = { name, team, g:0, y:0, r:0, b:0, star:0, mp:new Set(), pts:0 });
   finished().forEach(m => (m.events || []).forEach(e => {
     if (!e.player) return;
-    const team = e.teamName || (e.team === 2 ? m.t2 : m.t1);
+    const team = homeTeam(e.player, e.teamName || (e.team === 2 ? m.t2 : m.t1), m);
     const r = row(e.player, team); r.mp.add(m.id);
     if (e.type === 'goal') r.g += 1;
     else if (e.type === 'yellow') r.y++;
     else if (e.type === 'red') r.r++;
+    else if (e.type === 'blue') r.b++;
     else if (e.type === 'card' && e.star) r.star++;
   }));
-  return Object.values(P).map(p => Object.assign(p, { mp: p.mp.size, score: p.g * 3 + p.star * 2 - p.y - p.r * 3 }));
+  return Object.values(P).map(p => Object.assign(p, { mp: p.mp.size, score: p.g * 3 + p.star * 2 - p.y - p.r * 3 - p.b * 2 }));
 }
 function bestPlayer(){
   const b = S.cfg && S.cfg.best;
   if (b && b.name) { const st = playerStats().find(p => p.name === b.name) || { g:0, star:0, mp:0 }; return Object.assign({ chosen:true }, st, b); }
   return playerStats().filter(p => p.score > 0).sort((a, c) => c.score - a.score)[0] || null;
+}
+
+
+/* ================= money, all players, one-match transfers ================= */
+const eco = () => (S.cfg && S.cfg.eco) || { on:false };
+const game = () => (S.cfg && S.cfg.game) || {};
+const money = (n) => Math.round(+n || 0).toLocaleString('en-US');
+const signed = (n) => `<bdi dir="ltr">${n >= 0 ? '+' : '-'}${money(Math.abs(n))}</bdi>`;
+const NOTEAM = 'بدون فريق';
+const teamNames = () => S.cfg ? (S.cfg.order || Object.keys(S.cfg.teams)) : [];
+const transfers = () => (S.cfg && S.cfg.transfers) || [];
+// always edit the newest saved settings, so two admins do not overwrite each other
+async function saveCfg(mut, note){
+  const cfg = (await api('config?site=' + encodeURIComponent(S.site))).cfg;
+  if (mut(cfg) === false) return false;
+  S.cfg = (await api('config', { method:'PUT', body:{ site:S.site, cfg, note } })).cfg; return true;
+}
+async function trySave(mut, note, ok){ try{ const r = await saveCfg(mut, note); if (r) toast(ok || '✓ تم الحفظ'); return r; }catch(e){ toast('تعذر الحفظ: ' + e.message); return false; } }
+function priceOf(name, team){ const p = findPlayer(name, team); if (!p) return 0; if (p.price) return p.price; if (p.from){ const q = ((teamInfo(p.from) || {}).players || []).find(x => x.name === name); return (q && q.price) || 0; } return 0; }
+
+/* the match a transfer is for: its scheduled match, or the first match the new team finishes after it */
+function trMatch(t){
+  const inM = (m) => m.t1 === t.to || m.t2 === t.to;
+  if (t.fixture){ const m = S.matches.find(x => x.fixture === t.fixture); if (m) return m.status === 'finished' ? m : null; if (S.fixtures.some(f => f.id === t.fixture)) return null; }
+  const day = new Date(t.t); day.setHours(0, 0, 0, 0);
+  return S.matches.filter(m => m.status === 'finished' && inM(m) && (m.manual ? new Date(m.date) >= day : String(m.date) > String(t.t))).sort((a, b) => String(a.date).localeCompare(String(b.date)))[0] || null;
+}
+const trDone = (t) => !!trMatch(t);
+const trPending = () => transfers().filter(t => !trDone(t));
+function trWhen(t){ const m = trMatch(t); if (m) return `${m.t1} × ${m.t2} — ${dateKey(m.date)}`; const f = t.fixture && S.fixtures.find(x => x.id === t.fixture); return f ? `${f.t1} × ${f.t2} — ${dateKey(f.date)}` : `المباراة القادمة لفريق ${t.to}`; }
+// a borrowed player's goals and cards stay on his own record
+function homeTeam(name, team, m){ const t = transfers().find(x => x.player === name && x.to === team && trMatch(x) === m); return t && t.from ? t.from : team; }
+
+function ledger(team){
+  const e = eco(), L = [{ t:'', txt:'الرصيد الابتدائي', a:+e.start || 0 }];
+  S.matches.filter(m => m.status === 'finished' && (m.t1 === team || m.t2 === team)).forEach(m => {
+    const me = m.t1 === team ? 1 : 2, a = me === 1 ? m.s1 : m.s2, b = me === 1 ? m.s2 : m.s1, op = me === 1 ? m.t2 : m.t1;
+    L.push(a > b ? { t:m.date, txt:`🏆 فوز على ${op}`, a:+e.win } : a < b ? { t:m.date, txt:`❌ خسارة من ${op}`, a:-e.loss } : { t:m.date, txt:`🤝 تعادل مع ${op}`, a:+e.draw });
+    [['yellow', '🟨 كرت أصفر'], ['red', '🟥 كرت أحمر'], ['blue', '🟦 كرت أزرق']].forEach(([k, n]) => (m.events || []).filter(x => x.type === k && (x.team === 2 ? 2 : 1) === me).forEach(x => { if (+e[k]) L.push({ t:m.date, txt:`${n}${x.player ? ' — ' + x.player : ''} (ضد ${op})`, a:-e[k] }); }));
+  });
+  transfers().forEach(t => { if (!t.price) return;
+    if (t.to === team) L.push({ t:t.t, txt:`🔁 استعارة ${t.player} من ${t.from || NOTEAM}`, a:-t.price });
+    if (t.from === team) L.push({ t:t.t, txt:`🔁 انتقال ${t.player} إلى ${t.to}`, a:t.price }); });
+  ((S.cfg && S.cfg.adj) || []).filter(a => a.team === team).forEach(a => L.push({ t:a.t, txt:`✍️ ${a.note || 'تعديل من الإدارة'}`, a:a.amount, adj:a.id }));
+  return L.sort((x, y) => String(x.t).localeCompare(String(y.t)));
+}
+const balance = (team) => ledger(team).reduce((s, x) => s + (+x.a || 0), 0);
+const ecoRules = () => { const e = eco(); return `البداية ${money(e.start)} • الفوز +${money(e.win)} • التعادل +${money(e.draw)} • الخسارة -${money(e.loss)} • 🟨 -${money(e.yellow)} • 🟥 -${money(e.red)}${game().blue !== false ? ` • 🟦 -${money(e.blue)}` : ''}`; };
+
+function vBank(){
+  const list = teamNames().map(n => ({ n, b:balance(n) })).sort((a, b) => b.b - a.b), max = Math.max(1, ...list.map(x => x.b));
+  $('#view').innerHTML = `<div class="sec-title"><h2>💰 أرصدة الفرق</h2></div><p class="note" style="margin-top:0">${ecoRules()}</p><div class="bank">
+    ${list.map((x, i) => { const last = ledger(x.n).slice(1).slice(-1)[0]; return `<button class="bk ${i === 0 ? 'top' : ''}" data-bk="${esc(x.n)}" style="--tc:${esc((teamInfo(x.n) || {}).color || '#24e7cf')};animation-delay:${i * .05}s"><span class="rk">${i + 1}</span>${logo(x.n)}
+      <div class="bx"><div class="nm">${esc(x.n)}</div><div class="bar2"><i style="width:${Math.max(3, Math.min(100, x.b / max * 100))}%"></i></div><div class="note">${last ? `آخر حركة: ${esc(last.txt)} <b class="${last.a < 0 ? 'neg' : 'pos'}">${signed(last.a)}</b>` : 'لا توجد حركات بعد'}</div></div><div class="amt ${x.b < 0 ? 'neg' : ''}"><bdi dir="ltr">${money(x.b)}</bdi></div></button>`; }).join('')}</div>`;
+  $$('[data-bk]').forEach(b => b.onclick = () => openBank(b.dataset.bk));
+}
+function openBank(n){
+  const L = ledger(n); let run = 0; L.forEach(x => { run += +x.a || 0; x.run = run; });
+  const sh = sheet(`<div class="sh-top"><div class="row">${logo(n)}<h2 style="margin:0">رصيد ${esc(n)}</h2></div><button class="x" data-close>✕</button></div>
+    <div class="bigamt ${run < 0 ? 'neg' : ''}"><bdi dir="ltr">${money(run)}</bdi></div>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th style="text-align:right">الحركة</th><th>التاريخ</th><th>المبلغ</th><th>الرصيد بعدها</th>${can('manager') ? '<th></th>' : ''}</tr></thead><tbody>
+      ${L.slice().reverse().map(x => `<tr><td class="nm">${esc(x.txt)}</td><td>${x.t ? esc(new Date(x.t).toLocaleDateString(DLOC)) : '—'}</td><td class="${x.a < 0 ? 'neg' : 'pos'}">${signed(x.a)}</td><td><bdi dir="ltr">${money(x.run)}</bdi></td>${can('manager') ? `<td>${x.adj ? `<button class="x" data-xa="${esc(x.adj)}" title="حذف التعديل">🗑</button>` : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>
+    ${can('manager') ? `<div class="card-box" style="margin-top:14px"><h4>✍️ إضافة أو خصم من الرصيد</h4><div class="row"><input id="aj-a" type="number" min="1" placeholder="المبلغ" style="width:130px"><input id="aj-n" placeholder="السبب (اختياري)" style="flex:1;min-width:150px"><button class="btn teal" id="aj-p">➕ إضافة</button><button class="btn red" id="aj-m">➖ خصم</button></div></div>` : ''}
+    <div class="acts"><span></span><button class="btn" data-close>رجوع</button></div>`);
+  if (!can('manager')) return;
+  const adj = async (sg) => { const v = Math.round(+$('#aj-a', sh).value); if (!(v > 0)){ toast('اكتب المبلغ'); return; } const note = $('#aj-n', sh).value.trim();
+    if (await trySave(c => { (c.adj = c.adj || []).push({ id:'j' + Date.now(), t:new Date().toISOString(), team:n, amount:sg * v, note }); }, `balance ${n} ${sg * v}`)){ render(); openBank(n); } };
+  $('#aj-p', sh).onclick = () => adj(1); $('#aj-m', sh).onclick = () => adj(-1);
+  $$('[data-xa]', sh).forEach(b => b.onclick = async () => { if (await trySave(c => { c.adj = (c.adj || []).filter(a => a.id !== b.dataset.xa); }, 'delete balance edit ' + n, '✓ تم الحذف')){ render(); openBank(n); } });
+}
+
+/* ---------- every player in one place ---------- */
+function allPlayers(){
+  const out = [], seen = new Set();
+  teamNames().filter(t => !(teamInfo(t) || {}).custom).forEach(t => (teamInfo(t).players || []).forEach(p => { out.push({ p, name:p.name, team:t }); seen.add(p.name); }));
+  (S.cfg.free || []).forEach(p => { out.push({ p, name:p.name, team:'' }); seen.add(p.name); });
+  teamNames().filter(t => (teamInfo(t) || {}).custom).forEach(t => (teamInfo(t).players || []).forEach(p => { if (!seen.has(p.name)){ out.push({ p, name:p.name, team:t }); seen.add(p.name); } }));
+  return out;
+}
+function vPlayers(){
+  const st = {}; playerStats().forEach(s => { st[s.name + '|' + s.team] = s; });
+  let list = allPlayers().map(x => Object.assign(x, { g:(st[x.name + '|' + x.team] || {}).g || 0, price:priceOf(x.name, x.team) }));
+  const total = list.length, F = S.plF || (S.plF = { q:'', team:'*', sort:'team' });
+  if (F.q) list = list.filter(x => (x.name + ' ' + x.team).includes(F.q));
+  if (F.team !== '*') list = list.filter(x => x.team === F.team);
+  if (F.sort === 'price') list.sort((a, b) => b.price - a.price); else if (F.sort === 'goals') list.sort((a, b) => b.g - a.g); else if (F.sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  const pend = trPending();
+  $('#view').innerHTML = `<div class="sec-title"><h2>👤 كل اللاعبين (${total})</h2>${can('manager') ? `<div class="row"><button class="btn gold sm" id="pl-add">➕ لاعب جديد</button><button class="btn teal sm" id="pl-team">⭐ فريق من لاعبين موجودين</button>${eco().on ? '<button class="btn sm" id="pl-price">💰 أسعار اللاعبين</button>' : ''}</div>` : ''}</div>
+    <div class="bar"><input type="search" id="pq" placeholder="ابحث باسم اللاعب..." value="${esc(F.q)}"><select id="pt"><option value="*">كل الفرق</option>${teamNames().map(t => `<option value="${esc(t)}" ${F.team === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}<option value="" ${F.team === '' ? 'selected' : ''}>${NOTEAM}</option></select>
+      <select id="ps">${[['team', 'حسب الفريق'], ['name', 'حسب الاسم'], ['goals', 'الأكثر أهدافًا'], ...(eco().on ? [['price', 'الأعلى سعرًا']] : [])].map(([k, v]) => `<option value="${k}" ${F.sort === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    ${list.length ? `<div class="players">${list.map((x, i) => { const t = pend.find(q => q.player === x.name && q.from === x.team); return `<button class="pl" data-pl="${esc(x.name)}" data-tm="${esc(x.team)}" style="animation-delay:${Math.min(i, 20) * .02}s">${avatar(x.name, x.team)}<div class="nb">${x.p.num ? '#' + x.p.num : ''}</div><div class="nm">${esc(x.name)}</div><div class="gs">${esc(x.team || NOTEAM)}${x.g ? ' • ⚽ ' + x.g : ''}</div>${eco().on ? `<div class="price">${x.price ? '💰 ' + money(x.price) : '<span class="note">بدون سعر</span>'}</div>` : ''}${t ? `<div class="loan">🔁 مع ${esc(t.to)}</div>` : ''}</button>`; }).join('')}</div>` : '<div class="empty">لا يوجد لاعبون مطابقون.</div>'}`;
+  const q = $('#pq'); q.oninput = () => { F.q = q.value.trim(); const pos = q.selectionStart; const v = q.value; vPlayers(); const n = $('#pq'); n.value = v; n.focus(); n.setSelectionRange(pos, pos); };
+  $('#pt').onchange = () => { F.team = $('#pt').value; vPlayers(); }; $('#ps').onchange = () => { F.sort = $('#ps').value; vPlayers(); };
+  $$('[data-pl]').forEach(b => b.onclick = () => openPlayer(b.dataset.pl, b.dataset.tm));
+  if (!can('manager')) return;
+  $('#pl-add').onclick = addPlayer;
+  $('#pl-team').onclick = async () => { const n = await buildLineup(); if (n) render(); };
+  const pp = $('#pl-price'); if (pp) pp.onclick = editPrices;
+}
+function addPlayer(){
+  let photo = '';
+  const sh = sheet2(`<h2 style="margin:0 0 12px">➕ لاعب جديد</h2>
+    <div class="row" style="margin-bottom:10px"><span id="np-ph" style="cursor:pointer"><span class="av" style="width:64px;height:64px">📷</span></span><div class="fld" style="flex:1"><label>اسم اللاعب</label><input id="np-n"></div></div>
+    <div class="grid2"><div class="fld"><label>الفريق</label><select id="np-t">${teamNames().map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}<option value="">${NOTEAM}</option></select></div><div class="fld"><label>الرقم</label><input id="np-no" type="number" min="0" max="99"></div></div>
+    <div class="grid2" style="margin-top:8px"><div class="fld"><label>المركز (اختياري)</label><input id="np-p"></div><div class="fld"><label>السعر</label><input id="np-c" type="number" min="0" step="1000" placeholder="0"></div></div>
+    <div class="row" style="margin-top:14px"><button class="btn gold" id="np-ok">💾 حفظ</button><button class="btn" data-close>إلغاء</button></div>`);
+  $('#np-ph', sh).onclick = async () => { const id = await pickImage(400); if (id){ photo = id; $('#np-ph', sh).innerHTML = `<img class="av" style="width:64px;height:64px" src="${photoURL(id)}">`; } };
+  $('#np-n', sh).focus();
+  $('#np-ok', sh).onclick = async () => {
+    const name = $('#np-n', sh).value.trim(), team = $('#np-t', sh).value; if (!name){ toast('اكتب اسم اللاعب'); return; }
+    const p = { id:'p' + Date.now().toString(36), name, num:+$('#np-no', sh).value || 0, pos:$('#np-p', sh).value.trim(), price:+$('#np-c', sh).value || 0, photo };
+    const ok = await trySave(c => { const l = team ? (c.teams[team] || {}).players : (c.free = c.free || []); if (!l){ toast('الفريق غير موجود'); return false; } if (l.some(x => x.name === name)){ toast('هذا الاسم موجود في نفس الفريق'); return false; } l.push(p); }, 'add player ' + name, '✓ تمت إضافة اللاعب');
+    if (ok){ closeSheet2(); render(); }
+  };
+}
+const setPrice = (c, name, team, v) => { const l = team ? ((c.teams[team] || {}).players || []) : (c.free || []); l.filter(p => p.name === name).forEach(p => { p.price = v; }); Object.values(c.teams).forEach(t => (t.players || []).forEach(p => { if (t.custom && p.name === name && (p.from || '') === team) p.price = v; })); };
+function editPrices(){
+  const list = allPlayers();
+  const sh = sheet(`<div class="sh-top"><h2 style="margin:0">💰 أسعار اللاعبين</h2><button class="x" data-close>✕</button></div><p class="note" style="margin-top:0">السعر هو المبلغ الذي يدفعه الفريق ليستعير اللاعب مباراة واحدة، وتقدر تغيّره وقت الانتقال.</p>
+    <div class="row" style="margin-bottom:12px"><input id="pr-all" type="number" min="0" step="1000" placeholder="سعر موحد" style="width:150px"><button class="btn sm" id="pr-fill">تطبيق على كل من ليس له سعر</button></div>
+    <div class="prices">${list.map((x, i) => `<label class="prc">${avatar(x.name, x.team)}<span><b>${esc(x.name)}</b><small>${esc(x.team || NOTEAM)}</small></span><input type="number" min="0" step="1000" data-i="${i}" value="${priceOf(x.name, x.team) || ''}" placeholder="0"></label>`).join('')}</div>
+    <div class="acts"><button class="btn gold" id="pr-ok">💾 حفظ الأسعار</button><button class="btn" data-close>إلغاء</button></div>`);
+  $('#pr-fill', sh).onclick = () => { const v = $('#pr-all', sh).value; if (v) $$('[data-i]', sh).forEach(x => { if (!+x.value) x.value = v; }); };
+  $('#pr-ok', sh).onclick = async () => { const vals = $$('[data-i]', sh).map(x => Math.max(0, Math.round(+x.value || 0))); if (await trySave(c => { list.forEach((x, i) => { if (vals[i] !== priceOf(x.name, x.team)) setPrice(c, x.name, x.team, vals[i]); }); }, 'player prices', '✓ تم حفظ الأسعار')){ closeSheet(); render(); } };
+}
+
+/* ---------- transfers (one match) ---------- */
+function trCard(t, i){
+  const done = trDone(t);
+  return `<div class="trc ${done ? 'done' : ''}" style="animation-delay:${i * .05}s"><div class="trp">${avatar(t.player, t.from)}<b>${esc(t.player)}</b></div>
+    <div class="trw"><div class="trt">${t.from ? logo(t.from) : '<span class="badge">👤</span>'}<span>${esc(t.from || NOTEAM)}</span></div><div class="tra"><i></i><b>${t.price ? money(t.price) : 'مجانًا'}</b></div><div class="trt">${logo(t.to)}<span>${esc(t.to)}</span></div></div>
+    <div class="trm"><span class="chip ${done ? 'st-fin' : 'st-open'}">${done ? '✓ انتهى ورجع لفريقه' : '⏳ لمباراة واحدة'}</span><div class="note">${esc(trWhen(t))}</div></div>
+    ${can('manager') ? `<div class="row trb"><button class="btn sm" data-tz="${esc(t.id)}">🎨 تصميم</button><button class="btn sm red" data-tx="${esc(t.id)}">${done ? '🗑 حذف' : '↩ إلغاء'}</button></div>` : ''}</div>`;
+}
+function vTransfers(){
+  const all = transfers().slice().sort((a, b) => String(b.t).localeCompare(String(a.t))), now = all.filter(t => !trDone(t)), old = all.filter(trDone);
+  $('#view').innerHTML = `<div class="sec-title"><h2>🔁 انتقالات اللاعبين</h2>${can('manager') ? '<button class="btn gold sm" id="tr-add">➕ انتقال جديد</button>' : ''}</div><p class="note" style="margin-top:0">الانتقال لمباراة واحدة: يلعب اللاعب مع الفريق الجديد ثم يرجع لفريقه تلقائيًا بعد نهايتها.</p>
+    ${now.length ? now.map(trCard).join('') : '<div class="empty">لا توجد انتقالات حالية.</div>'}${old.length ? `<div class="sec-title"><h2 style="font-size:1rem">انتقالات سابقة</h2></div>${old.map(trCard).join('')}` : ''}`;
+  const a = $('#tr-add'); if (a) a.onclick = () => newTransfer();
+  $$('[data-tz]').forEach(b => b.onclick = () => { S.tab = 'designs'; S.tpl = 'transfer'; S.dzTr = b.dataset.tz; renderTabs(); render(); });
+  $$('[data-tx]').forEach(b => b.onclick = async () => { const t = transfers().find(x => x.id === b.dataset.tx); if (!t) return;
+    if (!(await confirmBox(trDone(t) ? 'حذف الانتقال' : 'إلغاء الانتقال', `${esc(t.player)} إلى ${esc(t.to)}؟${t.price ? ` يرجع المبلغ (${money(t.price)}) لفريق ${esc(t.to)}${t.from ? ` ويُخصم من ${esc(t.from)}` : ''}.` : ''}`, 'تأكيد'))) return;
+    if (await trySave(c => { c.transfers = (c.transfers || []).filter(x => x.id !== t.id); }, 'cancel transfer ' + t.player, '✓ تم')) render(); });
+}
+function newTransfer(name, team){
+  const names = teamNames(); let from = team !== undefined ? team : names[0] || '', player = name || '';
+  const sh = sheet(`<div class="sh-top"><h2 style="margin:0">🔁 انتقال لاعب لمباراة واحدة</h2><button class="x" data-close>✕</button></div><div id="tr-prev"></div>
+    <div class="grid2"><div class="fld"><label>من فريق</label><select id="tr-f">${names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}<option value="">${NOTEAM}</option></select></div><div class="fld"><label>اللاعب</label><select id="tr-p"></select></div></div>
+    <div class="grid2" style="margin-top:8px"><div class="fld"><label>إلى فريق</label><select id="tr-t"></select></div><div class="fld"><label>المباراة</label><select id="tr-m"></select></div></div>
+    <div class="grid2" style="margin-top:8px"><div class="fld"><label>السعر</label><input id="tr-c" type="number" min="0" step="1000"></div><div class="fld"><label>الرصيد بعد الانتقال</label><div id="tr-b" class="note" style="line-height:1.9"></div></div></div>
+    <div class="acts"><button class="btn gold" id="tr-ok">✅ إتمام الانتقال</button><button class="btn" data-close>إلغاء</button></div>`);
+  const F = $('#tr-f', sh), P = $('#tr-p', sh), T = $('#tr-t', sh), M = $('#tr-m', sh), C = $('#tr-c', sh);
+  F.value = from;
+  const played = new Set(S.matches.map(m => m.fixture).filter(Boolean));
+  const fillP = () => { const l = F.value ? ((teamInfo(F.value) || {}).players || []) : (S.cfg.free || []); P.innerHTML = l.length ? l.map(p => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('') : '<option value="">لا يوجد لاعبون</option>'; if (player && l.some(p => p.name === player)) P.value = player; };
+  const fillT = () => { const cur = T.value; const l = names.filter(n => n !== F.value); T.innerHTML = l.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join(''); if (l.includes(cur)) T.value = cur; };
+  const fillM = () => { const l = S.fixtures.filter(f => (!f.site || f.site === S.site) && !played.has(f.id) && fxEnd(f) > Date.now() && (f.t1 === T.value || f.t2 === T.value)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    M.innerHTML = l.map(f => `<option value="${esc(f.id)}">${esc(f.t1)} × ${esc(f.t2)} — ${esc(dateKey(f.date))}</option>`).join('') + '<option value="">المباراة القادمة للفريق (أي مباراة)</option>'; };
+  const fillC = () => { C.value = priceOf(P.value, F.value) || 0; };
+  const short = () => (+C.value || 0) > balance(T.value);
+  const prev = () => { const pr = Math.max(0, Math.round(+C.value || 0)); if (!P.value || !T.value){ $('#tr-prev', sh).innerHTML = ''; return; }
+    $('#tr-prev', sh).innerHTML = `<div class="trc prev"><div class="trp">${avatar(P.value, F.value)}<b>${esc(P.value)}</b></div><div class="trw"><div class="trt">${F.value ? logo(F.value) : '<span class="badge">👤</span>'}<span>${esc(F.value || NOTEAM)}</span></div><div class="tra"><i></i><b>${pr ? money(pr) : 'مجانًا'}</b></div><div class="trt">${logo(T.value)}<span>${esc(T.value)}</span></div></div></div>`;
+    $('#tr-b', sh).innerHTML = `${esc(T.value)}: <bdi>${money(balance(T.value))}</bdi> ← <b class="${short() ? 'neg' : ''}"><bdi dir="ltr">${money(balance(T.value) - pr)}</bdi></b>${F.value ? `<br>${esc(F.value)}: <bdi>${money(balance(F.value))}</bdi> ← <b class="pos"><bdi dir="ltr">${money(balance(F.value) + pr)}</bdi></b>` : ''}${short() ? '<br><b class="neg">⚠️ الرصيد لا يكفي</b>' : ''}`; };
+  fillP(); fillT(); fillM(); fillC(); prev();
+  F.onchange = () => { player = ''; fillP(); fillT(); fillM(); fillC(); prev(); }; P.onchange = () => { fillC(); prev(); }; T.onchange = () => { fillM(); prev(); }; C.oninput = prev;
+  $('#tr-ok', sh).onclick = async () => {
+    const t = { id:'t' + Date.now(), t:new Date().toISOString(), player:P.value, from:F.value, to:T.value, price:Math.max(0, Math.round(+C.value || 0)), fixture:M.value };
+    if (!t.player || !t.to){ toast('اختر اللاعب والفريق'); return; }
+    if (((teamInfo(t.to) || {}).players || []).some(p => p.name === t.player)){ toast('اللاعب موجود أصلًا في ' + t.to); return; }
+    if (trPending().some(x => x.player === t.player && x.from === t.from)){ toast('هذا اللاعب عنده انتقال لم ينته بعد'); return; }
+    if (short()){ toast('رصيد ' + t.to + ' لا يكفي'); return; }
+    if (await trySave(c => { (c.transfers = c.transfers || []).push(t); }, `transfer ${t.player}: ${t.from || '-'} > ${t.to}`, '✓ تم الانتقال')){ closeSheet(); S.tab = 'transfers'; renderTabs(); render(); }
+  };
 }
 
 /* ---------------- auth ---------------- */
@@ -190,11 +365,12 @@ function renderSites(){
     <div class="cnt">${S.counts[s.id] ?? '·'}<small>مباراة</small></div>${siteBadge(s)}<div class="nm">${esc(s.name)}</div><div class="sub">${s.url}</div></button>`).join('');
   $$('#sites [data-s]').forEach(b => b.onclick = () => choose(b.dataset.s));
 }
-const TABS = [['matches','⚽ المباريات'],['table','🏆 الترتيب'],['stats','📊 الإحصائيات'],['teams','👥 الفرق'],['fixtures','📅 القادمة'],['designs','🎨 التصاميم','manager'],['admin','⚙️ الإدارة','manager']];
+const TABS = [['matches','⚽ المباريات'],['table','🏆 الترتيب'],['stats','📊 الإحصائيات'],['teams','👥 الفرق'],['players','👤 اللاعبين'],['bank','💰 الأرصدة','',1],['transfers','🔁 الانتقالات','',1],['fixtures','📅 القادمة'],['designs','🎨 التصاميم','manager'],['admin','⚙️ الإدارة','manager']];
 function renderTabs(){
   $('#tabs').hidden = !S.site;
-  $('#tab-row').innerHTML = TABS.filter(t => !t[2] || can(t[2])).map(t => `<button class="tab ${t[2] ? 'priv' : ''} ${S.tab === t[0] ? 'on' : ''}" data-t="${t[0]}">${t[1]}</button>`).join('');
+  $('#tab-row').innerHTML = TABS.filter(t => (!t[2] || can(t[2])) && (!t[3] || eco().on)).map(t => `<button class="tab ${t[2] ? 'priv' : ''} ${S.tab === t[0] ? 'on' : ''}" data-t="${t[0]}">${t[1]}</button>`).join('');
   $$('#tab-row [data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', FIXED ? '#' + S.tab : '#' + S.site + '/' + S.tab); renderTabs(); render(); });
+  const on = $('#tab-row .on'), tr = $('#tab-row'); if (on && tr.scrollWidth > tr.clientWidth) tr.scrollLeft += on.getBoundingClientRect().left - tr.getBoundingClientRect().left - (tr.clientWidth - on.offsetWidth) / 2;
   const tours = [...new Set(S.matches.map(m => m.tournament).filter(Boolean))];
   $('#tour').innerHTML = '<option value="">كل البطولات</option>' + tours.map(t => `<option ${t === S.tour ? 'selected' : ''}>${esc(t)}</option>`).join('');
 }
@@ -224,7 +400,8 @@ async function load(){
 function render(){
   if (!S.site) return;
   if (['designs','admin'].includes(S.tab) && !can('manager')){ S.tab = 'matches'; renderTabs(); }
-  ({ matches:vMatches, table:vTable, stats:vStats, teams:vTeams, fixtures:vFixtures, designs:vDesigns, admin:vAdmin })[S.tab]();
+  if (['bank','transfers'].includes(S.tab) && !eco().on){ S.tab = 'matches'; renderTabs(); }
+  ({ matches:vMatches, table:vTable, stats:vStats, teams:vTeams, players:vPlayers, bank:vBank, transfers:vTransfers, fixtures:vFixtures, designs:vDesigns, admin:vAdmin })[S.tab]();
 }
 
 function vMatches(){
@@ -248,8 +425,8 @@ function vMatches(){
   const am = $('#add-m'); if (am) am.onclick = () => editMatch(null);
 }
 
-const ICON = { goal:'⚽', yellow:'🟨', red:'🟥', penalty:'🎯', foul:'⚠️', card:'🎴' };
-function evText(e){ return e.type === 'goal' ? (e.pts > 1 ? 'هدف مضاعف (x2)' : 'هدف') : e.type === 'card' ? (e.label || 'كرت') : e.type === 'yellow' ? 'بطاقة صفراء' : e.type === 'red' ? 'بطاقة حمراء' : e.type === 'penalty' ? 'ركلة جزاء' : e.type === 'foul' ? 'خطأ' : (e.label || e.type); }
+const ICON = { goal:'⚽', yellow:'🟨', red:'🟥', blue:'🟦', penalty:'🎯', foul:'⚠️', card:'🎴' };
+function evText(e){ return e.type === 'goal' ? (e.pts > 1 ? 'هدف مضاعف (x2)' : 'هدف') : e.type === 'card' ? (e.label || 'كرت') : e.type === 'yellow' ? 'بطاقة صفراء' : e.type === 'red' ? 'بطاقة حمراء' : e.type === 'blue' ? 'كرت أزرق' : e.type === 'penalty' ? 'ركلة جزاء' : e.type === 'foul' ? 'خطأ' : (e.label || e.type); }
 function openMatch(id){
   const m = S.matches.find(x => x.id === id); if (!m) return;
   history.replaceState(null, '', FIXED ? '#matches/' + id : '#' + S.site + '/matches/' + id);
@@ -271,6 +448,7 @@ function openMatch(id){
     <div class="info"><span>📅 <b>${esc(dateKey(m.date))}</b></span><span>🕒 <b>${esc(timeOf(m.date))}</b></span>
       ${w ? `<span>🏆 الفائز: <b>${esc(w)}</b></span>` : (m.status === 'finished' ? '<span>🤝 <b>تعادل</b></span>' : '')}
       ${m.pens ? `<span>🥅 ترجيح <b>${m.pens[0]}-${m.pens[1]}</b></span>` : ''}${m.program ? `<span>📌 <b>${esc(m.program)}</b></span>` : ''}</div>
+    ${eco().on && m.status === 'finished' ? `<div class="info">${[1, 2].map(i => { const a = [...(m.events || [])].filter(e => +eco()[e.type] > 0 && ['yellow','red','blue'].includes(e.type) && (e.team === 2 ? 2 : 1) === i).reduce((s, e) => s - eco()[e.type], 0), d = i === 1 ? m.s1 - m.s2 : m.s2 - m.s1, v = a + (d > 0 ? +eco().win : d < 0 ? -eco().loss : +eco().draw); return `<span>💰 ${esc(i === 1 ? m.t1 : m.t2)} <b class="${v < 0 ? 'neg' : 'pos'}">${signed(v)}</b></span>`; }).join('')}</div>` : ''}
     <h3>⚡ مجريات المباراة</h3>${tl ? `<div class="tl">${tl}</div>` : '<div class="empty" style="padding:16px">لا توجد أحداث مسجلة.</div>'}
     <h3>📜 السجل الكامل</h3>${logHtml}
     <div class="acts">${can('manager') ? `<div class="row"><button class="btn gold" id="ed">✏️ تعديل المباراة</button><button class="btn" id="dz">🎨 تصميم النتيجة</button></div><button class="btn red" id="del">🗑 حذف</button>` : '<span></span>'}<button class="btn" data-close>رجوع</button></div>`);
@@ -333,7 +511,7 @@ function buildLineup(){
       if (S.cfg.teams[name]){ toast('يوجد فريق بهذا الاسم'); return; }
       if (!picked.size){ toast('اختر لاعبًا واحدًا على الأقل'); return; }
       const cfg = JSON.parse(JSON.stringify(S.cfg));
-      cfg.teams[name] = { logo:'', color:$('#lu-color', sh).value, custom:true, players:[...picked.values()].map((p, i) => ({ id:'c' + Date.now().toString(36) + i, name:p.name, num:p.num || i + 1, pos:p.pos || '', photo:p.photo || '', from:p.from })) };
+      cfg.teams[name] = { logo:'', color:$('#lu-color', sh).value, custom:true, players:[...picked.values()].map((p, i) => ({ id:'c' + Date.now().toString(36) + i, name:p.name, num:p.num || i + 1, pos:p.pos || '', photo:p.photo || '', from:p.from, price:p.price || 0 })) };
       cfg.order = [...(cfg.order || Object.keys(S.cfg.teams)), name];
       if (freeNew.length) cfg.free = (cfg.free || []).concat(freeNew);
       try{ const j = await api('config', { method:'PUT', body:{ site:S.site, cfg, note:'custom lineup ' + name } }); S.cfg = j.cfg; toast('✓ تم حفظ التشكيلة'); close(name); }
@@ -351,7 +529,7 @@ function wireCustom(sh, ids, after){
     });
   });
 }
-function playerOptions(team, sel){ const ps = ((teamInfo(team) || {}).players || []).map(p => p.name); const all = [...new Set(['', ...ps, sel].filter(x => x !== undefined))]; return all.map(n => `<option value="${esc(n)}" ${n === sel ? 'selected' : ''}>${n ? esc(n) : '— بدون لاعب —'}</option>`).join(''); }
+function playerOptions(team, sel){ const ps = ((teamInfo(team) || {}).players || []).map(p => p.name).concat(transfers().filter(t => t.to === team).map(t => t.player)); const all = [...new Set(['', ...ps, sel].filter(x => x !== undefined))]; return all.map(n => `<option value="${esc(n)}" ${n === sel ? 'selected' : ''}>${n ? esc(n) : '— بدون لاعب —'}</option>`).join(''); }
 function localDT(d){ const x = d ? new Date(d) : new Date(); if (isNaN(x)) return ''; const p = (n) => String(n).padStart(2, '0'); return `${x.getFullYear()}-${p(x.getMonth()+1)}-${p(x.getDate())}T${p(x.getHours())}:${p(x.getMinutes())}`; }
 function editMatch(m){
   const isNew = !m;
@@ -379,7 +557,7 @@ function editMatch(m){
     m.events.forEach((e, i) => {
       const team = e.team === 2 ? $('#e-t2', sh).value : $('#e-t1', sh).value;
       const d = document.createElement('div'); d.className = 'evrow';
-      d.innerHTML = `<select data-k="type">${Object.entries({ goal:'⚽ هدف', yellow:'🟨 صفراء', red:'🟥 حمراء', penalty:'🎯 جزاء', foul:'⚠️ خطأ', card:'🎴 كرت' }).map(([k, v]) => `<option value="${k}" ${e.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      d.innerHTML = `<select data-k="type">${Object.entries({ goal:'⚽ هدف', yellow:'🟨 صفراء', red:'🟥 حمراء', blue:'🟦 أزرق', penalty:'🎯 جزاء', foul:'⚠️ خطأ', card:'🎴 كرت' }).map(([k, v]) => `<option value="${k}" ${e.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
         <select data-k="team"><option value="1" ${e.team !== 2 ? 'selected' : ''}>${esc($('#e-t1', sh).value)}</option><option value="2" ${e.team === 2 ? 'selected' : ''}>${esc($('#e-t2', sh).value)}</option></select>
         <select data-k="player">${playerOptions(team, e.player || '')}</select>
         <input data-k="min" type="number" min="0" placeholder="الدقيقة" value="${e.min || ''}">
@@ -457,8 +635,8 @@ function vStats(){
   </div>`;
   const list = ps.slice().sort((a, c) => c.g - a.g || c.star - a.star || a.r - c.r || a.y - c.y);
   html += `<div class="sec-title"><h2>📊 إحصائيات اللاعبين</h2></div>`;
-  html += list.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th style="text-align:right">اللاعب</th><th>الفريق</th><th>مباريات</th><th>⚽</th><th>⭐</th><th>🟨</th><th>🟥</th></tr></thead><tbody>
-    ${list.map((p, i) => `<tr class="click ${i === 0 && p.g ? 'top' : ''}" data-pl="${esc(p.name)}" data-tm="${esc(p.team)}"><td>${i + 1}</td><td class="nm"><div>${avatar(p.name, p.team)}${esc(p.name)}</div></td><td>${esc(p.team)}</td><td>${p.mp}</td><td class="pts">${p.g}</td><td>${p.star}</td><td>${p.y}</td><td>${p.r}</td></tr>`).join('')}</tbody></table></div>`
+  html += list.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th style="text-align:right">اللاعب</th><th>الفريق</th><th>مباريات</th><th>⚽</th><th>⭐</th><th>🟨</th><th>🟥</th>${game().blue !== false ? '<th>🟦</th>' : ''}</tr></thead><tbody>
+    ${list.map((p, i) => `<tr class="click ${i === 0 && p.g ? 'top' : ''}" data-pl="${esc(p.name)}" data-tm="${esc(p.team)}"><td>${i + 1}</td><td class="nm"><div>${avatar(p.name, p.team)}${esc(p.name)}</div></td><td>${esc(p.team)}</td><td>${p.mp}</td><td class="pts">${p.g}</td><td>${p.star}</td><td>${p.y}</td><td>${p.r}</td>${game().blue !== false ? `<td>${p.b}</td>` : ''}</tr>`).join('')}</tbody></table></div>`
     : '<div class="empty">تظهر الإحصائيات عند تسجيل أهداف وبطاقات مع اختيار اسم اللاعب في المباراة.</div>';
   $('#view').innerHTML = html;
   $$('[data-pl]').forEach(r => r.onclick = () => openPlayer(r.dataset.pl, r.dataset.tm));
@@ -469,11 +647,11 @@ function teamRecord(n){ return standings().find(t => t.team === n) || { p:0, w:0
 function vTeams(){
   const names = S.cfg ? (S.cfg.order || Object.keys(S.cfg.teams)) : [];
   const st = standings();
-  let html = `<div class="sec-title"><h2>👥 فرق ${esc(siteLabel(S.site))}</h2>${can('manager') ? '<div class="row"><button class="btn sm" id="copy-t">📋 نسخ الفرق من رابط آخر</button><button class="btn gold sm" id="add-t">➕ فريق جديد</button></div>' : ''}</div><div class="teams">`;
+  let html = `<div class="sec-title"><h2>👥 فرق ${esc(siteLabel(S.site))}</h2>${can('manager') ? '<div class="row"><button class="btn sm" id="copy-t">📋 نسخ الفرق من رابط آخر</button><button class="btn teal sm" id="add-lu">⭐ فريق من لاعبين موجودين</button><button class="btn gold sm" id="add-t">➕ فريق جديد</button></div>' : ''}</div><div class="teams">`;
   names.forEach((n, i) => {
     const r = teamRecord(n), rk = st.findIndex(t => t.team === n) + 1, t = teamInfo(n) || {};
     html += `<button class="team" data-team="${esc(n)}" style="--tc:${esc(t.color || '#24e7cf')}55;animation-delay:${i * .06}s"><span class="rk">#${rk}</span>${logo(n)}<div class="nm">${esc(n)}</div>
-      <div class="rec">${t.custom ? '⭐ تشكيلة مخصصة • ' : ''}${(t.players || []).length} لاعب • ${r.pts} نقطة</div><div class="rec">ف ${r.w} • ت ${r.d} • خ ${r.l}</div></button>`;
+      <div class="rec">${t.custom ? '⭐ تشكيلة مخصصة • ' : ''}${(t.players || []).length} لاعب • ${r.pts} نقطة</div><div class="rec">ف ${r.w} • ت ${r.d} • خ ${r.l}</div>${eco().on ? `<div class="price">💰 <bdi dir="ltr">${money(balance(n))}</bdi></div>` : ''}</button>`;
   });
   html += '</div>';
   const free = S.cfg.free || [];
@@ -485,6 +663,7 @@ function vTeams(){
   $$('[data-fp]').forEach(b => b.onclick = () => openPlayer(b.dataset.fp, ''));
   const ef = $('#ed-free'); if (ef) ef.onclick = editFree;
   const at = $('#add-t'); if (at) at.onclick = () => editTeam(null);
+  const al = $('#add-lu'); if (al) al.onclick = async () => { const n = await buildLineup(); if (n) render(); };
   const ct = $('#copy-t'); if (ct) ct.onclick = () => {
     const others = SITES.filter(s => s.id !== S.site);
     const sh = sheet2(`<h2 style="margin:0 0 8px">📋 نسخ الفرق</h2><p class="note">تُستبدل فرق ولاعبو هذا الرابط بفرق الرابط المختار (مع الصور). المباريات لا تتأثر.</p>
@@ -503,23 +682,27 @@ function vTeams(){
 function openTeam(n){
   const t = teamInfo(n) || { players:[] }, r = teamRecord(n), ps = playerStats();
   const sh = sheet(`<div class="sh-top"><div class="row">${logo(n)}<h2 style="margin:0">${esc(n)}</h2></div><button class="x" data-close>✕</button></div>
-    <div class="info"><span>المركز <b>#${standings().findIndex(x => x.team === n) + 1}</b></span><span>النقاط <b>${r.pts}</b></span><span>لعب <b>${r.p}</b></span><span>فوز <b>${r.w}</b> • تعادل <b>${r.d}</b> • خسارة <b>${r.l}</b></span><span>الأهداف <b>${r.gf}</b> : <b>${r.ga}</b></span></div>
+    <div class="info"><span>المركز <b>#${standings().findIndex(x => x.team === n) + 1}</b></span><span>النقاط <b>${r.pts}</b></span><span>لعب <b>${r.p}</b></span><span>فوز <b>${r.w}</b> • تعادل <b>${r.d}</b> • خسارة <b>${r.l}</b></span><span>الأهداف <b>${r.gf}</b> : <b>${r.ga}</b></span>${eco().on ? `<span>💰 الرصيد <b><bdi dir="ltr">${money(balance(n))}</bdi></b></span>` : ''}</div>
+    ${eco().on ? trPending().filter(q => q.to === n || q.from === n).map(q => `<div class="loan" style="text-align:center">🔁 ${esc(q.player)} ${q.to === n ? `معنا من ${esc(q.from || NOTEAM)}` : `مع ${esc(q.to)}`} لمباراة واحدة</div>`).join('') : ''}
     <h3>👕 اللاعبون</h3><div class="players">${(t.players || []).map((p, i) => { const s = ps.find(x => x.name === p.name && x.team === n) || { g:0 };
-      return `<button class="pl" data-pl="${esc(p.name)}" style="animation-delay:${i * .03}s">${avatar(p.name, n)}<div class="nb">${p.num ? '#' + p.num : ''}</div><div class="nm">${esc(p.name)}</div><div class="gs">${p.pos ? esc(p.pos) + ' • ' : ''}⚽ ${s.g}</div></button>`; }).join('') || '<div class="note">لا يوجد لاعبون.</div>'}</div>
+      return `<button class="pl" data-pl="${esc(p.name)}" style="animation-delay:${i * .03}s">${avatar(p.name, n)}<div class="nb">${p.num ? '#' + p.num : ''}</div><div class="nm">${esc(p.name)}</div><div class="gs">${p.pos ? esc(p.pos) + ' • ' : ''}⚽ ${s.g}</div>${eco().on && priceOf(p.name, n) ? `<div class="price">💰 ${money(priceOf(p.name, n))}</div>` : ''}</button>`; }).join('') || '<div class="note">لا يوجد لاعبون.</div>'}</div>
     <div class="acts">${can('manager') ? `<div class="row"><button class="btn gold" id="et">✏️ تعديل الفريق واللاعبين</button><button class="btn" id="dzt">🎨 تصميم الفريق</button></div>` : '<span></span>'}<button class="btn" data-close>رجوع</button></div>`);
   $$('[data-pl]', sh).forEach(b => b.onclick = () => openPlayer(b.dataset.pl, n));
   if (can('manager')){ $('#et', sh).onclick = () => editTeam(n); $('#dzt', sh).onclick = () => { closeSheet(); S.tab = 'designs'; S.tpl = 'team'; S.dzTeam = n; renderTabs(); render(); }; }
 }
 function openPlayer(name, team){
-  const p = findPlayer(name, team) || { name, team }, s = playerStats().find(x => x.name === name && x.team === team) || { g:0, y:0, r:0, star:0, mp:0 };
+  const p = findPlayer(name, team) || { name, team }, s = playerStats().find(x => x.name === name && x.team === team) || { g:0, y:0, r:0, b:0, star:0, mp:0 };
   const goals = [];
   finished().forEach(m => (m.events || []).forEach(e => { if (e.player === name && e.type === 'goal') goals.push({ m, e }); }));
   sheet2(`<div style="text-align:center">${avatar(name, team, '')}
-    <h2 style="margin:10px 0 2px">${esc(name)}</h2><div class="note">${esc(team || '')}${p.num ? ' • #' + p.num : ''}${p.pos ? ' • ' + esc(p.pos) : ''}</div>
-    <div class="info" style="margin-top:12px"><span>مباريات <b>${s.mp}</b></span><span>⚽ <b>${s.g}</b></span><span>⭐ <b>${s.star}</b></span><span>🟨 <b>${s.y}</b></span><span>🟥 <b>${s.r}</b></span></div>
+    <h2 style="margin:10px 0 2px">${esc(name)}</h2><div class="note">${esc(team || NOTEAM)}${p.num ? ' • #' + p.num : ''}${p.pos ? ' • ' + esc(p.pos) : ''}</div>
+    <div class="info" style="margin-top:12px"><span>مباريات <b>${s.mp}</b></span><span>⚽ <b>${s.g}</b></span><span>⭐ <b>${s.star}</b></span><span>🟨 <b>${s.y}</b></span><span>🟥 <b>${s.r}</b></span>${game().blue !== false ? `<span>🟦 <b>${s.b}</b></span>` : ''}${eco().on ? `<span>💰 السعر <b>${priceOf(name, team) ? money(priceOf(name, team)) : 'غير محدد'}</b></span>` : ''}</div>
+    ${eco().on && can('manager') ? `<div class="row" style="justify-content:center;margin-bottom:10px"><input id="op-c" type="number" min="0" step="1000" value="${priceOf(name, team) || ''}" placeholder="سعر اللاعب" style="width:140px"><button class="btn teal sm" id="op-cs">💾 حفظ السعر</button><button class="btn gold sm" id="op-tr">🔁 انتقال</button></div>` : ''}
     ${goals.length ? `<div class="raw" style="text-align:right">${goals.map(x => `<div><span>⚽ ضد ${esc(x.e.team === 2 ? x.m.t1 : x.m.t2)} ${x.e.min ? `(د ${x.e.min})` : ''}</span><span>${esc(new Date(x.m.date).toLocaleDateString(DLOC))}</span></div>`).join('')}</div>` : ''}
     <div class="row" style="justify-content:center;margin-top:12px">${can('manager') ? '<button class="btn gold" id="dzp">🎨 تصميم للاعب</button>' : ''}<button class="btn" data-close>إغلاق</button></div></div>`);
   const sh = $('#sheet2'); sh.querySelector('.av').style.cssText = 'width:110px;height:110px;font-size:2.2rem;margin:0 auto';
+  const cs = $('#op-cs', sh); if (cs) cs.onclick = async () => { const v = Math.max(0, Math.round(+$('#op-c', sh).value || 0)); if (await trySave(c => setPrice(c, name, p.team !== undefined ? p.team : team, v), `price ${name} ${v}`, '✓ تم حفظ السعر')){ closeSheet2(); render(); } };
+  const tr = $('#op-tr', sh); if (tr) tr.onclick = () => { closeSheet2(); newTransfer(name, p.team !== undefined ? p.team : team); };
   const d = $('#dzp', sh); if (d) d.onclick = () => { closeSheet2(); closeSheet(); S.tab = 'designs'; S.tpl = 'player'; S.dzPlayer = { name, team }; renderTabs(); render(); };
 }
 /* players without a team: add / rename / number / photo / delete */
@@ -537,9 +720,9 @@ function editFree(){
       const d = document.createElement('div'); d.className = 'prow';
       d.innerHTML = `${p.photo ? `<img class="av" src="${photoURL(p.photo)}" title="تغيير الصورة">` : `<span class="av" title="رفع صورة">📷</span>`}
         <input data-k="name" value="${esc(p.name)}" placeholder="الاسم"><input data-k="num" type="number" min="0" max="99" value="${p.num || ''}" placeholder="الرقم">
-        <input data-k="pos" value="${esc(p.pos || '')}" placeholder="المركز (اختياري)">
+        <input data-k="pos" value="${esc(p.pos || '')}" placeholder="المركز (اختياري)"><input data-k="price" type="number" min="0" step="1000" value="${p.price || ''}" placeholder="السعر">
         ${p.photo ? '<button class="btn sm" data-a="rmph">بدون صورة</button>' : '<span></span>'}<button class="x" data-a="del">🗑</button>`;
-      d.querySelectorAll('[data-k]').forEach(x => x.oninput = () => { p[x.dataset.k] = x.dataset.k === 'num' ? +x.value : x.value; });
+      d.querySelectorAll('[data-k]').forEach(x => x.oninput = () => { p[x.dataset.k] = ['num','price'].includes(x.dataset.k) ? +x.value : x.value; });
       d.querySelector('.av').onclick = async () => { const id = await pickImage(400); if (id){ p.photo = id; draw(); } };
       const rm = d.querySelector('[data-a=rmph]'); if (rm) rm.onclick = () => { p.photo = ''; draw(); };
       d.querySelector('[data-a=del]').onclick = () => { list.splice(i, 1); draw(); };
@@ -575,9 +758,9 @@ function editTeam(n){
       const d = document.createElement('div'); d.className = 'prow';
       d.innerHTML = `${p.photo ? `<img class="av" src="${photoURL(p.photo)}" title="تغيير الصورة">` : `<span class="av" title="رفع صورة">📷</span>`}
         <input data-k="name" value="${esc(p.name)}" placeholder="اسم اللاعب"><input data-k="num" type="number" min="0" max="99" value="${p.num || ''}" placeholder="الرقم">
-        <input data-k="pos" value="${esc(p.pos || '')}" placeholder="المركز (اختياري)">
+        <input data-k="pos" value="${esc(p.pos || '')}" placeholder="المركز (اختياري)"><input data-k="price" type="number" min="0" step="1000" value="${p.price || ''}" placeholder="السعر">
         ${p.photo ? '<button class="btn sm" data-a="rmph">بدون صورة</button>' : '<span></span>'}<button class="x" data-a="del">🗑</button>`;
-      d.querySelectorAll('[data-k]').forEach(x => x.oninput = () => { p[x.dataset.k] = x.dataset.k === 'num' ? +x.value : x.value; });
+      d.querySelectorAll('[data-k]').forEach(x => x.oninput = () => { p[x.dataset.k] = ['num','price'].includes(x.dataset.k) ? +x.value : x.value; });
       d.querySelector('.av').onclick = async () => { const id = await pickImage(400); if (id){ p.photo = id; draw(); } };
       const rm = d.querySelector('[data-a=rmph]'); if (rm) rm.onclick = () => { p.photo = ''; draw(); };
       d.querySelector('[data-a=del]').onclick = () => { t.players.splice(i, 1); draw(); };
@@ -592,7 +775,7 @@ function editTeam(n){
     const nn = $('#t-name', sh).value.trim(); if (!nn){ toast('اكتب اسم الفريق'); return; }
     if (nn !== n && cfg.teams[nn]){ toast('يوجد فريق بهذا الاسم'); return; }
     t.color = $('#t-color', sh).value; t.players = t.players.filter(p => p.name.trim());
-    if (!isNew && nn !== n){ delete cfg.teams[n]; cfg.order = (cfg.order || []).map(x => x === n ? nn : x); }
+    if (!isNew && nn !== n){ (cfg.transfers || []).forEach(q => { if (q.from === n) q.from = nn; if (q.to === n) q.to = nn; }); (cfg.adj || []).forEach(q => { if (q.team === n) q.team = nn; }); delete cfg.teams[n]; cfg.order = (cfg.order || []).map(x => x === n ? nn : x); }
     cfg.teams[nn] = t; if (!(cfg.order || []).includes(nn)) cfg.order = [...(cfg.order || []), nn];
     try{ const j = await api('config', { method:'PUT', body:{ site:S.site, cfg, note: 'team ' + nn } }); S.cfg = j.cfg; closeSheet(); toast('✓ تم حفظ الفريق'); render(); }
     catch(e){ toast('تعذر الحفظ: ' + e.message); }
@@ -613,6 +796,7 @@ function vFixtures(){
   const card = (f, i) => `<div class="fx" style="animation-delay:${i * .05}s"><div class="tm">${logo(f.t1)}<span>${esc(f.t1)}</span></div><div class="vs">VS<div class="note" style="font-family:Tajawal">${esc(dateKey(f.date))}<br>${f.noTime ? 'الوقت يُحدد لاحقًا' : esc(timeOf(f.date))}</div></div>
     <div class="tm l"><span>${esc(f.t2)}</span>${logo(f.t2)}</div><div class="cd" data-cd="${esc(f.date)}" data-nt="${f.noTime ? 1 : ''}"></div>
     ${f.tournament || f.program || f.venue || f.note ? `<div class="note" style="grid-column:1/-1;text-align:center">${[f.program, f.tournament, f.venue && '📍 ' + f.venue, f.note].filter(Boolean).map(esc).join(' • ')}${played.has(f.id) ? ' • ✅ لُعبت' : ''}</div>` : ''}
+    ${eco().on ? transfers().filter(t => t.fixture === f.id).map(t => `<div class="loan" style="grid-column:1/-1;text-align:center">🔁 ${esc(t.player)} مع ${esc(t.to)} في هذه المباراة</div>`).join('') : ''}
     ${can('manager') ? `<div class="row" style="grid-column:1/-1;justify-content:center"><button class="btn sm" data-ef="${esc(f.id)}">✏️ تعديل</button><button class="btn sm" data-df="${esc(f.id)}">🎨 ملصق</button><button class="btn sm red" data-xf="${esc(f.id)}">🗑</button></div>` : ''}</div>`;
   let html = `<div class="sec-title"><h2>📅 المباريات القادمة</h2>${can('manager') ? '<button class="btn gold sm" id="add-f">➕ موعد مباراة</button>' : ''}</div>`;
   html += up.length ? up.map(card).join('') : '<div class="empty">لا توجد مواعيد قادمة.</div>';
@@ -671,7 +855,14 @@ async function vAdmin(){
     <div class="row"><select id="a-best" style="flex:1;min-width:200px"><option value="">تلقائي</option>${allPlayers.map(p => `<option value="${esc(p.t + '|' + p.n)}" ${best.name === p.n && best.team === p.t ? 'selected' : ''}>${esc(p.n)} — ${esc(p.t)}</option>`).join('')}</select>
     <input id="a-bnote" placeholder="سبب الاختيار (اختياري)" value="${esc(best.note || '')}" style="flex:1;min-width:180px"><button class="btn gold" id="a-bsave">حفظ</button></div></div>`;
   if (can('admin')){
-    html += `<div class="card-box"><h4>🔐 الرموز السرية</h4><p class="note">رمزك الرئيسي (DELETE_PIN في Vercel) يعمل دائمًا كمسؤول نظام ولا يُقفل الحساب. الرموز هنا تُحفظ مشفّرة ولا يمكن عرضها بعد الحفظ.</p>
+    const E = eco(), Gm = game();
+    html += `<div class="card-box"><h4>⏱️ إعدادات المباراة</h4><div class="row"><label>مدة الشوط (دقيقة) <input id="g-half" type="number" min="1" max="90" value="${Gm.half || 12}" style="width:80px"></label><span class="note" id="g-tot">المباراة كاملة ${(Gm.half || 12) * 2} دقيقة (شوطان)</span></div>
+      <div class="opts">${[['cards', '🎴 الكروت المساعدة (إضافة لاعب، x2، الجوكر...)'], ['blue', '🟦 الكرت الأزرق'], ['var', '🖥️ تقنية VAR'], ['pens', '🥅 ركلات الترجيح']].map(([k, l]) => `<label class="row"><input type="checkbox" id="g-${k}" ${Gm[k] !== false ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+      <p class="note">تنطبق على المباريات التي تبدأ بعد الحفظ. أثناء المباراة يقدر المشغّل يعدّل الوقت من زر ⏱️ الوقت.</p><button class="btn gold" id="g-save">حفظ إعدادات المباراة</button></div>
+    <div class="card-box"><h4>💰 نظام الأرصدة</h4><label class="row" style="margin-bottom:10px"><input type="checkbox" id="k-on" ${E.on ? 'checked' : ''}> تشغيل الأرصدة والانتقالات في هذا الرابط</label>
+      <div class="grid4">${[['start', 'رصيد البداية'], ['win', 'الفوز (زيادة)'], ['draw', 'التعادل (زيادة)'], ['loss', 'الخسارة (خصم)'], ['yellow', '🟨 أصفر (خصم)'], ['red', '🟥 أحمر (خصم)'], ['blue', '🟦 أزرق (خصم)']].map(([k, l]) => `<div class="fld"><label>${l}</label><input id="k-${k}" type="number" min="0" value="${+E[k] || 0}"></div>`).join('')}</div>
+      <p class="note">الأرصدة تُحسب تلقائيًا من المباريات المنتهية، وتغيير الأرقام هنا يعيد حساب المباريات السابقة أيضًا.</p><button class="btn gold" id="k-save">حفظ نظام الأرصدة</button></div>
+    <div class="card-box"><h4>🔐 الرموز السرية</h4><p class="note">رمزك الرئيسي (DELETE_PIN في Vercel) يعمل دائمًا كمسؤول نظام ولا يُقفل الحساب. الرموز هنا تُحفظ مشفّرة ولا يمكن عرضها بعد الحفظ.</p>
       <div id="codes-st" class="note">...</div>
       ${[['manager','إدارة الدوري','يدخل لوحة الإدارة ويعدّل المباريات واللاعبين والتصاميم'],['operator','مشغّل المباريات','يبدأ المباريات في المواقع الأربعة فقط'],['admin','مسؤول نظام إضافي','صلاحيات كاملة مثل رمزك']].map(([r, n, d]) =>
         `<div class="row" style="margin-top:10px"><div style="flex:1;min-width:180px"><b>${n}</b><div class="note">${d}</div></div><input type="text" id="c-${r}" placeholder="رمز جديد (3 أحرف على الأقل)" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore inputmode="text" style="width:210px"><button class="btn teal sm" data-code="${r}">حفظ</button><button class="btn sm red" data-clear="${r}">إلغاء الرمز</button></div>`).join('')}</div>
@@ -699,6 +890,9 @@ async function vAdmin(){
     if (!(await confirmBox('إلغاء الرمز', 'إلغاء هذا الرمز؟ من يستخدمه لن يستطيع الدخول.', 'إلغاء الرمز'))) return;
     try{ await api('admin', { method:'POST', body:{ op:'code', role:b.dataset.clear, code:'' } }); toast('✓ تم'); loadCodes(); }catch(e){ toast(e.message); }
   });
+  $('#g-half').oninput = () => { $('#g-tot').textContent = `المباراة كاملة ${(+$('#g-half').value || 0) * 2} دقيقة (شوطان)`; };
+  $('#g-save').onclick = async () => { const h = Math.round(+$('#g-half').value); if (!(h >= 1 && h <= 90)){ toast('مدة الشوط من 1 إلى 90 دقيقة'); return; } const g = { half:h }; ['cards','blue','var','pens'].forEach(k => { g[k] = $('#g-' + k).checked; }); await trySave(c => { c.game = g; }, `match settings: ${h} min`, '✓ تم حفظ إعدادات المباراة'); };
+  $('#k-save').onclick = async () => { const e = { on:$('#k-on').checked }; ['start','win','draw','loss','yellow','red','blue'].forEach(k => { e[k] = Math.max(0, Math.round(+$('#k-' + k).value || 0)); }); if (await trySave(c => { c.eco = e; }, 'balance settings', '✓ تم حفظ نظام الأرصدة')) renderTabs(); };
   $('#p-save').onclick = async () => {
     const cfg = JSON.parse(JSON.stringify(S.cfg)); cfg.points = { w:+$('#pw').value || 0, d:+$('#pd').value || 0, l:+$('#pl').value || 0 };
     try{ const j = await api('config', { method:'PUT', body:{ site:S.site, cfg, note:'points' } }); S.cfg = j.cfg; toast('✓ تم حفظ نظام النقاط'); }catch(e){ toast(e.message); }
@@ -738,6 +932,7 @@ const TPL = [
   ['vs','⚔️','مواجهة قادمة','ملصق الفريقين المتنافسين'],
   ['result','📢','نتيجة مباراة','النتيجة والهدافون'],
   ['table','🏆','جدول الترتيب','الترتيب الحالي'],
+  ['transfer','🔁','انتقال لاعب','من فريق إلى فريق لمباراة واحدة'],
 ];
 function vDesigns(){
   if (!S.dzTheme) S.dzTheme = document.documentElement.classList.contains('light') ? 'light' : 'dark';
@@ -750,10 +945,11 @@ function vDesigns(){
     vs:`<div class="fld"><label>من المواعيد</label><select id="d-fx"><option value="">— اختيار يدوي —</option>${fx.map(f => `<option value="${esc(f.id)}" ${S.dzFixture === f.id ? 'selected' : ''}>${esc(f.t1)} × ${esc(f.t2)} — ${esc(dateKey(f.date))}</option>`).join('')}</select></div>
       <div class="grid2"><div class="fld"><label>الفريق الأول</label><select id="d-v1">${teamOptions(names[0])}</select></div><div class="fld"><label>الفريق الثاني</label><select id="d-v2">${teamOptions(names[1])}</select></div></div>
       <div class="fld"><label>الموعد</label><input type="datetime-local" id="d-vd" value="${localDT(new Date(Date.now() + 864e5))}"></div>`,
+    transfer:`<div class="fld"><label>الانتقال</label><select id="d-tr">${transfers().slice().reverse().map(t => `<option value="${esc(t.id)}" ${S.dzTr === t.id ? 'selected' : ''}>${esc(t.player)}: ${esc(t.from || NOTEAM)} ← ${esc(t.to)}</option>`).join('') || '<option value="">لا توجد انتقالات</option>'}</select></div>`,
     result:`<div class="fld"><label>المباراة</label><select id="d-m">${matchesF().map(m => `<option value="${esc(m.id)}" ${S.dzMatch === m.id ? 'selected' : ''}>${esc(m.t1)} ${m.s1}-${m.s2} ${esc(m.t2)} — ${esc(new Date(m.date).toLocaleDateString(DLOC))}</option>`).join('')}</select></div>`,
   };
   $('#view').innerHTML = `<div class="dz"><div class="dz-side">
-      ${TPL.map(t => `<button class="tpl ${S.tpl === t[0] ? 'on' : ''}" data-tpl="${t[0]}"><span style="font-size:1.4rem">${t[1]}</span><span>${t[2]}<small>${t[3]}</small></span></button>`).join('')}
+      ${TPL.filter(t => t[0] !== 'transfer' || eco().on).map(t => `<button class="tpl ${S.tpl === t[0] ? 'on' : ''}" data-tpl="${t[0]}"><span style="font-size:1.4rem">${t[1]}</span><span>${t[2]}<small>${t[3]}</small></span></button>`).join('')}
     </div><div class="glass" style="padding:16px"><div class="row" style="margin-bottom:10px;justify-content:space-between"><div class="row">${Object.entries(FMT).map(([k, v]) => `<button class="pill ${S.fmt === k ? 'on' : ''}" data-fmt="${k}">${v[2]}</button>`).join('')}</div><div class="row"><button class="pill ${S.dzTheme !== 'light' ? 'on' : ''}" data-dth="dark">🌙 ليلي</button><button class="pill ${S.dzTheme === 'light' ? 'on' : ''}" data-dth="light">☀️ نهاري</button></div></div>
       <div id="d-opts" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">${opts[S.tpl] || ''}</div>
       <div class="dz-prev"><canvas id="cv"></canvas><div class="row"><button class="btn gold" id="d-dl">⬇ تنزيل PNG</button><button class="btn teal" id="d-sh">📤 مشاركة</button></div></div></div></div>`;
@@ -763,7 +959,7 @@ function vDesigns(){
   $$('#d-opts select, #d-opts input').forEach(x => x.onchange = () => {
     if (x.id === 'd-fx'){ const f = S.fixtures.find(y => y.id === x.value); S.dzFixture = x.value; if (f){ $('#d-v1').value = f.t1; $('#d-v2').value = f.t2; $('#d-vd').value = localDT(f.date); } }
     if (x.id === 'd-pl'){ const v = x.value.split('|'); S.dzPlayer = { team:v[0], name:v.slice(1).join('|') }; }
-    if (x.id === 'd-tm') S.dzTeam = x.value; if (x.id === 'd-m') S.dzMatch = x.value;
+    if (x.id === 'd-tr') S.dzTr = x.value; if (x.id === 'd-tm') S.dzTeam = x.value; if (x.id === 'd-m') S.dzMatch = x.value;
     drawDesign();
   });
   if (S.tpl === 'vs' && S.dzFixture){ const f = S.fixtures.find(y => y.id === S.dzFixture); if (f){ $('#d-v1').value = f.t1; $('#d-v2').value = f.t2; $('#d-vd').value = localDT(f.date); } }
@@ -926,6 +1122,23 @@ async function drawDesign(){
     }
     return footer(x, W, H);
   }
+  if (T === 'transfer'){
+    const t = transfers().find(q => q.id === ($('#d-tr') || {}).value) || transfers().slice(-1)[0];
+    bgLux(x, W, H, 'rgba(245,201,92,'); await header(x, W, 40, 'انتقال لاعب', 'لمباراة واحدة');
+    if (!t){ txt(x, 'لا توجد انتقالات بعد', W / 2, H / 2, '800 44px Tajawal', PAL.fg); return footer(x, W, H); }
+    const G = S.fmt === 'story' ? { r:230, p:660, n:1000, l:1220, b:210, c:1500, m:1640 } : S.fmt === 'square' ? { r:106, p:436, n:624, l:738, b:120, c:884, m:958 } : { r:170, p:510, n:768, l:932, b:170, c:1130, m:1218 };
+    const hl = x.createRadialGradient(W / 2, G.p, G.r * .6, W / 2, G.p, G.r * 1.9); hl.addColorStop(0, 'rgba(245,201,92,.35)'); hl.addColorStop(1, 'rgba(245,201,92,0)'); x.fillStyle = hl; x.beginPath(); x.arc(W / 2, G.p, G.r * 1.9, 0, Math.PI * 2); x.fill();
+    circleImg(x, await playerImg(t.player, t.from), W / 2, G.p, G.r, true, initials(t.player));
+    txt(x, t.player, W / 2, G.n, '900 64px Tajawal', PAL.fg, { max:W - 140 });
+    const side = async (n, X) => { const im = n ? await teamImg(n) : null; if (im){ x.save(); x.shadowColor = PAL.shadow; x.shadowBlur = 24; fit(x, im, X, G.l, G.b); x.restore(); } else circleImg(x, null, X, G.l, G.b / 2, false, n ? initials(n.replace(/^ال/, '')) : '؟'); txt(x, n || NOTEAM, X, G.l + G.b / 2 + 46, '900 36px Tajawal', PAL.fg, { max:W * .34 }); };
+    await side(t.from, W * .8); await side(t.to, W * .2);
+    // arrow from the old team (right) to the new one (left)
+    const ag = x.createLinearGradient(W * .64, 0, W * .36, 0); ag.addColorStop(0, 'rgba(245,201,92,.15)'); ag.addColorStop(1, '#f5c95c'); x.strokeStyle = ag; x.lineWidth = 14; x.lineCap = 'round'; x.beginPath(); x.moveTo(W * .64, G.l); x.lineTo(W * .38, G.l); x.stroke();
+    x.fillStyle = '#f5c95c'; x.beginPath(); x.moveTo(W * .345, G.l); x.lineTo(W * .395, G.l - 34); x.lineTo(W * .395, G.l + 34); x.closePath(); x.fill();
+    txt(x, t.price ? money(t.price) : 'مجانًا', W / 2, G.c, t.price ? '700 92px "Chakra Petch"' : '900 72px Tajawal', gold(x, G.c - 80, G.c), { blur:30 });
+    txt(x, trWhen(t), W / 2, G.m, '800 32px Tajawal', PAL.accent, { max:W - 140 });
+    return footer(x, W, H);
+  }
   if (T === 'table'){
     bgLux(x, W, H); await header(x, W, 40, 'جدول الترتيب', S.tour || '');
     const rows = st.slice(0, 10), top = 330, rowH = Math.min(120, (H - top - 140) / Math.max(rows.length, 1));
@@ -962,6 +1175,9 @@ $('#theme-btn').onclick = () => applyTheme(document.documentElement.classList.co
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => { let saved = null; try{ saved = localStorage.getItem('mlog-theme'); }catch(err){} if (!saved) applyTheme(e.matches ? 'light' : 'dark'); });
 
 /* ---------------- boot ---------------- */
+// number boxes always show English digits
+new MutationObserver(() => $$('input[type=number]').forEach(i => { const v = i.value; i.type = 'text'; i.inputMode = 'numeric'; i.dataset.digits = '1'; i.autocomplete = 'off'; i.dir = 'ltr'; i.style.textAlign = 'right'; i.value = v; })).observe(document.body, { childList:true, subtree:true });
+document.addEventListener('input', (e) => { const i = e.target; if (!i.dataset || !i.dataset.digits) return; const v = i.value.replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace(/\D/g, ''); if (v !== i.value) i.value = v; }, true);
 if (A.league) $('#lg').src = A.league; else $('#lg').remove();
 renderSites(); renderAuth();
 (async () => {
@@ -984,5 +1200,5 @@ renderSites(); renderAuth();
     if (h[1] === 'matches' && h[2]) openMatch(h[2]);
   }
 })();
-setInterval(() => { if (document.hidden || $('#ov').classList.contains('show') || $('#ov2').classList.contains('show') || ['designs','admin'].includes(S.tab)) return; if (S.site) load(); }, 20000);
+setInterval(() => { if (document.hidden || $('#ov').classList.contains('show') || $('#ov2').classList.contains('show') || ['designs','admin'].includes(S.tab) || ($('#ov3') && $('#ov3').classList.contains('show')) || (document.activeElement && document.activeElement.matches('#view input'))) return; if (S.site) load(); }, 20000);
 })();

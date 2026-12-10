@@ -274,3 +274,45 @@ html.light .day::after{background:linear-gradient(90deg,rgba(183,133,22,.5),tran
 /* theme toggle */
 .theme-btn{border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);padding:8px 12px;border-radius:12px;font-weight:900;font-size:.85rem;display:inline-flex;align-items:center;gap:6px}
 html.light .theme-btn{background:rgba(16,60,70,.06)}
+
+/* money, players, transfers */
+@media(min-width:701px){.tab-row{flex-wrap:wrap}}
+.pos{color:var(--teal)!important}.neg{color:var(--red)!important}
+html.light .neg{color:#c62828!important}
+.ev.blue .m{border-color:#3b82f6}
+.price{color:var(--gold);font:700 .86rem 'Chakra Petch',Tajawal;margin-top:6px}
+.loan{color:var(--teal);font-weight:800;font-size:.76rem;margin-top:5px}
+.prow{grid-template-columns:52px 1.6fr 70px 1fr 100px auto 40px}
+.bank{display:grid;gap:10px}
+.bk{all:unset;cursor:pointer;box-sizing:border-box;width:100%;display:grid;grid-template-columns:28px 62px 1fr auto;gap:14px;align-items:center;padding:14px 18px;border-radius:20px;border:1px solid var(--line);background:linear-gradient(100deg,color-mix(in srgb,var(--tc) 16%,transparent),rgba(255,255,255,.035) 60%);animation:rise .5s both;transition:transform .3s,border-color .3s}
+.bk:hover{transform:translateY(-3px);border-color:var(--gold)}
+.bk.top{border-color:rgba(245,201,92,.5)}
+.bk .rk{font:700 1.1rem 'Chakra Petch';color:var(--gold);text-align:center}
+.bk .lg,.bk .badge{width:56px;height:56px}
+.bk .nm{font-weight:900;font-size:1.08rem}
+.bk .bar2{height:7px;border-radius:9px;background:rgba(127,160,170,.18);margin:8px 0 6px;overflow:hidden}
+.bk .bar2 i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#f5c95c,#24e7cf)}
+.bk .amt,.bigamt{font:700 1.7rem 'Chakra Petch',Tajawal;color:var(--gold)}
+.bigamt{font-size:2.8rem;text-align:center;margin:4px 0 14px}
+.trc{display:grid;grid-template-columns:130px 1fr 200px;gap:14px;align-items:center;padding:16px;border-radius:22px;margin-bottom:10px;border:1px solid rgba(245,201,92,.28);background:linear-gradient(120deg,rgba(245,201,92,.12),rgba(36,231,207,.06));animation:rise .5s both}
+.trc.prev{grid-template-columns:130px 1fr}
+.trc.done{opacity:.7;border-color:var(--line)}
+.trp{text-align:center;line-height:1.4}.trp .av{width:74px;height:74px;margin:0 auto 6px;font-size:1.5rem}
+.trw{display:grid;grid-template-columns:1fr minmax(80px,1.2fr) 1fr;align-items:center;gap:10px}
+.trt{display:flex;flex-direction:column;align-items:center;gap:5px;font-weight:900;font-size:.88rem;text-align:center}.trt .lg,.trt .badge{width:54px;height:54px}
+.tra{position:relative;text-align:center;padding-bottom:18px}.tra b{font:700 1.15rem 'Chakra Petch',Tajawal;color:var(--gold)}
+.tra i{position:absolute;inset-inline:0;bottom:6px;height:4px;border-radius:4px;overflow:hidden;background:rgba(245,201,92,.22)}
+.tra i::after{content:"";position:absolute;inset-block:0;width:40%;border-radius:4px;background:var(--gold);animation:trgo 1.6s linear infinite}
+.tra::after{content:"";position:absolute;left:-6px;bottom:2px;border:6px solid transparent;border-right-color:var(--gold)}
+.trc.done .tra i::after{animation:none;width:100%}
+@keyframes trgo{from{right:-40%}to{right:100%}}
+.trm{text-align:center}.trm .note{margin-top:6px}.trb{grid-column:1/-1;justify-content:center}
+.prices{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px}
+.prc{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:14px;background:rgba(127,160,170,.08)}
+.prc .av{width:42px;height:42px;flex:none;font-size:.9rem}.prc span:not(.av){flex:1;min-width:0}.prc b{display:block;font-size:.9rem}.prc small{color:var(--muted)}.prc input{width:104px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin:12px 0}
+@media(max-width:700px){
+  .bk{grid-template-columns:20px 46px 1fr;gap:10px;padding:12px}.bk .lg,.bk .badge{width:44px;height:44px}.bk .amt{grid-column:2/-1;text-align:left;font-size:1.5rem;margin-top:-6px}
+  .trc,.trc.prev{grid-template-columns:1fr}.prow{grid-template-columns:52px 1fr 92px}.prow>[data-k=pos]{grid-column:1/3}.prow>span:empty{display:none}.prow>.x{grid-column:3;justify-self:end}
+}
+@media(prefers-reduced-motion:reduce){.tra i::after{animation:none;width:100%}}

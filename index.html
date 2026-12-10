@@ -4040,6 +4040,7 @@ body.light-theme .goal-overlay.m3d-goal-live .goal-title{
     const a = String(actionName || '');
     let colors = [0xf5c95c, 0x24e7cf, 0xffffff];
     if (a.includes('أحمر') || a.includes('حذف')) colors = [0xff3b3b, 0xb91c1c, 0xffffff];
+    else if (a.includes('أزرق')) colors = [0x3b82f6, 0x93c5fd, 0xffffff];
     else if (a.includes('أصفر')) colors = [0xfacc15, 0xf59e0b, 0xffffff];
     else if (a.includes('بلنتي') || a.includes('جزاء')) colors = [0x3b82f6, 0x93c5fd, 0xffffff];
     else if (a.includes('جوكر') || /joker/i.test(a)) colors = [0xa855f7, 0xf5c95c, 0x22d3ee];
@@ -4143,11 +4144,11 @@ body.light-theme .goal-overlay.m3d-goal-live .goal-title{
       const bar = document.createElement('div'); bar.className = 'm3d-timebar'; bar.innerHTML = '<i></i>';
       tm.insertAdjacentElement('afterend', bar);
       const fill = bar.firstChild;
-      let full = 12*60;
+      const base = () => +window.M3D_FULL || 12*60; let full = base();
       const read = () => { const m = /(\d+):(\d+)/.exec(tm.textContent || ''); return m ? (+m[1])*60 + (+m[2]) : 0; };
       const upd = () => {
         const left = read(); if (left > full) full = left;
-        if (left === 12*60) full = 12*60;
+        if (left === base()) full = base();
         fill.style.transform = `scaleX(${full ? Math.max(0, left/full) : 0})`;
         let running = false; try{ running = !!timerId; }catch(e){}
         tc.classList.toggle('m3d-running', running);
@@ -4320,6 +4321,17 @@ body.scoreboard-mode .m3p-pen-row .tm img{width:80px;height:80px}
 #m3p-clock.run{background:linear-gradient(135deg,#f5c95c,#d99a22);color:#2a1c00;box-shadow:0 12px 28px -8px rgba(245,201,92,.55)}
 #m3p-clock:active{transform:scale(.97)}
 body.scoreboard-mode #m3p-clock{display:none!important}
+/* league settings: helper cards / VAR / blue card can be switched off from the admin page */
+body.m3p-nocards .control-only>.card-title,body.m3p-nocards .cards-grid,body.m3p-nocards .card-controls-row,body.m3p-nocards .active-card-banner,body.m3p-nocards .rc-cards{display:none!important}
+body.m3p-novar .btn-var,body.m3p-novar #var-control-panel{display:none!important}
+body.m3p-noblue .btn-blue-card{display:none!important}
+.btn-blue-card{background:linear-gradient(135deg,#3b82f6,#1d4ed8)!important;color:#fff!important}
+.m3p-money{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;animation:m3pIn .8s .55s both}
+.m3p-money span{padding:8px 16px;border-radius:999px;font:900 clamp(.95rem,2vw,1.4rem) Tajawal,sans-serif;background:rgba(245,201,92,.14);border:1px solid rgba(245,201,92,.4);color:#f5c95c}
+.m3p-money b{font-family:'Chakra Petch',Tajawal,sans-serif;direction:ltr;display:inline-block}
+.m3p-money .dn{color:#ff9c9c;border-color:rgba(255,120,120,.4);background:rgba(239,68,68,.12)}
+.m3p-money .up{color:#5ff2de;border-color:rgba(36,231,207,.4);background:rgba(36,231,207,.12)}
+.m3p-num{width:110px;padding:12px;border-radius:12px;font:700 1.2rem 'Chakra Petch',monospace;text-align:center;background:#071b2f;color:#fff;border:1px solid rgba(159,194,207,.3)}
 /* ---------- audience (TV) screen: display only + fits any screen ---------- */
 body.scoreboard-mode .timer-display,body.scoreboard-mode .score,body.scoreboard-mode .team-badge{pointer-events:none!important;cursor:default!important}
 body.scoreboard-mode{padding:1.4vh 2vw!important;min-height:100vh;height:100vh;overflow:hidden!important;box-sizing:border-box}
@@ -4352,7 +4364,7 @@ body.light-theme #m3p-wait small{color:#2f8f3d}body.light-theme #m3p-wait p{colo
 #m3p-wait p{margin:6px 0;font-size:clamp(1.2rem,2.6vw,2rem);color:#f5c95c;font-weight:800;animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.45}}
 @media (pointer:coarse){.btn-ref,.btn-card-action,.reset-btn,.btn-decision,.btn-change-teams{min-height:48px!important}#m3p-dock button{min-height:44px}}
-#m3p-ask .m3p-panel,#m3p-inst .m3p-panel{width:min(560px,100%)}
+#m3p-ask .m3p-panel,#m3p-inst .m3p-panel,#m3p-time .m3p-panel{width:min(560px,100%)}
 #m3p-screen .m3p-panel{width:min(640px,100%)}
 .m3p-panel::-webkit-scrollbar{width:8px;height:0}.m3p-panel::-webkit-scrollbar-thumb{background:rgba(36,231,207,.35);border-radius:8px}
 #m3p-toast{position:fixed!important;z-index:10060!important;left:50%;top:18px;transform:translate(-50%,-140%);transition:transform .45s cubic-bezier(.2,.9,.2,1.2);
@@ -4402,10 +4414,17 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   const CFG = {"id": "match-scoreboard7", "label": "الناشئين", "short": "مرتقى الناشئين", "joker": true};
   const qs = new URLSearchParams(location.search);
   const MODE = qs.get('mode') || '';
-  if (MODE === 'remote') return;
+  if (MODE === 'remote'){   // phone remote: blue card button + hide the helper cards when the league switched them off
+    addEventListener('DOMContentLoaded', () => {
+      const yb = document.querySelector('#remote-control .warn'); let cc = document.querySelector('#remote-control [onclick*="type:\'CARD\'"]'); cc = cc && cc.closest('.rc-card');
+      if (cc) cc.classList.add('rc-cards');
+      if (yb){ const b = document.createElement('button'); b.className = 'btn-blue-card'; b.textContent = '🟦 أزرق'; b.onclick = () => remoteSend({ type: 'REFEREE', action: 'كرت أزرق' }); yb.insertAdjacentElement('afterend', b); }
+      fetch('https://murtqa-log.vercel.app/api/config?site=' + encodeURIComponent(CFG.id || '')).then(r => r.json()).then(j => { const g = (j.cfg || {}).game || {}; document.body.classList.toggle('m3p-nocards', g.cards === false); document.body.classList.toggle('m3p-noblue', g.blue === false); }).catch(() => {});
+    });
+    return;
+  }
   const BOARD = MODE === 'scoreboard';
   const MAIN = !BOARD;
-  const HALF_SECS = 12 * 60, HALF_MIN = 12;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const store = {
@@ -4505,9 +4524,13 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
 
   /* ================= match state (main) ================= */
   const KEY = 'murtqa-match';
+  const gameCfg = () => (store.get('m3p-cfg', null) || {}).game || {};
+  const ecoCfg = () => (store.get('m3p-cfg', null) || {}).eco || {};
+  const halfCfg = () => Math.max(1, +gameCfg().half || 12);      // minutes per half, set by the admin
+  const halfMin = () => +S.hm || 12;                              // minutes per half of the running match
   let S = fresh();
-  function fresh(){ return { id: 'm' + Date.now(), half: 1, el: [0, 0], ended: [false, false], full: false, recorded: false, events: [], pens: null }; }
-  function minute(){ const e = S.el[S.half - 1] || 0; return (S.half === 2 ? HALF_MIN : 0) + Math.max(1, Math.ceil(e / 60)); }
+  function fresh(){ return { id: 'm' + Date.now(), half: 1, el: [0, 0], ended: [false, false], full: false, recorded: false, events: [], pens: null, hm: halfCfg() }; }
+  function minute(){ const e = S.el[S.half - 1] || 0; return (S.half === 2 ? halfMin() : 0) + Math.max(1, Math.ceil(e / 60)); }
   function ev(type, team, extra){
     const e = Object.assign({ type, team, teamName: team === 1 ? G.t1 : G.t2, half: S.half, min: minute() }, extra || {});
     S.events.push(e); save(); pushLog(e.type === 'goal'); return e;
@@ -4544,7 +4567,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       team1UsedCard = !!st.team1UsedCard; team2UsedCard = !!st.team2UsedCard;
       team1DoubleGoal = !!st.team1DoubleGoal; team2DoubleGoal = !!st.team2DoubleGoal;
       logEntries = Array.isArray(st.logEntries) ? st.logEntries : [];
-      S = Object.assign(fresh(), st.S || {});
+      S = Object.assign(fresh(), { hm: 12 }, st.S || {}); halfLabels(); loanRosters();
       populatePlayerDropdowns(); refreshTeamLogos();
       if (st.program){ window.selectedProgram = st.program; const ps = $('program-screen'); if (ps) ps.style.display = 'none'; const nt = $('program-mode-note'); if (nt) nt.textContent = st.program; }
       $('main-title-display').innerText = st.program ? st.program + ' — ' + tournamentTitle : tournamentTitle;
@@ -4572,7 +4595,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     wrap('startSelectedMatch', function(o, a){
       if (!startAllowed()){ askStartCode(() => window.startSelectedMatch()); return; }
       const r = o.apply(this, a);
-      if (G.started && (G.t1 !== G.t2) && Date.now() - (S.born || 0) > 1500){ S = fresh(); S.born = Date.now(); S.fixture = pendingFixture; pendingFixture = ''; startLive(); keepAwake(true); if (window.selectedProgram){ const ttl = $('main-title-display'); if (ttl) ttl.textContent = G.fullTitle; } updateHalfBadge(); whistle([.5]); save(); pushLog(true); }
+      if (G.started && (G.t1 !== G.t2) && Date.now() - (S.born || 0) > 1500){ S = fresh(); S.born = Date.now(); S.fixture = pendingFixture; pendingFixture = ''; setClock(halfMin() * 60); halfLabels(); loanRosters(); try{ populatePlayerDropdowns(); }catch(e){} announceLoans(); broadcastState(); startLive(); keepAwake(true); if (window.selectedProgram){ const ttl = $('main-title-display'); if (ttl) ttl.textContent = G.fullTitle; } updateHalfBadge(); whistle([.5]); save(); pushLog(true); }
       return r;
     });
     wrap('addScore', function(o, a){
@@ -4585,10 +4608,11 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     });
     wrap('refereeAction', function(o, a){
       const team = +a[0], act = String(a[1] || '');
+      if (act.includes('أزرق')){ blueCard(team); return; }
       const sel = $('select-player-team-' + team), player = sel ? sel.value : '';
       const r = o.apply(this, a);
       const type = act.includes('أصفر') ? 'yellow' : act.includes('أحمر') ? 'red' : act.includes('بلنتي') ? 'penalty' : act.includes('فاول') ? 'foul' : '';
-      if (type) ev(type, team, { player, label: act });
+      if (type){ ev(type, team, { player, label: act }); fineLog(type, team); }
       return r;
     });
     wrap('sendVarDecision', function(o, a){
@@ -4596,12 +4620,14 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       const r = o.apply(this, a);
       if (team){
         if (txt.includes('أصفر')) ev('yellow', team, { player, label: 'VAR: ' + txt });
-        if (txt.includes('أحمر')) ev('red', team, { player, label: 'VAR: ' + txt });
+        if (txt.includes('أصفر')) fineLog('yellow', team);
+        if (txt.includes('أحمر')){ ev('red', team, { player, label: 'VAR: ' + txt }); fineLog('red', team); }
         if (txt.includes('بلنتي')) ev('penalty', team, { player, label: 'VAR: ' + txt });
       }
       return r;
     });
     wrap('useCard', function(o, a){
+      if (gameCfg().cards === false){ toast('الكروت المساعدة ملغاة من إعدادات الدوري'); return; }
       const team = +a[0], card = String(a[1] || ''), fromJ = !!a[2], label = a[3] || '';
       const usedBefore = team === 1 ? team1UsedCard : team2UsedCard;
       const sel = $('select-player-team-' + team), player = sel ? sel.value : '';
@@ -4612,16 +4638,17 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     });
     wrap('resetSecondHalf', function(o, a){
       const r = o.apply(this, a);
+      setClock(halfMin() * 60); try{ if (logEntries.length) logEntries[logEntries.length - 1] = logEntries[logEntries.length - 1].replace('12 دقيقة', mins(halfMin())); rebuildLog(logEntries); broadcastState(); }catch(e){}
       S.half = 2; S.el[1] = 0; S.ended[1] = false; updateHalfBadge(); closeOver(); whistle([.45]); save();
       return r;
     });
     wrap('toggleTimer', function(o, a){
       const wasRunning = G.running, left = G.left;
       const r = o.apply(this, a);
-      if (!wasRunning && G.running && left === HALF_SECS && (S.el[S.half - 1] || 0) === 0) whistle([.55]); // kick-off
+      if (!wasRunning && G.running && left === halfMin() * 60 && (S.el[S.half - 1] || 0) === 0) whistle([.55]); // kick-off
       save(); return r;
     });
-    wrap('broadcastState', function(o, a){ const r = o.apply(this, a); send({ type: 'PRO_STATE', half: S.half, pens: S.pens, full: S.full, theme: document.body.classList.contains('light-theme') ? 'light' : 'dark' }); return r; });
+    wrap('broadcastState', function(o, a){ const r = o.apply(this, a); send({ type: 'PRO_STATE', half: S.half, hm: halfMin(), pens: S.pens, full: S.full, theme: document.body.classList.contains('light-theme') ? 'light' : 'dark' }); return r; });
     wrap('toggleTheme', function(o, a){ const r = o.apply(this, a); try{ broadcastState(); }catch(e){} return r; });
     wrap('clearLog', function(o, a){ const r = o.apply(this, a); save(); return r; });
     // fix: original download button never downloaded the file
@@ -4633,6 +4660,110 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
       a.download = `سجل-${G.t1}-${G.t2}-${new Date().toISOString().slice(0,10)}.txt`;
       document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    };
+  }
+
+  /* ================= half length, blue card, money, one-match transfers ================= */
+  function setClock(sec){
+    window.M3D_FULL = halfMin() * 60;
+    try{ timeLeft = Math.max(0, Math.round(sec)); }catch(e){} lastLeft = null;
+    const t = $('main-timer'); if (t) t.innerText = fmt(Math.max(0, Math.round(sec)));
+  }
+  const mins = (n) => `${n} ${n >= 3 && n <= 10 ? 'دقائق' : 'دقيقة'}`;
+  function halfLabels(){
+    const n = halfMin(), l = $('timer-label'), b = document.querySelector('.reset-btn');
+    if (l) l.textContent = `المؤقت الرئيسي (الشوط ${mins(n)} | المباراة ${mins(n * 2)})`;
+    if (b) b.textContent = `🔄 بداية الشوط الثاني (${mins(n)})`;
+    window.M3D_FULL = n * 60;
+  }
+  function applyGame(){
+    const g = gameCfg(), c = document.body.classList;
+    c.toggle('m3p-nocards', g.cards === false); c.toggle('m3p-novar', g.var === false); c.toggle('m3p-noblue', g.blue === false);
+    const pb = $('m3p-d-pens'); if (pb) pb.hidden = g.pens === false;
+    if (MAIN && !G.started){ S.hm = halfCfg(); setClock(S.hm * 60); halfLabels(); }
+  }
+  const money = (n) => Math.round(+n || 0).toLocaleString('en-US');
+  function fineLog(type, team){
+    const e = ecoCfg(); if (!e.on || !(+e[type] > 0)) return;
+    try{ addLog(`💸 خصم ${money(e[type])} من رصيد [${team === 1 ? G.t1 : G.t2}]`); }catch(err){}
+  }
+  // what this match does to each team's balance: [right team, left team]
+  function matchMoney(s1, s2, events){
+    const e = ecoCfg(); if (!e.on) return null;
+    const r = s1 > s2 ? [+e.win, -e.loss] : s2 > s1 ? [-e.loss, +e.win] : [+e.draw, +e.draw];
+    (events || []).forEach(x => { if (+e[x.type] > 0 && ['yellow', 'red', 'blue'].includes(x.type)) r[x.team === 2 ? 1 : 0] -= +e[x.type]; });
+    return r;
+  }
+  function moneyHtml(d){
+    if (!Array.isArray(d.money)) return '';
+    return `<div class="m3p-money">${[d.t1, d.t2].map((t, i) => `<span class="${d.money[i] < 0 ? 'dn' : 'up'}">💰 ${esc(t)} <b>${d.money[i] >= 0 ? '+' : '-'}${money(Math.abs(d.money[i]))}</b></span>`).join('')}</div>`;
+  }
+  const fullData = () => ({ t1: G.t1, t2: G.t2, s1: G.s1, s2: G.s2, money: matchMoney(G.s1, G.s2, S.events) });
+  let blueImg = '';
+  function blueArt(){
+    if (blueImg) return blueImg;
+    try{
+      const c = document.createElement('canvas'); c.width = 300; c.height = 430; const x = c.getContext('2d');
+      const g = x.createLinearGradient(0, 0, 300, 430); g.addColorStop(0, '#7db4ff'); g.addColorStop(.45, '#2f6fee'); g.addColorStop(1, '#12349a');
+      x.fillStyle = g; x.beginPath(); x.moveTo(34, 6); x.arcTo(294, 6, 294, 424, 28); x.arcTo(294, 424, 6, 424, 28); x.arcTo(6, 424, 6, 6, 28); x.arcTo(6, 6, 294, 6, 28); x.closePath(); x.fill();
+      x.lineWidth = 8; x.strokeStyle = 'rgba(255,255,255,.75)'; x.stroke();
+      x.fillStyle = '#fff'; x.textAlign = 'center'; x.direction = 'rtl'; x.font = '900 58px Tajawal, sans-serif'; x.fillText('كرت', 150, 205); x.fillText('أزرق', 150, 275);
+      blueImg = c.toDataURL('image/png');
+    }catch(e){}
+    return blueImg;
+  }
+  function blueCard(team){
+    const tn = team === 1 ? G.t1 : G.t2, sel = $('select-player-team-' + team), player = sel ? sel.value : '', act = '🟦 كرت أزرق';
+    try{ addLog(`👨‍⚖️ قرار الحكم: ${act} على [${tn}] ${player ? 'اللاعب: ' + player : ''}`); }catch(e){}
+    try{ playRefereeSound('yellow'); }catch(e){}
+    try{ showActionOverlay(act, tn, player ? '' : `الفريق: ${tn}`, '🟦', 'قرار الحكم', 3000, player, blueArt()); }catch(e){}
+    send({ type: 'TRIGGER_CARD_ANIM', teamIndex: team, actionName: act, playerName: player, teamName: tn, icon: '🟦', kicker: 'قرار الحكم', cardImage: blueArt(), duration: 3000 });
+    ev('blue', team, { player, label: act }); fineLog('blue', team);
+  }
+  if (MAIN) document.querySelectorAll('.referee-grid').forEach((g, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-ref btn-blue-card'; b.textContent = '🟦 كرت أزرق'; b.onclick = () => window.refereeAction(i + 1, '🟦 كرت أزرق');
+    const red = g.querySelector('.btn-red-card'); red ? red.insertAdjacentElement('afterend', b) : g.appendChild(b);
+  });
+  /* transfers last for one match: the player joins the new team in that match only */
+  let seenMatches = store.get('m3p-ms', []);
+  function loanApplies(tr, f){
+    const inM = (m) => m.t1 === tr.to || m.t2 === tr.to;
+    if (!inM(f)) return false;
+    const known = store.get('m3p-fx', []).some(x => x.id === tr.fixture) || seenMatches.some(m => m.fixture === tr.fixture);
+    if (tr.fixture && (known || tr.fixture === f.id)) return tr.fixture === f.id;
+    return !seenMatches.some(m => m.id !== S.id && m.status === 'finished' && inM(m) && (m.manual ? new Date(m.date) >= new Date(tr.t).setHours(0, 0, 0, 0) : String(m.date) > String(tr.t)));   // "next match"
+  }
+  function loansNow(){ return ((remoteCfg && remoteCfg.transfers) || []).filter(tr => loanApplies(tr, { id: S.fixture || '', t1: G.t1, t2: G.t2 })); }
+  function loanRosters(){
+    if (!remoteCfg || !remoteCfg.teams) return;
+    try{
+      const L = loansNow();
+      [G.t1, G.t2].forEach(n => {
+        const base = remoteCfg.teams[n] ? (remoteCfg.teams[n].players || []).map(p => p.name).filter(Boolean) : (teamPlayersData[n] || []);
+        const out = new Set(L.filter(t => t.from === n).map(t => t.player)), inn = L.filter(t => t.to === n).map(t => t.player);
+        teamPlayersData[n] = [...new Set(base.filter(p => !out.has(p)).concat(inn))];
+      });
+    }catch(e){}
+  }
+  function announceLoans(){ loansNow().forEach(t => { try{ addLog(`🔁 انتقال لهذه المباراة: ${t.player} مع [${t.to}]${t.from ? ` قادمًا من [${t.from}]` : ''}`); }catch(e){} }); }
+  /* clock settings of the running match */
+  function openClock(){
+    if (!G.started || S.full){ toast('ابدأ مباراة أولًا — مدة الشوط الافتراضية من ⚙️ الإدارة'); return; }
+    const b = modal('m3p-time', '⏱️ وقت المباراة');
+    b.innerHTML = `<p class="m3p-muted" style="margin-top:0">التعديل هنا لهذه المباراة فقط. المدة الافتراضية لكل المباريات من ⚙️ الإدارة.</p>
+      <div class="m3p-row" style="margin-bottom:14px"><b style="flex:1;min-width:150px">الوقت المتبقي الآن</b><input class="m3p-num" id="ck-left" inputmode="numeric" value="${fmt(G.left)}"><button class="m3p-btn teal" id="ck-set">تطبيق</button></div>
+      <div class="m3p-row" style="margin-bottom:18px">${[[-60, '−1 دقيقة'], [60, '+1 دقيقة'], [120, '+2 دقيقة'], [300, '+5 دقائق']].map(([s, l]) => `<button class="m3p-btn" data-s="${s}">${l}</button>`).join('')}</div>
+      <div class="m3p-row"><b style="flex:1;min-width:150px">مدة الشوط (بالدقائق)</b><input class="m3p-num" id="ck-half" type="number" min="1" max="90" value="${halfMin()}"><button class="m3p-btn teal" id="ck-hset">تطبيق</button></div>`;
+    const put = (sec, why) => {
+      sec = Math.max(1, Math.min(99 * 60 + 59, sec));
+      if (G.left === 0){ try{ clearInterval(timerId); timerId = null; }catch(e){} S.ended[S.half - 1] = false; closeOver(); send({ type: 'PRO_CLOSE' }); }
+      setClock(sec); try{ addLog(`⏱️ ${why}`); }catch(e){} try{ broadcastState(); }catch(e){} save(); syncClockBtn(); $('ck-left').value = fmt(G.left); toast('✓ ' + why);
+    };
+    b.querySelectorAll('[data-s]').forEach(x => x.onclick = () => put(G.left + +x.dataset.s, `تعديل الوقت: ${x.textContent}`));
+    $('ck-set').onclick = () => { const v = $('ck-left').value.trim(), m = /^(\d{1,2})(?::([0-5]?\d))?$/.exec(v); if (!m){ toast('اكتب الوقت مثل 10:00'); return; } const s = +m[1] * 60 + +(m[2] || 0); put(s, `تعديل الوقت المتبقي إلى ${fmt(s)}`); };
+    $('ck-hset').onclick = () => {
+      const n = Math.round(+$('ck-half').value); if (!(n >= 1 && n <= 90)){ toast('المدة من 1 إلى 90 دقيقة'); return; }
+      S.hm = n; halfLabels(); put(n * 60 - (S.el[S.half - 1] || 0), `مدة الشوط صارت ${mins(n)}`);
     };
   }
 
@@ -4666,7 +4797,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     const o = over();
     const winner = d.s1 > d.s2 ? 1 : d.s2 > d.s1 ? 2 : 0;
     const sub = winner ? `🏆 الفائز: ${esc(winner === 1 ? d.t1 : d.t2)}` : 'تعادل';
-    o.innerHTML = `<div class="kick">صافرة النهاية</div><h1>نهاية المباراة</h1>${scoreHtml(d, winner)}<div class="sub">${sub}</div>
+    o.innerHTML = `<div class="kick">صافرة النهاية</div><h1>نهاية المباراة</h1>${scoreHtml(d, winner)}<div class="sub">${sub}</div>${moneyHtml(d)}
       <div class="acts"><button class="m3p-btn gold" data-a="rep">📄 تقرير المباراة</button>${winner ? '' : '<button class="m3p-btn teal" data-a="pen">🥅 ركلات الترجيح</button>'}
       <button class="m3p-btn" data-a="lg">🏆 جدول الدوري</button><button class="m3p-btn teal" data-a="lobby">🗓️ المباريات المجدولة</button><button class="m3p-btn" data-a="close">إغلاق</button></div>`;
     o.classList.add('show');
@@ -4701,7 +4832,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     const b = clockBtn(); if (!b) return;
     const run = G.running && G.left > 0;
     b.classList.toggle('run', run);
-    b.textContent = run ? '⏸ إيقاف الوقت' : (G.left === 0 ? '⏱️ انتهى الوقت' : (G.left === HALF_SECS ? '▶ تشغيل الوقت' : '▶ استئناف الوقت'));
+    b.textContent = run ? '⏸ إيقاف الوقت' : (G.left === 0 ? '⏱️ انتهى الوقت' : (G.left === halfMin() * 60 ? '▶ تشغيل الوقت' : '▶ استئناف الوقت'));
   }
   /* ================= half / full time detection (main) ================= */
   let lastLeft = null;
@@ -4726,13 +4857,13 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   setInterval(() => { if (MAIN) syncClockBtn(); }, 500);
 
   async function endMatch(manual){
-    if (S.full) { showFullOver({ t1: G.t1, t2: G.t2, s1: G.s1, s2: G.s2 }); return; }
+    if (S.full) { showFullOver(fullData()); return; }
     try{ if (G.running){ clearInterval(timerId); timerId = null; } }catch(e){}
     S.full = true; S.ended[S.half - 1] = true; keepAwake(false); releaseLive(25000);
     whistle([.45, .45, 1.3]);
     try{ addLog(`🏁 نهاية المباراة: ${G.t1} ${G.s1} - ${G.s2} ${G.t2}${manual ? ' (إنهاء يدوي)' : ''}`); }catch(e){}
     recordMatch();
-    const d = { t1: G.t1, t2: G.t2, s1: G.s1, s2: G.s2 };
+    const d = fullData();
     updateHalfBadge(); showFullOver(d); send({ type: 'PRO_FULL', d }); broadcastState();
     save();
   }
@@ -4798,12 +4929,13 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
         [...sel.options].forEach(o => { if (!names.includes(o.value) && o.value !== cur) o.remove(); });
         if (!names.includes(cur) && !G.started && names[i]) sel.value = names[i];
       });
-      if (!G.started){ try{ populatePlayerDropdowns(); refreshTeamLogos(); }catch(e){} }
+      if (G.started) loanRosters(); else { try{ populatePlayerDropdowns(); refreshTeamLogos(); }catch(e){} }
+      applyGame();
     }catch(e){ console.warn('applyCfg', e); }
   }
   async function syncCfg(){
     applyCfg(remoteCfg);
-    try{ const r = await fetch(LOG_BASE + '/api/config?site=' + encodeURIComponent(CFG.id || ''), { cache: 'no-store' }); const j = await r.json(); if (j && j.cfg){ remoteCfg = j.cfg; store.set('m3p-cfg', j.cfg); applyCfg(j.cfg); } }catch(e){}
+    try{ const r = await fetch(LOG_BASE + '/api/config?site=' + encodeURIComponent(CFG.id || ''), { cache: 'no-store' }); const j = await r.json(); if (j && j.cfg){ remoteCfg = j.cfg; store.set('m3p-cfg', j.cfg); if (j.fixtures) store.set('m3p-fx', j.fixtures.filter(f => !f.site || f.site === CFG.id)); applyCfg(j.cfg); } }catch(e){}
   }
 
   /* ================= central match log (murtqa-log.vercel.app) ================= */
@@ -4977,11 +5109,11 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     const evs = (m.events || []);
     const col = (team, cx) => {
       let y = 800; x.textAlign = 'center';
-      const items = evs.filter(e => e.team === team && ['goal','yellow','red','penalty','card'].includes(e.type)).slice(0, 12);
+      const items = evs.filter(e => e.team === team && ['goal','yellow','red','blue','penalty','card'].includes(e.type)).slice(0, 12);
       x.font = '800 33px Tajawal, sans-serif';
       if (!items.length){ x.fillStyle = 'rgba(255,255,255,.35)'; x.fillText('—', cx, y); return; }
       items.forEach(e => {
-        const ic = e.type === 'goal' ? (e.pts > 1 ? '⚽⚽' : '⚽') : e.type === 'yellow' ? '🟨' : e.type === 'red' ? '🟥' : e.type === 'penalty' ? '🎯' : '🎴';
+        const ic = e.type === 'goal' ? (e.pts > 1 ? '⚽⚽' : '⚽') : e.type === 'yellow' ? '🟨' : e.type === 'red' ? '🟥' : e.type === 'blue' ? '🟦' : e.type === 'penalty' ? '🎯' : '🎴';
         const who = e.type === 'card' ? (e.label || 'كرت') + (e.player ? ' — ' + e.player : '') : (e.player || (e.type === 'goal' ? 'هدف' : ''));
         x.fillStyle = e.type === 'goal' ? '#ffffff' : '#bfe6ec';
         const line = `${ic} ${who}  ${e.min ? e.min + "'" : ''}`;
@@ -5068,7 +5200,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   let boardFull = false;
   function onPro(d){
     if (!BOARD || !d || typeof d.type !== 'string') return;
-    if (d.type === 'PRO_STATE'){ boardFull = !!d.full; updateHalfBadge(d.half || 1); if (!d.pens && $('m3p-over') && $('m3p-over').dataset.k === 'pens') closeOver(); }
+    if (d.type === 'PRO_STATE'){ if (d.hm) window.M3D_FULL = d.hm * 60; boardFull = !!d.full; updateHalfBadge(d.half || 1); if (!d.pens && $('m3p-over') && $('m3p-over').dataset.k === 'pens') closeOver(); }
     else if (d.type === 'PRO_HALF'){ whistle([.35, .35, .9]); const o = over(); o.dataset.k = 'half'; showHalfOver(d.d); }
     else if (d.type === 'PRO_FULL'){ boardFull = true; updateHalfBadge(); whistle([.45, .45, 1.3]); const o = over(); o.dataset.k = 'full'; showFullOver(d.d); }
     else if (d.type === 'PRO_PENS'){ const o = over(); o.dataset.k = 'pens'; o.classList.add('show'); renderPens(o, d.pens, d.t1, d.t2, false); }
@@ -5095,7 +5227,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   function attachScreen(c){
     c.on('open', () => {
       screenConns.add(c);
-      try{ c.send(fullState()); c.send({ type: 'PRO_STATE', half: S.half, pens: S.pens, full: S.full }); if (S.pens) c.send({ type: 'PRO_PENS', pens: S.pens, t1: G.t1, t2: G.t2 }); }catch(e){}
+      try{ c.send(fullState()); c.send({ type: 'PRO_STATE', half: S.half, hm: halfMin(), pens: S.pens, full: S.full }); if (S.pens) c.send({ type: 'PRO_PENS', pens: S.pens, t1: G.t1, t2: G.t2 }); }catch(e){}
       toast('📺 تم ربط شاشة الجمهور'); if ($('m3p-screen') && $('m3p-screen').classList.contains('show')) openScreenPanel();
     });
     c.on('close', () => { screenConns.delete(c); });
@@ -5256,7 +5388,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     if (!MAIN || $('m3p-dock')) return;
     const d = document.createElement('div'); d.id = 'm3p-dock';
     const items = [
-      ['league', '🏆', 'الدوري'], ['players', '📊', 'الإحصائيات'], ['report', '📄', 'التقرير'], ['pens', '🥅', 'ركلات الترجيح'],
+      ['league', '🏆', 'الدوري'], ['players', '📊', 'الإحصائيات'], ['report', '📄', 'التقرير'], ['clock', '⏱️', 'الوقت'], ['pens', '🥅', 'ركلات الترجيح'],
       ['end', '🏁', 'إنهاء المباراة'], ['screen', '📺', 'شاشة بجهاز آخر'], ['sound', soundOn ? '🔊' : '🔇', 'الصوت'], ['install', '📲', 'تثبيت كتطبيق']
     ];
     d.innerHTML = items.map(([k, i, l]) => `<button id="m3p-d-${k}" data-k="${k}" title="${l}" ${k === 'install' && standalone ? 'hidden' : ''}><span class="ico">${i}</span><span class="lbl">${l}</span></button>`).join('');
@@ -5267,9 +5399,10 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       if (k === 'league') openLeague('table');
       else if (k === 'players') openLeague('players');
       else if (k === 'report'){ if (!G.started){ toast('ابدأ مباراة أولًا، أو افتح تقرير مباراة سابقة من الدوري ← المباريات'); return; } openReport(); }
+      else if (k === 'clock') openClock();
       else if (k === 'pens'){ if (!G.started){ toast('ابدأ مباراة أولًا'); return; } openPens(); }
       else if (k === 'end'){ if (!G.started){ toast('لا توجد مباراة جارية'); return; }
-        if (S.full){ showFullOver({ t1: G.t1, t2: G.t2, s1: G.s1, s2: G.s2 }); return; }
+        if (S.full){ showFullOver(fullData()); return; }
         if (await ask('إنهاء المباراة', `إنهاء المباراة الآن بنتيجة <b>${esc(G.t1)} ${G.s1} - ${G.s2} ${esc(G.t2)}</b> وتسجيلها في جدول الدوري؟`, 'إنهاء المباراة')) endMatch(true); }
       else if (k === 'screen') openScreenPanel();
       else if (k === 'sound'){ soundOn = !soundOn; store.set('m3p-sound', soundOn); b.querySelector('.ico').textContent = soundOn ? '🔊' : '🔇'; toast(soundOn ? '🔊 الصوت شغال' : '🔇 تم كتم الصوت'); }
@@ -5351,6 +5484,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       if (c.cfg){ remoteCfg = c.cfg; store.set('m3p-cfg', c.cfg); applyCfg(c.cfg); }
       fixtures = (c.fixtures || []).filter(f => !f.site || f.site === CFG.id);
       (m.matches || []).forEach(x => { if (x.fixture) played.add(x.fixture); });
+      if (m.matches){ seenMatches = m.matches.map(x => ({ id: x.id, t1: x.t1, t2: x.t2, status: x.status, date: x.date, manual: !!x.manual, fixture: x.fixture || '' })); store.set('m3p-ms', seenMatches); }
       store.set('m3p-fx', fixtures);
     }catch(e){ fixtures = store.get('m3p-fx', []); }
     fixtures.sort((a, b) => String(a.date).localeCompare(String(b.date)));
@@ -5398,7 +5532,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
 
   /* ================= boot ================= */
   function boot(){
-    buildDock();
+    buildDock(); applyGame();
     updateHalfBadge();
     if (MAIN){
       addEventListener('pagehide', () => { save(); pushLog(true, true); }); addEventListener('beforeunload', save);
