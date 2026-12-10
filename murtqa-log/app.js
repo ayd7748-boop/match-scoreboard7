@@ -431,7 +431,7 @@ function openMatch(id){
   const m = S.matches.find(x => x.id === id); if (!m) return;
   history.replaceState(null, '', FIXED ? '#matches/' + id : '#' + S.site + '/matches/' + id);
   const evs = (m.events || []).slice().sort((a, b) => (a.half - b.half) || (a.min - b.min));
-  let tl = '', h = 0;
+  let tl = '', h = evs.some(e => e.min) ? 0 : 1;   // no minutes known: no half title
   evs.forEach((e, i) => {
     if (e.half !== h){ h = e.half; tl += `<div class="ev"><div class="half"><span>${h === 2 ? 'الشوط الثاني' : 'الشوط الأول'}</span></div></div>`; }
     tl += `<div class="ev ${e.team === 2 ? 't2' : 't1'} ${e.type}" style="animation-delay:${Math.min(i, 20) * .03}s"><div class="m">${e.min ? e.min + "'" : '—'}</div>

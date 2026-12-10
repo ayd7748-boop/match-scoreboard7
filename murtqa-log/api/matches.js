@@ -15,6 +15,7 @@ module.exports = L.wrap(async (req, res) => {
       for (const s of L.SITES) counts[s] = Number(await L.redis(['HLEN', 'm:' + s])) || 0;
       return res.status(200).json({ counts });
     }
+    if (site === 'match-scoreboard7') await L.addResults7();
     const flat = (await L.redis(['HGETALL', 'm:' + site])) || [];
     const priv = L.atLeast(role, 'manager');
     const list = [];

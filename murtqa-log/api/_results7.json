@@ -1,0 +1,146 @@
+[
+ {
+  "id": "m1796909179192",
+  "date": "2026-12-10T13:26:19.192Z",
+  "status": "finished",
+  "tournament": "دوري مرتقى الاحترافي",
+  "program": "",
+  "t1": "المحترف",
+  "t2": "الوطن",
+  "s1": 1,
+  "s2": 2,
+  "half": 2,
+  "events": [
+   {
+    "type": "goal",
+    "team": 1,
+    "teamName": "المحترف",
+    "player": "معتز سعيد آل سلطان",
+    "label": "",
+    "min": 0,
+    "half": 1,
+    "pts": 1,
+    "star": false
+   },
+   {
+    "type": "yellow",
+    "team": 1,
+    "teamName": "المحترف",
+    "player": "عبدالله محمد الأسمري",
+    "label": "",
+    "min": 0,
+    "half": 1,
+    "pts": 0,
+    "star": false
+   },
+   {
+    "type": "goal",
+    "team": 2,
+    "teamName": "الوطن",
+    "player": "سعد ماجد آل منقاش",
+    "label": "",
+    "min": 0,
+    "half": 1,
+    "pts": 1,
+    "star": false
+   },
+   {
+    "type": "goal",
+    "team": 2,
+    "teamName": "الوطن",
+    "player": "نايف عبدالله آل مشعط",
+    "label": "",
+    "min": 0,
+    "half": 1,
+    "pts": 1,
+    "star": false
+   },
+   {
+    "type": "yellow",
+    "team": 2,
+    "teamName": "الوطن",
+    "player": "عبدالملك إبراهيم العرفج",
+    "label": "",
+    "min": 0,
+    "half": 1,
+    "pts": 0,
+    "star": false
+   }
+  ],
+  "edited": true,
+  "manual": true,
+  "fixture": "f1796909168286"
+ },
+ {
+  "id": "a1796912000000",
+  "date": "2026-12-10T14:13:20.000Z",
+  "status": "finished",
+  "tournament": "دوري مرتقى الاحترافي",
+  "program": "",
+  "t1": "الأجيال",
+  "t2": "العميد",
+  "s1": 4,
+  "s2": 1,
+  "half": 2,
+  "events": [
+   {
+    "type": "goal",
+    "team": 1,
+    "teamName": "الأجيال",
+    "player": "يزيد حضرم الشهراني",
+    "label": "",
+    "min": 0,
+    "half": 1,
+    "pts": 1,
+    "star": false
+   },
+   {
+    "type": "goal",
+    "team": 1,
+    "teamName": "الأجيال",
+    "player": "حمزة عبدالحكيم القحطاني",
+    "label": "",
+    "min": 0,
+    "half": 1,
+    "pts": 1,
+    "star": false
+   },
+   {
+    "type": "goal",
+    "team": 1,
+    "teamName": "الأجيال",
+    "player": "يزيد حضرم الشهراني",
+    "label": "",
+    "min": 0,
+    "half": 1,
+    "pts": 1,
+    "star": false
+   },
+   {
+    "type": "goal",
+    "team": 1,
+    "teamName": "الأجيال",
+    "player": "سعود عبدالله آل مشعط",
+    "label": "",
+    "min": 0,
+    "half": 1,
+    "pts": 1,
+    "star": false
+   },
+   {
+    "type": "goal",
+    "team": 2,
+    "teamName": "العميد",
+    "player": "يزيد ذيب القحطاني",
+    "label": "",
+    "min": 0,
+    "half": 1,
+    "pts": 1,
+    "star": false
+   }
+  ],
+  "edited": true,
+  "manual": true,
+  "fixture": ""
+ }
+]

@@ -123,6 +123,19 @@ async function addTeams7(site, c) {
   await audit('admin', 'edit-config', site + ': add the 2026 teams');
   return next;
 }
+/* one-time: results of 2026-12-10 given by the owner. The flag makes sure later edits or deletions are never undone */
+const RES7 = require('./_results7.json');
+async function addResults7() {
+  if (!(await redis(['SET', 'mig:results7-1', new Date().toISOString(), 'NX']))) return;
+  try {
+    for (const m of RES7) {
+      const old = await redis(['HGET', 'm:match-scoreboard7', m.id]);
+      const p = old ? JSON.parse(old) : {};
+      await redis(['HSET', 'm:match-scoreboard7', m.id, JSON.stringify(cleanMatch(Object.assign({}, m, { log: p.log || [], manual: !old })))]);
+      await audit('admin', old ? 'edit-match' : 'add-match', `match-scoreboard7: ${m.t1} ${m.s1}-${m.s2} ${m.t2}`);
+    }
+  } catch (e) { await redis(['DEL', 'mig:results7-1']); throw e; }
+}
 // money + match settings of a link (juniors-with-joker starts with the balances on and the helper cards off)
 const defEco = (site) => ({ on: site === 'match-scoreboard7', start: 100000, win: 20000, draw: 5000, loss: 1000, yellow: 100, red: 300, blue: 500 });
 const defGame = (site) => ({ half: 12, cards: site !== 'match-scoreboard7', blue: site === 'match-scoreboard7', var: true, pens: true });
@@ -167,4 +180,4 @@ function wrap(fn) {
   };
 }
 
-module.exports = { renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, cleanMatch, str, num, wrap };
+module.exports = { renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
