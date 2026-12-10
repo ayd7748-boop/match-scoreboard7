@@ -4929,7 +4929,8 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
         [...sel.options].forEach(o => { if (!names.includes(o.value) && o.value !== cur) o.remove(); });
         if (!names.includes(cur) && !G.started && names[i]) sel.value = names[i];
       });
-      if (G.started) loanRosters(); else { try{ populatePlayerDropdowns(); refreshTeamLogos(); }catch(e){} }
+      if (G.started) loanRosters(); else { try{ populatePlayerDropdowns(); }catch(e){} }
+      try{ refreshTeamLogos(); }catch(e){}
       applyGame();
     }catch(e){ console.warn('applyCfg', e); }
   }
@@ -5079,7 +5080,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   }
 
   /* ================= match report (canvas image) ================= */
-  function loadImg(src){ return new Promise(r => { if (!src) return r(null); const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }); }
+  function loadImg(src){ return new Promise(r => { if (!src) return r(null); const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); if (/^https?:/.test(src)){ i.crossOrigin = 'anonymous'; src += (src.includes('?') ? '&' : '?') + 'cors=1'; } i.src = src; }); }
   async function drawReport(m){
     try{ await document.fonts.ready; }catch(e){}
     const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -5197,10 +5198,10 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   }
 
   /* ================= scoreboard side ================= */
-  let boardFull = false;
+  let boardFull = false, boardSync = 0;
   function onPro(d){
     if (!BOARD || !d || typeof d.type !== 'string') return;
-    if (d.type === 'PRO_STATE'){ if (d.hm) window.M3D_FULL = d.hm * 60; boardFull = !!d.full; updateHalfBadge(d.half || 1); if (!d.pens && $('m3p-over') && $('m3p-over').dataset.k === 'pens') closeOver(); }
+    if (d.type === 'PRO_STATE'){ if ((!logo(G.t1) || !logo(G.t2)) && Date.now() - boardSync > 15000){ boardSync = Date.now(); syncCfg(); } if (d.hm) window.M3D_FULL = d.hm * 60; boardFull = !!d.full; updateHalfBadge(d.half || 1); if (!d.pens && $('m3p-over') && $('m3p-over').dataset.k === 'pens') closeOver(); }
     else if (d.type === 'PRO_HALF'){ whistle([.35, .35, .9]); const o = over(); o.dataset.k = 'half'; showHalfOver(d.d); }
     else if (d.type === 'PRO_FULL'){ boardFull = true; updateHalfBadge(); whistle([.45, .45, 1.3]); const o = over(); o.dataset.k = 'full'; showFullOver(d.d); }
     else if (d.type === 'PRO_PENS'){ const o = over(); o.dataset.k = 'pens'; o.classList.add('show'); renderPens(o, d.pens, d.t1, d.t2, false); }
@@ -5534,6 +5535,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   function boot(){
     buildDock(); applyGame();
     updateHalfBadge();
+    if (BOARD){ syncCfg(); setInterval(syncCfg, 5 * 60e3); }   // team logos added later must also show on the TV
     if (MAIN){
       addEventListener('pagehide', () => { save(); pushLog(true, true); }); addEventListener('beforeunload', save);
       setTimeout(backfillLog, 4000);

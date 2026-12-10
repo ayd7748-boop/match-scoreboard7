@@ -111,12 +111,25 @@ async function audit(role, action, detail) {
 /* ---------- roster config ---------- */
 const SEED = require('./_seed.json');
 const DEFAULT_CFG = { points: { w: 1, d: 1, l: 0 }, showPhotos: true, best: null, free: [], teams: SEED.teams, order: Object.keys(SEED.teams) };
+/* one-time update of the juniors-with-joker link: its four 2026 teams (logos + players) are added in front of the saved teams */
+const NEW7 = require('./_teams7.json');
+async function addTeams7(site, c) {
+  if (site !== 'match-scoreboard7' || (c && c.rev >= 2)) return c;
+  const next = Object.assign({}, DEFAULT_CFG, c || {}, { rev: 2 });
+  next.teams = Object.assign({}, next.teams, JSON.parse(JSON.stringify(NEW7.teams)));
+  next.order = NEW7.order.concat((next.order || []).filter((n) => next.teams[n] && !NEW7.order.includes(n)));
+  for (const id of Object.keys(NEW7.photos)) await redis(['SET', 'ph:' + id, NEW7.photos[id]]);
+  await setJSON('cfg:' + site, next);
+  await audit('admin', 'edit-config', site + ': add the 2026 teams');
+  return next;
+}
 // money + match settings of a link (juniors-with-joker starts with the balances on and the helper cards off)
 const defEco = (site) => ({ on: site === 'match-scoreboard7', start: 100000, win: 20000, draw: 5000, loss: 1000, yellow: 100, red: 300, blue: 500 });
 const defGame = (site) => ({ half: 12, cards: site !== 'match-scoreboard7', blue: site === 'match-scoreboard7', var: true, pens: true });
 async function getCfg(site) {
   // each link has its own teams/players/points; falls back to the shared seed
-  const c = (SITES.includes(site) && await getJSON('cfg:' + site, null)) || await getJSON('cfg:global', null);
+  let c = (SITES.includes(site) && await getJSON('cfg:' + site, null)) || await getJSON('cfg:global', null);
+  c = await addTeams7(site, c);
   const out = JSON.parse(JSON.stringify(Object.assign({}, DEFAULT_CFG, c || {})));
   out.eco = Object.assign(defEco(site), out.eco || {});
   out.game = Object.assign(defGame(site), out.game || {});
