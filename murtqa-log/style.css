@@ -316,3 +316,6 @@ html.light .neg{color:#c62828!important}
   .trc,.trc.prev{grid-template-columns:1fr}.prow{grid-template-columns:52px 1fr 92px}.prow>[data-k=pos]{grid-column:1/3}.prow>span:empty{display:none}.prow>.x{grid-column:3;justify-self:end}
 }
 @media(prefers-reduced-motion:reduce){.tra i::after{animation:none;width:100%}}
+.dz>*,#d-opts,#d-opts .fld,#d-opts .grid2>*{min-width:0}#d-opts select,#d-opts input:not([type=checkbox]){width:100%;max-width:100%;min-width:0}
+@media(max-width:900px){.dz{grid-template-columns:minmax(0,1fr)}.dz .row{flex-wrap:wrap}}
+.tpl{box-sizing:border-box}

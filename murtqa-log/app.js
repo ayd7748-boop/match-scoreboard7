@@ -797,7 +797,7 @@ function vFixtures(){
     <div class="tm l"><span>${esc(f.t2)}</span>${logo(f.t2)}</div><div class="cd" data-cd="${esc(f.date)}" data-nt="${f.noTime ? 1 : ''}"></div>
     ${f.tournament || f.program || f.venue || f.note ? `<div class="note" style="grid-column:1/-1;text-align:center">${[f.program, f.tournament, f.venue && '📍 ' + f.venue, f.note].filter(Boolean).map(esc).join(' • ')}${played.has(f.id) ? ' • ✅ لُعبت' : ''}</div>` : ''}
     ${eco().on ? transfers().filter(t => t.fixture === f.id).map(t => `<div class="loan" style="grid-column:1/-1;text-align:center">🔁 ${esc(t.player)} مع ${esc(t.to)} في هذه المباراة</div>`).join('') : ''}
-    ${can('manager') ? `<div class="row" style="grid-column:1/-1;justify-content:center"><button class="btn sm" data-ef="${esc(f.id)}">✏️ تعديل</button><button class="btn sm" data-df="${esc(f.id)}">🎨 ملصق</button><button class="btn sm red" data-xf="${esc(f.id)}">🗑</button></div>` : ''}</div>`;
+    ${can('manager') ? `<div class="row" style="grid-column:1/-1;justify-content:center"><button class="btn sm" data-ef="${esc(f.id)}">✏️ تعديل</button><button class="btn sm" data-df="${esc(f.id)}">🎨 تصميم فخم</button><button class="btn sm red" data-xf="${esc(f.id)}">🗑</button></div>` : ''}</div>`;
   let html = `<div class="sec-title"><h2>📅 المباريات القادمة</h2>${can('manager') ? '<button class="btn gold sm" id="add-f">➕ موعد مباراة</button>' : ''}</div>`;
   html += up.length ? up.map(card).join('') : '<div class="empty">لا توجد مواعيد قادمة.</div>';
   if (past.length && can('manager')) html += `<div class="sec-title"><h2 style="font-size:1rem">مواعيد سابقة</h2></div>` + past.slice(-6).map(card).join('');
@@ -805,7 +805,7 @@ function vFixtures(){
   tickCountdowns();
   const af = $('#add-f'); if (af) af.onclick = () => editFixture(null);
   $$('[data-ef]').forEach(b => b.onclick = () => editFixture(S.fixtures.find(f => f.id === b.dataset.ef)));
-  $$('[data-df]').forEach(b => b.onclick = () => { S.tab = 'designs'; S.tpl = 'vs'; S.dzFixture = b.dataset.df; renderTabs(); render(); });
+  $$('[data-df]').forEach(b => b.onclick = () => { S.tab = 'designs'; S.tpl = 'vs'; S.vs = null; S.dzFixture = b.dataset.df; renderTabs(); render(); });
   $$('[data-xf]').forEach(b => b.onclick = async () => { if (!(await confirmBox('حذف الموعد', 'حذف هذا الموعد؟', 'حذف'))) return; await saveFixtures(S.fixtures.filter(f => f.id !== b.dataset.xf)); });
 }
 function tickCountdowns(){
@@ -929,7 +929,7 @@ const TPL = [
   ['top5','🏅','ترتيب الهدافين','أفضل 5 هدافين'],
   ['player','🌟','بطاقة لاعب','أي لاعب مع إحصائياته'],
   ['team','🛡️','بطاقة فريق','الشعار واللاعبون والسجل'],
-  ['vs','⚔️','مواجهة قادمة','ملصق الفريقين المتنافسين'],
+  ['vs','⚔️','المباراة القادمة','ملصق فخم للمباراة اللي تختارها'],
   ['result','📢','نتيجة مباراة','النتيجة والهدافون'],
   ['table','🏆','جدول الترتيب','الترتيب الحالي'],
   ['transfer','🔁','انتقال لاعب','من فريق إلى فريق لمباراة واحدة'],
@@ -942,9 +942,7 @@ function vDesigns(){
   const opts = {
     player:`<div class="fld"><label>اللاعب</label><select id="d-pl">${allP.map(p => `<option value="${esc(p.t + '|' + p.n)}" ${S.dzPlayer && S.dzPlayer.name === p.n ? 'selected' : ''}>${esc(p.n)} — ${esc(p.t)}</option>`).join('')}</select></div>`,
     team:`<div class="fld"><label>الفريق</label><select id="d-tm">${names.map(n => `<option ${S.dzTeam === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`,
-    vs:`<div class="fld"><label>من المواعيد</label><select id="d-fx"><option value="">— اختيار يدوي —</option>${fx.map(f => `<option value="${esc(f.id)}" ${S.dzFixture === f.id ? 'selected' : ''}>${esc(f.t1)} × ${esc(f.t2)} — ${esc(dateKey(f.date))}</option>`).join('')}</select></div>
-      <div class="grid2"><div class="fld"><label>الفريق الأول</label><select id="d-v1">${teamOptions(names[0])}</select></div><div class="fld"><label>الفريق الثاني</label><select id="d-v2">${teamOptions(names[1])}</select></div></div>
-      <div class="fld"><label>الموعد</label><input type="datetime-local" id="d-vd" value="${localDT(new Date(Date.now() + 864e5))}"></div>`,
+    vs: S.tpl === 'vs' ? vsOptions() : '',
     transfer:`<div class="fld"><label>الانتقال</label><select id="d-tr">${transfers().slice().reverse().map(t => `<option value="${esc(t.id)}" ${S.dzTr === t.id ? 'selected' : ''}>${esc(t.player)}: ${esc(t.from || NOTEAM)} ← ${esc(t.to)}</option>`).join('') || '<option value="">لا توجد انتقالات</option>'}</select></div>`,
     result:`<div class="fld"><label>المباراة</label><select id="d-m">${matchesF().map(m => `<option value="${esc(m.id)}" ${S.dzMatch === m.id ? 'selected' : ''}>${esc(m.t1)} ${m.s1}-${m.s2} ${esc(m.t2)} — ${esc(new Date(m.date).toLocaleDateString(DLOC))}</option>`).join('')}</select></div>`,
   };
@@ -957,12 +955,11 @@ function vDesigns(){
   $$('[data-fmt]').forEach(b => b.onclick = () => { S.fmt = b.dataset.fmt; vDesigns(); });
   $$('[data-dth]').forEach(b => b.onclick = () => { S.dzTheme = b.dataset.dth; vDesigns(); });
   $$('#d-opts select, #d-opts input').forEach(x => x.onchange = () => {
-    if (x.id === 'd-fx'){ const f = S.fixtures.find(y => y.id === x.value); S.dzFixture = x.value; if (f){ $('#d-v1').value = f.t1; $('#d-v2').value = f.t2; $('#d-vd').value = localDT(f.date); } }
     if (x.id === 'd-pl'){ const v = x.value.split('|'); S.dzPlayer = { team:v[0], name:v.slice(1).join('|') }; }
     if (x.id === 'd-tr') S.dzTr = x.value; if (x.id === 'd-tm') S.dzTeam = x.value; if (x.id === 'd-m') S.dzMatch = x.value;
     drawDesign();
   });
-  if (S.tpl === 'vs' && S.dzFixture){ const f = S.fixtures.find(y => y.id === S.dzFixture); if (f){ $('#d-v1').value = f.t1; $('#d-v2').value = f.t2; $('#d-vd').value = localDT(f.date); } }
+  if (S.tpl === 'vs') wireVs();
   $('#d-dl').onclick = () => { const c = $('#cv'); const a = document.createElement('a'); a.download = `murtqa-${S.tpl}-${S.fmt}.png`; a.href = c.toDataURL('image/png'); a.click(); };
   $('#d-sh').onclick = () => $('#cv').toBlob(async b => {
     try{ const f = new File([b], `murtqa-${S.tpl}.png`, { type:'image/png' });
@@ -1025,7 +1022,116 @@ const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w =
 async function playerImg(name, team){ const p = findPlayer(name, team); return p && p.photo ? loadImg(photoURL(p.photo)) : null; }
 async function teamImg(n){ return loadImg(teamLogoSrc(n)); }
 
+/* ---------------- next-match poster ---------------- */
+function nextFixtures(){
+  const played = new Set(S.matches.map(m => m.fixture).filter(Boolean)), now = Date.now();
+  const all = S.fixtures.filter(f => !f.site || f.site === S.site).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const up = all.filter(f => !played.has(f.id) && fxEnd(f) > now);
+  return { up, old: all.filter(f => !up.includes(f)).reverse() };
+}
+function vsFrom(f){ return { id:f.id, t1:f.t1, t2:f.t2, day:dateOnly(f.date), time:f.noTime ? '' : hhmm(f.date), head:'', venue:f.venue || '', cmp:S.vs ? S.vs.cmp : true }; }
+function vsState(){
+  const { up } = nextFixtures(), names = S.cfg.order || Object.keys(S.cfg.teams);
+  if (S.dzFixture && (!S.vs || S.vs.id !== S.dzFixture)){ const f = S.fixtures.find(y => y.id === S.dzFixture); if (f) S.vs = vsFrom(f); }
+  if (!S.vs) S.vs = up[0] ? vsFrom(up[0]) : { id:'', t1:names[0], t2:names[1] || names[0], day:dateOnly(new Date(Date.now() + 864e5)), time:'', head:'', venue:'', cmp:true };
+  S.dzFixture = S.vs.id;
+  return S.vs;
+}
+function vsOptions(){
+  const v = vsState(), { up, old } = nextFixtures();
+  const op = (f) => `<option value="${esc(f.id)}" ${v.id === f.id ? 'selected' : ''}>${esc(f.t1)} × ${esc(f.t2)} — ${esc(dateKey(f.date))}</option>`;
+  return `<div class="fld"><label>⚔️ اختر المباراة</label><select id="d-fx">${up.length ? `<optgroup label="المباريات القادمة">${up.map(op).join('')}</optgroup>` : ''}<option value="" ${v.id ? '' : 'selected'}>✍️ أختار الفريقين بنفسي</option>${old.length ? `<optgroup label="مواعيد سابقة">${old.slice(0, 10).map(op).join('')}</optgroup>` : ''}</select></div>
+    <div class="grid2"><div class="fld"><label>الفريق الأول</label><select data-vs="t1">${teamOptions(v.t1)}</select></div><div class="fld"><label>الفريق الثاني</label><select data-vs="t2">${teamOptions(v.t2)}</select></div></div>
+    <div class="grid2"><div class="fld"><label>التاريخ</label><input type="date" data-vs="day" value="${esc(v.day)}"></div><div class="fld"><label>الوقت (اختياري)</label><input type="time" data-vs="time" value="${esc(v.time)}"></div></div>
+    <div class="grid2"><div class="fld"><label>العنوان</label><input data-vs="head" maxlength="30" placeholder="المباراة القادمة" value="${esc(v.head)}"></div><div class="fld"><label>الملعب (اختياري)</label><input data-vs="venue" maxlength="40" value="${esc(v.venue)}"></div></div>
+    ${S.fmt === 'square' ? '' : `<label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" data-vs="cmp" ${v.cmp ? 'checked' : ''}> إظهار مقارنة الفريقين</label>`}`;
+}
+function wireVs(){
+  const fx = $('#d-fx'); if (!fx) return;
+  fx.onchange = () => { const f = S.fixtures.find(y => y.id === fx.value); if (f) S.vs = vsFrom(f); else S.vs.id = ''; S.dzFixture = S.vs.id; vDesigns(); };
+  $$('[data-vs]').forEach(i => { const go = () => { const k = i.dataset.vs; S.vs[k] = k === 'cmp' ? i.checked : i.value; if (k === 't1' || k === 't2'){ S.vs.id = S.dzFixture = ''; fx.value = ''; } drawDesign(); }; i.onchange = go; if (i.dataset.vs === 'head' || i.dataset.vs === 'venue') i.oninput = go; });
+}
+const hex3 = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); const n = parseInt(m ? m[1] : '24e7cf', 16); return [n >> 16, n >> 8 & 255, n & 255]; };
+const mixC = (c, to, k, a) => { const p = hex3(c), q = hex3(to); return `rgba(${p.map((v, i) => Math.round(v + (q[i] - v) * k)).join(',')},${a == null ? 1 : a})`; };
+function fitTxt(x, s, X, Y, w, size, weight, fill, opt){ let z = size; do { x.font = `${weight} ${z}px Tajawal`; z -= 2; } while (x.measureText(s).width > w && z > 18); txt(x, s, X, Y, `${weight} ${z + 2}px Tajawal`, fill, opt); }
+async function drawVs(x, W, H){
+  const v = vsState(), L = PAL.light, story = H / W > 1.5, sq = H === W;
+  const [i1, i2, lg] = await Promise.all([teamImg(v.t1), teamImg(v.t2), loadImg(L && A.leagueDark ? A.leagueDark : A.league)]);
+  let c1 = (teamInfo(v.t1) || {}).color || '#24e7cf', c2 = (teamInfo(v.t2) || {}).color || '#f5c95c'; if (c1.toLowerCase() === c2.toLowerCase()) c2 = '#f5c95c';
+  const G = story ? { top:96, mid:800, box:400, name:1076, plaq:1230, ph:170, cmp:1500 } : sq ? { top:34, mid:486, box:290, name:686, plaq:784, ph:140, cmp:0 } : { top:40, mid:556, box:346, name:782, plaq:894, ph:140, cmp:1088 };
+  const dx = W * .1, edge = (y) => W / 2 + dx - 2 * dx * y / H;            // the slanted line between the two sides
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const half = (one) => { x.beginPath(); if (one){ x.moveTo(edge(0), 0); x.lineTo(W, 0); x.lineTo(W, H); x.lineTo(edge(H), H); } else { x.moveTo(0, 0); x.lineTo(edge(0), 0); x.lineTo(edge(H), H); x.lineTo(0, H); } x.closePath(); };
+  const base = L ? '#ffffff' : '#030812';
+  // two coloured sides
+  [[true, c1, i1], [false, c2, i2]].forEach(([one, c, im]) => {
+    x.save(); half(one); x.clip();
+    const cx = one ? W * .8 : W * .2, g = x.createRadialGradient(cx, G.mid, 40, cx, G.mid, H * .72);
+    if (L){ g.addColorStop(0, mixC(c, base, .45)); g.addColorStop(.5, mixC(c, base, .74)); g.addColorStop(1, mixC(c, base, .9)); } else { g.addColorStop(0, mixC(c, base, .3)); g.addColorStop(.42, mixC(c, base, .68)); g.addColorStop(1, mixC(c, base, .94)); }
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    // speed stripes, parallel to the dividing line
+    for (let i = 0; i < 26; i++){ const X = rnd() * W * 1.3 - W * .15, w = 2 + rnd() * rnd() * 60, y0 = rnd() * H * .7, h = H * (.2 + rnd() * .4), k = 2 * dx / H; const sg = x.createLinearGradient(0, y0, 0, y0 + h); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(.5, `rgba(255,255,255,${L ? .28 : .055})`); sg.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = sg; x.beginPath(); x.moveTo(X, y0); x.lineTo(X + w, y0); x.lineTo(X + w - k * h, y0 + h); x.lineTo(X - k * h, y0 + h); x.fill(); }
+    if (im){ x.globalAlpha = L ? .1 : .07; fit(x, im, one ? W * .98 : W * .02, G.mid + H * .06, W * .98); }
+    x.restore();
+  });
+  // dark top so the title stays readable
+  const tg = x.createLinearGradient(0, 0, 0, G.top + 330); tg.addColorStop(0, L ? 'rgba(255,255,255,.88)' : 'rgba(2,7,14,.82)'); tg.addColorStop(.6, L ? 'rgba(255,255,255,.55)' : 'rgba(2,7,14,.5)'); tg.addColorStop(1, L ? 'rgba(255,255,255,0)' : 'rgba(2,7,14,0)'); x.fillStyle = tg; x.fillRect(0, 0, W, G.top + 330);
+  // floodlights
+  x.save(); x.globalCompositeOperation = L ? 'source-over' : 'lighter';
+  [[W * .07, 1], [W * .93, -1]].forEach(([lx, d]) => {
+    const b = x.createLinearGradient(lx, 0, lx + d * W * .42, H * .62); b.addColorStop(0, L ? 'rgba(255,255,255,.75)' : 'rgba(255,246,214,.30)'); b.addColorStop(1, 'rgba(255,246,214,0)'); x.fillStyle = b;
+    x.beginPath(); x.moveTo(lx - 40, 40); x.lineTo(lx + 40, 40); x.lineTo(lx + d * W * .72, H * .66); x.lineTo(lx + d * W * .18, H * .66); x.fill();
+    for (let r = 0; r < 2; r++) for (let i = -2; i <= 2; i++){ const X = lx + d * 26 + i * 27, Y = 66 + r * 27, q = x.createRadialGradient(X, Y, 1, X, Y, 13); q.addColorStop(0, L ? 'rgba(245,201,92,.95)' : 'rgba(255,255,255,.95)'); q.addColorStop(.35, 'rgba(255,236,180,.6)'); q.addColorStop(1, 'rgba(255,236,180,0)'); x.fillStyle = q; x.beginPath(); x.arc(X, Y, 13, 0, 7); x.fill(); }
+  }); x.restore();
+  // pitch in perspective
+  const py = story ? H * .74 : H * .7; x.save(); const pg = x.createLinearGradient(0, py, 0, H); pg.addColorStop(0, L ? 'rgba(255,255,255,0)' : 'rgba(2,8,16,0)'); pg.addColorStop(.35, L ? 'rgba(255,255,255,.6)' : 'rgba(2,8,16,.72)'); pg.addColorStop(1, L ? 'rgba(255,255,255,.92)' : 'rgba(2,8,16,.96)'); x.fillStyle = pg; x.fillRect(0, py, W, H - py);
+  x.strokeStyle = L ? 'rgba(16,60,70,.10)' : 'rgba(255,255,255,.07)'; x.lineWidth = 3; for (let i = -5; i <= 5; i++){ x.beginPath(); x.moveTo(W / 2 + i * 90, py + 30); x.lineTo(W / 2 + i * 260, H); x.stroke(); }
+  x.beginPath(); x.ellipse(W / 2, H * .95, W * .44, H * .075, 0, 0, Math.PI * 2); x.stroke(); x.restore();
+  // golden lightning between the sides
+  const bolt = (y0, y1) => { x.beginPath(); const n = 9; for (let i = 0; i <= n; i++){ const y = y0 + (y1 - y0) * i / n, o = i === 0 || i === n ? 0 : (i % 2 ? 1 : -1) * (12 + rnd() * 20); i ? x.lineTo(edge(y) + o, y) : x.moveTo(edge(y), y); }
+    x.lineJoin = 'miter'; x.shadowColor = '#f5c95c'; x.shadowBlur = 44; x.strokeStyle = 'rgba(245,201,92,.55)'; x.lineWidth = 13; x.stroke(); x.shadowBlur = 16; x.strokeStyle = L ? '#d79a22' : '#fff4cf'; x.lineWidth = 4.5; x.stroke(); x.shadowBlur = 0; x.shadowColor = 'transparent'; };
+  x.save(); bolt(G.top + 290, G.mid - 96); bolt(G.mid + 96, G.plaq - 14); x.restore();
+  // sparks
+  x.save(); for (let i = 0; i < 130; i++){ const a = rnd() * 6.283, d = 60 + rnd() * W * .52, X = W / 2 + Math.cos(a) * d, Y = G.mid + Math.sin(a) * d * 1.15, r = .8 + rnd() * rnd() * 5; x.fillStyle = `rgba(${L ? '190,130,20' : '255,214,120'},${.15 + rnd() * .6})`; x.shadowColor = '#f5c95c'; x.shadowBlur = r * 4; x.beginPath(); x.arc(X, Y, r, 0, 7); x.fill(); } x.restore();
+  // team crests
+  const crest = (im, n, X, c) => {
+    const R = G.box / 2, hl = x.createRadialGradient(X, G.mid, R * .5, X, G.mid, R * 1.55); hl.addColorStop(0, mixC(c, '#ffffff', .35, L ? .8 : .7)); hl.addColorStop(1, mixC(c, '#ffffff', .2, 0)); x.fillStyle = hl; x.beginPath(); x.arc(X, G.mid, R * 1.55, 0, 7); x.fill();
+    x.save(); x.lineCap = 'round'; x.strokeStyle = gold(x, G.mid - R, G.mid + R); x.lineWidth = 5; [[-.9, .9], [2.24, 4.04]].forEach(([a, b]) => { x.beginPath(); x.arc(X, G.mid, R + 24, a, b); x.stroke(); }); x.strokeStyle = L ? mixC(c, '#000000', .1) : mixC(c, '#ffffff', .45); x.lineWidth = 3; [[1.15, 2], [4.3, 5.15]].forEach(([a, b]) => { x.beginPath(); x.arc(X, G.mid, R + 24, a, b); x.stroke(); }); x.restore();
+    x.save(); x.shadowColor = L ? 'rgba(16,40,60,.4)' : 'rgba(0,0,0,.75)'; x.shadowBlur = 46; x.shadowOffsetY = 22; if (im) fit(x, im, X, G.mid, G.box); x.restore(); if (!im) circleImg(x, null, X, G.mid, R * .94, true, initials(String(n).replace(/^ال/, '')));
+  };
+  const X1 = W * .765, X2 = W * .235; crest(i1, v.t1, X1, c1); crest(i2, v.t2, X2, c2);
+  // slanted name plates
+  const plate = (n, X, c) => { const w = W * .4, h = story ? 104 : 88, s = 18, Y = G.name - h / 2; x.save(); x.beginPath(); x.moveTo(X - w / 2 + s, Y); x.lineTo(X + w / 2 + s, Y); x.lineTo(X + w / 2 - s, Y + h); x.lineTo(X - w / 2 - s, Y + h); x.closePath(); const g = x.createLinearGradient(X - w / 2, 0, X + w / 2, 0); g.addColorStop(0, mixC(c, '#020812', .62)); g.addColorStop(.5, mixC(c, '#020812', .3)); g.addColorStop(1, mixC(c, '#020812', .62)); x.shadowColor = PAL.shadow; x.shadowBlur = 26; x.shadowOffsetY = 10; x.fillStyle = g; x.fill(); x.shadowColor = 'transparent'; x.strokeStyle = gold(x, Y, Y + h); x.lineWidth = 3; x.stroke(); x.restore(); fitTxt(x, n, X, G.name + (story ? 22 : 19), w - 60, story ? 62 : 54, 900, '#ffffff', { blur:10 }); };
+  plate(v.t1, X1 - 14, c1); plate(v.t2, X2 + 14, c2);
+  // VS medal
+  const hexa = (r) => { x.beginPath(); for (let i = 0; i < 6; i++){ const a = Math.PI / 3 * i - Math.PI / 2; x[i ? 'lineTo' : 'moveTo'](W / 2 + Math.cos(a) * r, G.mid + Math.sin(a) * r); } x.closePath(); };
+  const vr = story ? 112 : 96; x.save(); x.shadowColor = 'rgba(245,201,92,.8)'; x.shadowBlur = 50; hexa(vr); x.fillStyle = gold(x, G.mid - vr, G.mid + vr); x.fill(); x.shadowBlur = 0; hexa(vr - 9); const vg = x.createLinearGradient(0, G.mid - vr, 0, G.mid + vr); vg.addColorStop(0, '#14304c'); vg.addColorStop(1, '#030a14'); x.fillStyle = vg; x.fill(); hexa(vr - 17); x.strokeStyle = 'rgba(245,201,92,.4)'; x.lineWidth = 2; x.stroke();
+  x.transform(1, 0, -.18, 1, G.mid * .18, 0); const vsz = story ? 108 : 92, yy = G.mid + vsz * .35, pv = PAL; PAL = PAL_DARK; txt(x, 'VS', W / 2, yy, `700 ${vsz}px "Chakra Petch"`, gold(x, yy - vsz * .7, yy), { blur:20, dir:'ltr' }); PAL = pv; x.restore();
+  // title
+  fit(x, lg, W / 2, G.top + (story ? 62 : 46), story ? 128 : 96);
+  const ty = G.top + (story ? 184 : 140); txt(x, S.tour || 'دوري مرتقى الاحترافي', W / 2, ty, `900 ${story ? 38 : 32}px Tajawal`, PAL.fg); fitTxt(x, v.head || 'المباراة القادمة', W / 2, ty + (story ? 104 : 84), W - 220, story ? 100 : 82, 900, gold(x, ty + 20, ty + (story ? 110 : 90)), { blur:30 });
+  // date board
+  const d = new Date(v.day + 'T' + (v.time || '00:00')), ok = v.day && !isNaN(d), cells = ok ? [['اليوم', d.toLocaleDateString(DLOC, { weekday:'long' })], ['التاريخ', d.toLocaleDateString(DLOC, { day:'numeric', month:'long' })], ['الوقت', v.time ? timeOf(d) : 'يُحدد لاحقًا']] : [['الموعد', 'يُحدد لاحقًا']];
+  const bw = W - 170, bx = 85, by = G.plaq, bh = G.ph; x.save(); x.shadowColor = PAL.shadow; x.shadowBlur = 34; x.shadowOffsetY = 14; rr(x, bx, by, bw, bh, 30); const bg = x.createLinearGradient(0, by, 0, by + bh); if (L){ bg.addColorStop(0, '#ffffff'); bg.addColorStop(1, '#f1f7f6'); } else { bg.addColorStop(0, '#12304c'); bg.addColorStop(1, '#061322'); } x.fillStyle = bg; x.fill(); x.shadowColor = 'transparent'; x.strokeStyle = gold(x, by, by + bh); x.lineWidth = 4; x.stroke(); x.restore();
+  cells.forEach((c, i) => { const cw = bw / cells.length, X = bx + bw - cw * (i + .5); txt(x, c[0], X, by + bh * .34, `800 ${story ? 28 : 24}px Tajawal`, PAL.sub, { shadow:false }); fitTxt(x, c[1], X, by + bh * .75, cw - 36, story ? 54 : 46, 900, i === 1 || cells.length === 1 ? gold(x, by + bh * .4, by + bh * .78) : PAL.fg, { shadow:false }); if (i){ x.fillStyle = L ? 'rgba(183,133,22,.4)' : 'rgba(245,201,92,.35)'; x.fillRect(bx + bw - cw * i - 1, by + bh * .2, 2, bh * .6); } });
+  if (v.venue){ if (story) fitTxt(x, '📍 ' + v.venue, W / 2, by + bh + 58, W - 240, 34, 800, PAL.fg); else fitTxt(x, '📍 ' + v.venue, W / 2, by + bh + (sq ? 42 : 38), W - 240, 28, 800, PAL.fg, { shadow:false }); }
+  // side by side numbers
+  if (G.cmp && v.cmp){
+    const st = standings(), ps = playerStats(), row = (n) => { const r = st.find(q => q.team === n) || { pts:0, w:0, gf:0 }, p = ps.filter(q => q.team === n && q.g > 0).sort((a, b) => b.g - a.g)[0]; return { r, p }; }, a = row(v.t1), b = row(v.t2);
+    const short = (p) => p ? p.name.split(/\s+/)[0] + ' ' + p.name.split(/\s+/).slice(-1)[0] + ' (' + p.g + ')' : '—';
+    const rows = [['النقاط', a.r.pts, b.r.pts], ['الأهداف', a.r.gf, b.r.gf], ['الهدّاف', short(a.p), short(b.p)]], rh = story ? 92 : 60, y0 = G.cmp + (v.venue && !story ? 6 : 0);
+    rows.forEach((q, i) => { const y = y0 + i * rh, h = rh - 12, n = typeof q[1] === 'number'; x.fillStyle = L ? 'rgba(255,255,255,.75)' : 'rgba(6,20,36,.72)'; rr(x, 85, y, W - 170, h, 16); x.fill();
+      if (n){ const mx = Math.max(q[1], q[2], 1), bar = W * .24; [[W / 2 + 120, q[1] / mx, c1, 1], [W / 2 - 120, q[2] / mx, c2, -1]].forEach(([s, k, c, d2]) => { x.fillStyle = PAL.panel; rr(x, d2 > 0 ? s : s - bar, y + h / 2 - 5, bar, 10, 5); x.fill(); if (k > 0){ x.fillStyle = c; const w = Math.max(12, bar * k); rr(x, d2 > 0 ? s : s - w, y + h / 2 - 5, w, 10, 5); x.fill(); } }); }
+      const z = story ? 34 : 26, ym = y + h / 2 + z * .34; txt(x, q[0], W / 2, ym, `900 ${z - 2}px Tajawal`, L ? '#9a6d12' : '#f5c95c', { shadow:false });
+      if (n){ const zz = story ? 46 : 36; txt(x, String(q[1]), W - 130, y + h / 2 + zz * .35, `700 ${zz}px "Chakra Petch"`, PAL.fg, { shadow:false }); txt(x, String(q[2]), 130, y + h / 2 + zz * .35, `700 ${zz}px "Chakra Petch"`, PAL.fg, { shadow:false }); }
+      else { fitTxt(x, q[1], W * .755, ym, W * .34, z, 800, PAL.fg, { shadow:false }); fitTxt(x, q[2], W * .245, ym, W * .34, z, 800, PAL.fg, { shadow:false }); } });
+  }
+  x.strokeStyle = L ? 'rgba(183,133,22,.6)' : 'rgba(245,201,92,.5)'; x.lineWidth = 3; rr(x, 24, 24, W - 48, H - 48, 34); x.stroke();
+  txt(x, 'دوري مرتقى • ' + siteLabel(S.site), W / 2, H - 46, '800 24px Tajawal', PAL.faint, { shadow:false });
+}
+
 async function drawDesign(){
+  const my = S.drawN = (S.drawN || 0) + 1;
   const c = $('#cv'); if (!c) return;
   const [W, H] = FMT[S.fmt]; c.width = W; c.height = H;
   const x = c.getContext('2d');
@@ -1034,6 +1140,7 @@ async function drawDesign(){
   const tall = H / W, cy = (f) => H * f;
   const ps = playerStats(), st = standings();
   const T = S.tpl;
+  if (T === 'vs'){ const t = document.createElement('canvas'); t.width = W; t.height = H; await drawVs(t.getContext('2d'), W, H); if (my === S.drawN) x.drawImage(t, 0, 0); return; }
   if (T === 'scorer' || T === 'best' || T === 'player'){
     let p, title, big, unit;
     if (T === 'scorer'){ p = ps.filter(q => q.g > 0).sort((a, b) => b.g - a.g)[0]; title = 'هدّاف البطولة'; big = p && p.g; unit = 'هدف'; }
@@ -1095,23 +1202,20 @@ async function drawDesign(){
     }
     return footer(x, W, H);
   }
-  if (T === 'vs' || T === 'result'){
+  if (T === 'result'){
     let t1, t2, line1, line2, m = null;
-    if (T === 'vs'){ t1 = $('#d-v1').value; t2 = $('#d-v2').value; const d = new Date($('#d-vd').value); line1 = isNaN(d) ? '' : dateKey(d); line2 = isNaN(d) ? '' : timeOf(d);
-      const f = S.fixtures.find(y => y.id === S.dzFixture); if (f && f.noTime && f.id === S.dzFixture && localDT(f.date) === $('#d-vd').value) line2 = ''; if (f && f.venue) line2 += (line2 ? ' • ' : '') + f.venue; }
-    else { m = S.matches.find(y => y.id === ($('#d-m') || {}).value) || matchesF()[0]; if (!m){ bgLux(x, W, H); txt(x, 'لا توجد مباريات', W / 2, H / 2, '800 44px Tajawal', PAL.fg); return; } t1 = m.t1; t2 = m.t2; line1 = dateKey(m.date); line2 = m.tournament || ''; }
-    bgLux(x, W, H, T === 'vs' ? 'rgba(245,201,92,' : null);
-    await header(x, W, 40, T === 'vs' ? 'مواجهة قادمة' : (m.status === 'finished' ? 'النتيجة النهائية' : 'مباشر الآن'), T === 'vs' ? (S.tour || '') : '');
-    const midY = tall > 1.5 ? H * .42 : H * .5, box = Math.min(330, W * .3);
+    { m = S.matches.find(y => y.id === ($('#d-m') || {}).value) || matchesF()[0]; if (!m){ bgLux(x, W, H); txt(x, 'لا توجد مباريات', W / 2, H / 2, '800 44px Tajawal', PAL.fg); return; } t1 = m.t1; t2 = m.t2; line1 = dateKey(m.date); line2 = m.tournament || ''; }
+    bgLux(x, W, H, null);
+    await header(x, W, 40, m.status === 'finished' ? 'النتيجة النهائية' : 'مباشر الآن', '');
+    const midY = tall > 1.5 ? H * .42 : H * .5, box = Math.min(290, W * .27);
     const [i1, i2] = await Promise.all([teamImg(t1), teamImg(t2)]);
     // diagonal split glow
     const c1 = (teamInfo(t1) || {}).color || '#24e7cf', c2 = (teamInfo(t2) || {}).color || '#f5c95c';
-    const g1 = x.createRadialGradient(W * .75, midY, 10, W * .75, midY, 420); g1.addColorStop(0, c1 + '66'); g1.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g1; x.fillRect(0, 0, W, H);
-    const g2 = x.createRadialGradient(W * .25, midY, 10, W * .25, midY, 420); g2.addColorStop(0, c2 + '66'); g2.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g2; x.fillRect(0, 0, W, H);
-    x.save(); x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 40; x.shadowOffsetY = 18; fit(x, i1, W * .74, midY, box); fit(x, i2, W * .26, midY, box); x.restore();
-    txt(x, t1, W * .74, midY + box / 2 + 70, '900 52px Tajawal', PAL.fg, { max:W * .44 }); txt(x, t2, W * .26, midY + box / 2 + 70, '900 52px Tajawal', PAL.fg, { max:W * .44 });
-    if (T === 'vs') txt(x, 'VS', W / 2, midY + 50, '700 150px "Chakra Petch"', gold(x, midY - 80, midY + 50), { blur:40 });
-    else { txt(x, `${m.s2} - ${m.s1}`, W / 2, midY + 50, '700 140px "Chakra Petch"', PAL.fg, { blur:40, dir:'ltr' });
+    const g1 = x.createRadialGradient(W * .75, midY, 10, W * .75, midY, 420); g1.addColorStop(0, c1 + '66'); g1.addColorStop(1, c1 + '00'); x.fillStyle = g1; x.fillRect(0, 0, W, H);
+    const g2 = x.createRadialGradient(W * .25, midY, 10, W * .25, midY, 420); g2.addColorStop(0, c2 + '66'); g2.addColorStop(1, c2 + '00'); x.fillStyle = g2; x.fillRect(0, 0, W, H);
+    x.save(); x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 40; x.shadowOffsetY = 18; fit(x, i1, W * .8, midY, box); fit(x, i2, W * .2, midY, box); x.restore();
+    txt(x, t1, W * .8, midY + box / 2 + 70, '900 52px Tajawal', PAL.fg, { max:W * .34 }); txt(x, t2, W * .2, midY + box / 2 + 70, '900 52px Tajawal', PAL.fg, { max:W * .34 });
+    { txt(x, `${m.s2} - ${m.s1}`, W / 2, midY + 50, '700 124px "Chakra Petch"', PAL.fg, { blur:40, dir:'ltr' });
       if (m.pens) txt(x, `ترجيح ${m.pens[0]} - ${m.pens[1]}`, W / 2, midY + 110, '800 32px Tajawal', '#f5c95c'); }
     let y = midY + box / 2 + 160;
     txt(x, line1, W / 2, y, '800 40px Tajawal', '#f5c95c'); y += 54; if (line2) txt(x, line2, W / 2, y, '700 32px Tajawal', PAL.sub);
