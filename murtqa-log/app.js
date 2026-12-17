@@ -142,6 +142,9 @@ function ledger(team){
     const me = m.t1 === team ? 1 : 2, a = me === 1 ? m.s1 : m.s2, b = me === 1 ? m.s2 : m.s1, op = me === 1 ? m.t2 : m.t1;
     L.push(a > b ? { t:m.date, txt:`🏆 فوز على ${op}`, a:+e.win } : a < b ? { t:m.date, txt:`❌ خسارة من ${op}`, a:-e.loss } : { t:m.date, txt:`🤝 تعادل مع ${op}`, a:+e.draw });
     [['yellow', '🟨 كرت أصفر'], ['red', '🟥 كرت أحمر'], ['blue', '🟦 كرت أزرق']].forEach(([k, n]) => (m.events || []).filter(x => x.type === k && (x.team === 2 ? 2 : 1) === me).forEach(x => { if (+e[k]) L.push({ t:m.date, txt:`${n}${x.player ? ' — ' + x.player : ''} (ضد ${op})`, a:-e[k] }); }));
+    const mine = (m.events || []).filter(x => (x.team === 2 ? 2 : 1) === me), gl = mine.filter(x => x.type === 'goal').reduce((s, x) => s + (x.pts > 1 ? x.pts : 1), 0);
+    if (+e.goal && gl) L.push({ t:m.date, txt:`⚽ مكافأة ${gl} ${gl > 1 ? 'أهداف' : 'هدف'} (ضد ${op})`, a:+e.goal * gl });
+    if (+e.clean && !mine.some(x => ['yellow', 'red', 'blue'].includes(x.type))) L.push({ t:m.date, txt:`🕊️ مكافأة اللعب النظيف (ضد ${op})`, a:+e.clean });
   });
   transfers().forEach(t => { if (!t.price) return;
     if (t.to === team) L.push({ t:t.t, txt:`🔁 استعارة ${t.player} من ${t.from || NOTEAM}`, a:-t.price });
@@ -150,7 +153,7 @@ function ledger(team){
   return L.sort((x, y) => String(x.t).localeCompare(String(y.t)));
 }
 const balance = (team) => ledger(team).reduce((s, x) => s + (+x.a || 0), 0);
-const ecoRules = () => { const e = eco(); return `البداية ${money(e.start)} • الفوز +${money(e.win)} • التعادل +${money(e.draw)} • الخسارة -${money(e.loss)} • 🟨 -${money(e.yellow)} • 🟥 -${money(e.red)}${game().blue !== false ? ` • 🟦 -${money(e.blue)}` : ''}`; };
+const ecoRules = () => { const e = eco(); return `البداية ${money(e.start)} • الفوز +${money(e.win)} • التعادل +${money(e.draw)} • الخسارة -${money(e.loss)} • 🟨 -${money(e.yellow)} • 🟥 -${money(e.red)}${game().blue !== false ? ` • 🟦 -${money(e.blue)}` : ''}${+e.goal ? ` • ⚽ +${money(e.goal)} لكل هدف` : ''}${+e.clean ? ` • 🕊️ +${money(e.clean)} بدون كروت` : ''}`; };
 
 function vBank(){
   const list = teamNames().map(n => ({ n, b:balance(n) })).sort((a, b) => b.b - a.b), max = Math.max(1, ...list.map(x => x.b));
@@ -165,12 +168,13 @@ function openBank(n){
     <div class="bigamt ${run < 0 ? 'neg' : ''}"><bdi dir="ltr">${money(run)}</bdi></div>
     <div class="tblwrap"><table class="tbl"><thead><tr><th style="text-align:right">الحركة</th><th>التاريخ</th><th>المبلغ</th><th>الرصيد بعدها</th>${can('manager') ? '<th></th>' : ''}</tr></thead><tbody>
       ${L.slice().reverse().map(x => `<tr><td class="nm">${esc(x.txt)}</td><td>${x.t ? esc(new Date(x.t).toLocaleDateString(DLOC)) : '—'}</td><td class="${x.a < 0 ? 'neg' : 'pos'}">${signed(x.a)}</td><td><bdi dir="ltr">${money(x.run)}</bdi></td>${can('manager') ? `<td>${x.adj ? `<button class="x" data-xa="${esc(x.adj)}" title="حذف التعديل">🗑</button>` : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>
-    ${can('manager') ? `<div class="card-box" style="margin-top:14px"><h4>✍️ إضافة أو خصم من الرصيد</h4><div class="row"><input id="aj-a" type="number" min="1" placeholder="المبلغ" style="width:130px"><input id="aj-n" placeholder="السبب (اختياري)" style="flex:1;min-width:150px"><button class="btn teal" id="aj-p">➕ إضافة</button><button class="btn red" id="aj-m">➖ خصم</button></div></div>` : ''}
+    ${can('manager') ? `<div class="card-box" style="margin-top:14px"><h4>✍️ إضافة أو خصم من الرصيد</h4><div class="row"><input id="aj-a" type="number" min="1" placeholder="المبلغ" style="width:130px"><input id="aj-n" placeholder="السبب (اختياري)" style="flex:1;min-width:150px"><button class="btn teal" id="aj-p">➕ إضافة</button><button class="btn red" id="aj-m">➖ خصم</button></div>${+eco().duty ? `<button class="pill" id="aj-duty" style="margin-top:8px">🧹 خصم عدم أداء المهمة (${money(eco().duty)})</button>` : ''}</div>` : ''}
     <div class="acts"><span></span><button class="btn" data-close>رجوع</button></div>`);
   if (!can('manager')) return;
   const adj = async (sg) => { const v = Math.round(+$('#aj-a', sh).value); if (!(v > 0)){ toast('اكتب المبلغ'); return; } const note = $('#aj-n', sh).value.trim();
     if (await trySave(c => { (c.adj = c.adj || []).push({ id:'j' + Date.now(), t:new Date().toISOString(), team:n, amount:sg * v, note }); }, `balance ${n} ${sg * v}`)){ render(); openBank(n); } };
   $('#aj-p', sh).onclick = () => adj(1); $('#aj-m', sh).onclick = () => adj(-1);
+  const du = $('#aj-duty', sh); if (du) du.onclick = () => { $('#aj-a', sh).value = eco().duty; $('#aj-n', sh).value = '🧹 عدم أداء مهمة المجموعة'; adj(-1); };
   $$('[data-xa]', sh).forEach(b => b.onclick = async () => { if (await trySave(c => { c.adj = (c.adj || []).filter(a => a.id !== b.dataset.xa); }, 'delete balance edit ' + n, '✓ تم الحذف')){ render(); openBank(n); } });
 }
 
@@ -858,9 +862,10 @@ async function vAdmin(){
     const E = eco(), Gm = game();
     html += `<div class="card-box"><h4>⏱️ إعدادات المباراة</h4><div class="row"><label>مدة الشوط (دقيقة) <input id="g-half" type="number" min="1" max="90" value="${Gm.half || 12}" style="width:80px"></label><span class="note" id="g-tot">المباراة كاملة ${(Gm.half || 12) * 2} دقيقة (شوطان)</span></div>
       <div class="opts">${[['cards', '🎴 الكروت المساعدة (إضافة لاعب، x2، الجوكر...)'], ['blue', '🟦 الكرت الأزرق'], ['var', '🖥️ تقنية VAR'], ['pens', '🥅 ركلات الترجيح']].map(([k, l]) => `<label class="row"><input type="checkbox" id="g-${k}" ${Gm[k] !== false ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><label>⛔ إيقاف بعد <input id="g-sy" type="number" min="0" max="9" value="${Gm.suspY != null ? Gm.suspY : 2}" style="width:60px"> بطاقات صفراء</label><label>والأحمر يوقف <input id="g-sr" type="number" min="0" max="9" value="${Gm.suspR != null ? Gm.suspR : 1}" style="width:60px"> مباراة</label><span class="note">(0 = بدون إيقاف)</span></div>
       <p class="note">تنطبق على المباريات التي تبدأ بعد الحفظ. أثناء المباراة يقدر المشغّل يعدّل الوقت من زر ⏱️ الوقت.</p><button class="btn gold" id="g-save">حفظ إعدادات المباراة</button></div>
     <div class="card-box"><h4>💰 نظام الأرصدة</h4><label class="row" style="margin-bottom:10px"><input type="checkbox" id="k-on" ${E.on ? 'checked' : ''}> تشغيل الأرصدة والانتقالات في هذا الرابط</label>
-      <div class="grid4">${[['start', 'رصيد البداية'], ['win', 'الفوز (زيادة)'], ['draw', 'التعادل (زيادة)'], ['loss', 'الخسارة (خصم)'], ['yellow', '🟨 أصفر (خصم)'], ['red', '🟥 أحمر (خصم)'], ['blue', '🟦 أزرق (خصم)']].map(([k, l]) => `<div class="fld"><label>${l}</label><input id="k-${k}" type="number" min="0" value="${+E[k] || 0}"></div>`).join('')}</div>
+      <div class="grid4">${[['start', 'رصيد البداية'], ['win', 'الفوز (زيادة)'], ['draw', 'التعادل (زيادة)'], ['loss', 'الخسارة (خصم)'], ['yellow', '🟨 أصفر (خصم)'], ['red', '🟥 أحمر (خصم)'], ['blue', '🟦 أزرق (خصم)'], ['goal', '⚽ مكافأة كل هدف'], ['clean', '🕊️ مكافأة بدون كروت'], ['duty', '🧹 خصم عدم أداء المهمة']].map(([k, l]) => `<div class="fld"><label>${l}</label><input id="k-${k}" type="number" min="0" value="${+E[k] || 0}"></div>`).join('')}</div>
       <p class="note">الأرصدة تُحسب تلقائيًا من المباريات المنتهية، وتغيير الأرقام هنا يعيد حساب المباريات السابقة أيضًا.</p><button class="btn gold" id="k-save">حفظ نظام الأرصدة</button></div>
     <div class="card-box"><h4>🔐 الرموز السرية</h4><p class="note">رمزك الرئيسي (DELETE_PIN في Vercel) يعمل دائمًا كمسؤول نظام ولا يُقفل الحساب. الرموز هنا تُحفظ مشفّرة ولا يمكن عرضها بعد الحفظ.</p>
       <div id="codes-st" class="note">...</div>
@@ -891,8 +896,8 @@ async function vAdmin(){
     try{ await api('admin', { method:'POST', body:{ op:'code', role:b.dataset.clear, code:'' } }); toast('✓ تم'); loadCodes(); }catch(e){ toast(e.message); }
   });
   $('#g-half').oninput = () => { $('#g-tot').textContent = `المباراة كاملة ${(+$('#g-half').value || 0) * 2} دقيقة (شوطان)`; };
-  $('#g-save').onclick = async () => { const h = Math.round(+$('#g-half').value); if (!(h >= 1 && h <= 90)){ toast('مدة الشوط من 1 إلى 90 دقيقة'); return; } const g = { half:h }; ['cards','blue','var','pens'].forEach(k => { g[k] = $('#g-' + k).checked; }); await trySave(c => { c.game = g; }, `match settings: ${h} min`, '✓ تم حفظ إعدادات المباراة'); };
-  $('#k-save').onclick = async () => { const e = { on:$('#k-on').checked }; ['start','win','draw','loss','yellow','red','blue'].forEach(k => { e[k] = Math.max(0, Math.round(+$('#k-' + k).value || 0)); }); if (await trySave(c => { c.eco = e; }, 'balance settings', '✓ تم حفظ نظام الأرصدة')) renderTabs(); };
+  $('#g-save').onclick = async () => { const h = Math.round(+$('#g-half').value); if (!(h >= 1 && h <= 90)){ toast('مدة الشوط من 1 إلى 90 دقيقة'); return; } const g = { half:h }; ['cards','blue','var','pens'].forEach(k => { g[k] = $('#g-' + k).checked; }); g.suspY = Math.max(0, Math.round(+$('#g-sy').value || 0)); g.suspR = Math.max(0, Math.round(+$('#g-sr').value || 0)); await trySave(c => { c.game = g; }, `match settings: ${h} min`, '✓ تم حفظ إعدادات المباراة'); };
+  $('#k-save').onclick = async () => { const e = { on:$('#k-on').checked }; ['start','win','draw','loss','yellow','red','blue','goal','clean','duty'].forEach(k => { e[k] = Math.max(0, Math.round(+$('#k-' + k).value || 0)); }); if (await trySave(c => { c.eco = e; }, 'balance settings', '✓ تم حفظ نظام الأرصدة')) renderTabs(); };
   $('#p-save').onclick = async () => {
     const cfg = JSON.parse(JSON.stringify(S.cfg)); cfg.points = { w:+$('#pw').value || 0, d:+$('#pd').value || 0, l:+$('#pl').value || 0 };
     try{ const j = await api('config', { method:'PUT', body:{ site:S.site, cfg, note:'points' } }); S.cfg = j.cfg; toast('✓ تم حفظ نظام النقاط'); }catch(e){ toast(e.message); }
@@ -1566,6 +1571,279 @@ applyTheme(document.documentElement.classList.contains('light') ? 'light' : 'dar
 $('#theme-btn').onclick = () => applyTheme(document.documentElement.classList.contains('light') ? 'dark' : 'light', true);
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => { let saved = null; try{ saved = localStorage.getItem('mlog-theme'); }catch(err){} if (!saved) applyTheme(e.matches ? 'light' : 'dark'); });
 
+
+/* ================= extras: suspensions, schedule, votes, auctions, bulk photos, ready designs, video ================= */
+const suspList = () => (S.cfg && S.cfg.suspended) || [];
+const warnList = () => (S.cfg && S.cfg.cardWarn) || [];
+const suspOf = (n) => suspList().find(x => x.name === n);
+const fxText = (id) => { const f = id && S.fixtures.find(x => x.id === id); return f ? `${f.t1} × ${f.t2} — ${dateKey(f.date)}` : 'المباراة القادمة للفريق'; };
+
+/* ---- after every view: suspension badges + the vote banner ---- */
+const _render = render;
+render = function(){
+  _render();
+  try{ $$('#view [data-pl], #sheet [data-pl]').forEach(b => { if (suspOf(b.dataset.pl) && !b.querySelector('.susp')) b.insertAdjacentHTML('beforeend', '<span class="susp">⛔ موقوف</span>'); }); }catch(e){}
+  voteBar();
+};
+
+/* ---- fixtures: who is suspended + league schedule generator ---- */
+const _vFixtures = vFixtures;
+vFixtures = function(){
+  _vFixtures();
+  const s = suspList(), w = warnList();
+  if (s.length || w.length) $('#view').insertAdjacentHTML('afterbegin', `<div class="card-box sus-box">${s.length ? `<h4>⛔ موقوفون عن مباراة فريقهم القادمة</h4>${s.map(x => `<div class="row"><b>${esc(x.name)}</b><span class="note">${esc(x.team)} • ${esc(x.why)}${x.left > 1 ? ` • ${x.left} مباريات` : ''}</span></div>`).join('')}` : ''}
+    ${w.length ? `<h4 style="margin-top:${s.length ? 12 : 0}px">⚠️ عليهم إنذار (البطاقة القادمة = إيقاف)</h4><div class="note">${w.map(x => esc(x.name) + ' (' + esc(x.team) + ')').join(' • ')}</div>` : ''}</div>`);
+  const af = $('#add-f'); if (af && !$('#gen-f')){ af.insertAdjacentHTML('beforebegin', '<button class="btn sm" id="gen-f">🗓️ جدول الدوري</button>'); $('#gen-f').onclick = genSchedule; }
+};
+function genSchedule(){
+  const names = teamNames().filter(n => !(teamInfo(n) || {}).custom), next = new Date(); next.setDate(next.getDate() + ((4 - next.getDay() + 7) % 7));
+  const sh = sheet(`<div class="sh-top"><h2 style="margin:0">🗓️ إنشاء جدول الدوري</h2><button class="x" data-close>✕</button></div>
+    <p class="note" style="margin-top:0">كل فريق يلعب مع كل الفرق. تتوزع المهام على المجموعات بالدور كل جولة.</p>
+    <div class="fld"><label>الفرق</label><div class="opts">${names.map(n => `<label class="row"><input type="checkbox" data-gt="${esc(n)}" checked> ${esc(n)}</label>`).join('')}</div></div>
+    <div class="grid2"><div class="fld"><label>تاريخ أول جولة</label><input type="date" id="g-d" value="${dateOnly(next)}"></div><div class="fld"><label>كل كم يوم جولة</label><input id="g-e" type="number" min="1" value="7"></div></div>
+    <div class="grid2"><div class="fld"><label>أوقات المباريات في اليوم</label><input id="g-t" value="16:00، 16:30" dir="ltr"></div><div class="fld"><label>البطولة</label><input id="g-tour" value="دوري مرتقى الاحترافي"></div></div>
+    <label class="row"><input type="checkbox" id="g-2"> ذهاب وإياب (دورين)</label>
+    <label class="row"><input type="checkbox" id="g-du" checked> توزيع المهام:</label><input id="g-dn" value="${DUTIES.join('، ')}">
+    <label class="row"><input type="checkbox" id="g-rp"> احذف المواعيد القادمة الحالية واستبدلها</label>
+    <div id="g-prev" class="raw" style="margin-top:10px;max-height:260px;overflow:auto"></div>
+    <div class="acts"><button class="btn gold" id="g-ok">💾 حفظ الجدول</button><button class="btn" data-close>إلغاء</button></div>`);
+  const build = () => {
+    const T = $$('[data-gt]', sh).filter(i => i.checked).map(i => i.dataset.gt); if (T.length < 2) return [];
+    const times = $('#g-t', sh).value.split(/[,،\s]+/).filter(v => /^\d{1,2}:\d{2}$/.test(v)), every = Math.max(1, +$('#g-e', sh).value || 7), duties = $('#g-dn', sh).value.split(/[,،]/).map(v => v.trim()).filter(Boolean);
+    const arr = T.slice(); if (arr.length % 2) arr.push(null);
+    const n = arr.length, rounds = [];
+    for (let r = 0; r < n - 1; r++){ const pr = []; for (let i = 0; i < n / 2; i++){ const a = arr[i], b = arr[n - 1 - i]; if (a && b) pr.push(r % 2 ? [b, a] : [a, b]); } rounds.push(pr); arr.splice(1, 0, arr.pop()); }
+    if ($('#g-2', sh).checked) rounds.push(...rounds.map(pr => pr.map(([a, b]) => [b, a])));
+    const out = []; let day = new Date($('#g-d', sh).value + 'T12:00');
+    rounds.forEach((pr, r) => {
+      const dmap = {}; if ($('#g-du', sh).checked) duties.forEach((d, j) => { dmap[T[(j + r) % T.length]] = d; });
+      pr.forEach(([a, b], i) => {
+        let tm = times[i] || times[times.length - 1] || '16:00'; if (!times[i] && times.length){ const [h, m] = tm.split(':').map(Number), add = (i - times.length + 1) * 30; tm = `${String(h + Math.floor((m + add) / 60)).padStart(2, '0')}:${String((m + add) % 60).padStart(2, '0')}`; }
+        const d = new Date(dateOnly(day) + 'T' + tm.padStart(5, '0')), du = [a, b].filter(t => dmap[t]).map(t => `${t} ${dmap[t]}`);
+        out.push({ id:'f' + (Date.now() + out.length), site:S.site, date:d.toISOString(), noTime:false, t1:a, t2:b, tournament:$('#g-tour', sh).value.trim(), program:'', venue:'', note:[`الجولة ${r + 1}`, `المباراة ${ORD[i] || i + 1}`, du.length ? 'المهام: ' + du.join('، ') : ''].filter(Boolean).join(' • ') });
+      });
+      day = new Date(day.getTime() + every * 864e5);
+    });
+    return out;
+  };
+  const prev = () => { const l = build(); $('#g-prev', sh).innerHTML = l.length ? l.map(f => `<div><span>${esc(f.t1)} × ${esc(f.t2)} <small>${esc(f.note)}</small></span><span>${esc(dateKey(f.date))} ${esc(timeOf(f.date))}</span></div>`).join('') : 'اختر فريقين على الأقل'; };
+  $$('input', sh).forEach(i => { i.oninput = prev; i.onchange = prev; }); prev();
+  $('#g-ok', sh).onclick = async () => { const l = build(); if (!l.length){ toast('اختر فريقين على الأقل'); return; }
+    const played = new Set(S.matches.map(m => m.fixture).filter(Boolean));
+    const keep = $('#g-rp', sh).checked ? S.fixtures.filter(f => (f.site && f.site !== S.site) || played.has(f.id) || fxEnd(f) <= Date.now()) : S.fixtures;
+    closeSheet(); await saveFixtures(keep.concat(l)); };
+}
+
+/* ---- player page: suspension, all matches, share link ---- */
+const _openPlayer = openPlayer;
+openPlayer = function(name, team){
+  _openPlayer(name, team);
+  const sh = $('#sheet2'), s = suspOf(name), w = warnList().find(x => x.name === name);
+  const ms = finished().filter(m => (m.events || []).some(e => e.player === name) || [m.t1, m.t2].includes(team)).slice(0, 12);
+  const info = sh.querySelector('.info');
+  if (info) info.insertAdjacentHTML('afterend', `${s ? `<div class="loan" style="text-align:center">⛔ موقوف عن المباراة القادمة — ${esc(s.why)}</div>` : w ? `<div class="loan" style="text-align:center">⚠️ عليه إنذار: البطاقة الصفراء القادمة تعني إيقاف</div>` : ''}
+    ${ms.length ? `<div class="raw" style="text-align:right;margin-bottom:10px">${ms.map(m => { const me = m.t1 === team ? 1 : 2, a = me === 1 ? m.s1 : m.s2, b = me === 1 ? m.s2 : m.s1, ev = (m.events || []).filter(e => e.player === name).map(e => ICON[e.type] || '•').join(' ');
+      return `<div><span>${a > b ? '🟢' : a < b ? '🔴' : '⚪'} ${esc(m.t1)} ${m.s1}-${m.s2} ${esc(m.t2)} ${ev}</span><span>${esc(new Date(m.date).toLocaleDateString(DLOC))}</span></div>`; }).join('')}</div>` : ''}`);
+  const row = sh.querySelector('.row:last-child'); if (row){ row.insertAdjacentHTML('afterbegin', '<button class="btn teal" id="op-share">🔗 مشاركة</button>');
+    $('#op-share', sh).onclick = () => shareLink((FIXED ? '#player/' : '#' + S.site + '/player/') + encodeURIComponent(team || '') + '/' + encodeURIComponent(name), name); }
+};
+async function shareLink(hash, title){
+  const url = location.origin + location.pathname + location.search.replace(/[?&]standalone=1/, '') + hash;
+  try{ if (navigator.share){ await navigator.share({ title:'دوري مرتقى — ' + title, url }); return; } }catch(e){ return; }
+  try{ await navigator.clipboard.writeText(url); toast('✓ تم نسخ الرابط'); }catch(e){ prompt('انسخ الرابط', url); }
+}
+
+/* ---- audience vote for the man of the match ---- */
+const devId = () => { let d = ''; try{ d = localStorage.getItem('mlog-dev') || ''; if (!d){ d = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('mlog-dev', d); } }catch(e){ d = 'x' + Math.random().toString(36).slice(2, 14); } return d; };
+async function loadVote(){ try{ S.vote = await api('vote?site=' + encodeURIComponent(S.site)); }catch(e){ S.vote = null; } voteBar(); }
+const _load = load;
+load = async function(){ await _load(); loadVote(); };
+function voteBar(){
+  let bar = $('#vote-bar'); if (!bar){ $('#view').insertAdjacentHTML('beforebegin', '<div id="vote-bar"></div>'); bar = $('#vote-bar'); }
+  const v = S.vote && S.vote.open && S.vote.vote;
+  bar.innerHTML = v ? `<button class="vote-bar" id="vb-go"><span>🗳️ التصويت مفتوح: رجل مباراة <b>${esc(v.t1)} × ${esc(v.t2)}</b></span><b class="go">صوّت الآن</b></button>` : '';
+  const b = $('#vb-go'); if (b) b.onclick = openVote;
+}
+async function openVote(){
+  await loadVote(); const j = S.vote || {}, v = j.vote;
+  if (!v){ toast('لا يوجد تصويت مفتوح الآن'); return; }
+  let mine = ''; try{ mine = localStorage.getItem('mlog-voted-' + v.match) || ''; }catch(e){}
+  const res = (c, total) => { const rows = Object.entries(c).sort((a, b) => b[1] - a[1]); return rows.length ? rows.map(([p, n], i) => `<div class="vres ${p === mine ? 'me' : ''}"><span>${i === 0 ? '🏆 ' : ''}${esc(p)}</span><i style="width:${Math.round(n / Math.max(total, 1) * 100)}%"></i><b>${Math.round(n / Math.max(total, 1) * 100)}%</b></div>`).join('') + `<p class="note" style="text-align:center">${total} صوت</p>` : '<p class="note">لا توجد أصوات بعد</p>'; };
+  const players = (t) => ((teamInfo(t) || {}).players || []).filter(p => !suspOf(p.name));
+  const sh = sheet(`<div class="sh-top"><h2 style="margin:0">🗳️ رجل المباراة</h2><button class="x" data-close>✕</button></div>
+    <div class="note" style="text-align:center;margin-bottom:10px">${esc(v.t1)} × ${esc(v.t2)}${j.open ? ` • يُغلق ${esc(new Date(v.until).toLocaleTimeString(LOC, { hour:'numeric', minute:'2-digit' }))}` : ' • انتهى التصويت'}</div>
+    <div id="vt-body">${mine || !j.open ? res(j.counts || {}, j.total || 0) : [v.t1, v.t2].map(t => `<h3 class="row">${logo(t)} ${esc(t)}</h3><div class="players">${players(t).map(p => `<button class="pl" data-vp="${esc(p.name)}">${avatar(p.name, t)}<div class="nm">${esc(p.name)}</div></button>`).join('')}</div>`).join('')}</div>
+    <div class="acts"><button class="btn teal" id="vt-share">🔗 مشاركة رابط التصويت</button><button class="btn" data-close>إغلاق</button></div>`);
+  $('#vt-share', sh).onclick = () => shareLink(FIXED ? '#vote' : '#' + S.site + '/vote', 'تصويت رجل المباراة');
+  $$('[data-vp]', sh).forEach(b => b.onclick = async () => {
+    if (!(await confirmBox('تأكيد التصويت', `تصوت لـ <b>${esc(b.dataset.vp)}</b>؟ ما تقدر تغيّر صوتك بعدين.`, 'صوّت'))) return;
+    let r; try{ r = await api('vote', { method:'POST', body:{ site:S.site, player:b.dataset.vp, dev:devId() } }); }catch(e){ r = e.data || {}; if (!r.counts){ toast(e.message === 'closed' ? 'انتهى التصويت' : 'تعذر التصويت: ' + e.message); return; } }
+    mine = r.mine || b.dataset.vp; try{ localStorage.setItem('mlog-voted-' + v.match, mine); }catch(e){}
+    $('#vt-body', sh).innerHTML = res(r.counts || {}, r.total || 0); toast(r.ok ? '✓ تم تسجيل صوتك' : 'صوتك مسجل من قبل');
+  });
+}
+const _openMatch = openMatch;
+openMatch = function(id){
+  _openMatch(id);
+  const m = S.matches.find(x => x.id === id); if (!m || m.status !== 'finished' || !can('manager')) return;
+  const sh = $('#sheet'), acts = sh.querySelector('.acts'); if (!acts) return;
+  const v = S.vote && S.vote.vote, on = v && v.match === id && S.vote.open;
+  acts.insertAdjacentHTML('beforebegin', `<div class="card-box"><h4>🗳️ تصويت الجمهور لرجل المباراة</h4><div id="mv-res" class="note">...</div>
+    <div class="row" style="margin-top:8px">${on ? '<button class="btn red sm" id="mv-close">⏹ إغلاق التصويت</button>' : `<select id="mv-h"><option value="1">ساعة</option><option value="3" selected>3 ساعات</option><option value="24">يوم كامل</option></select><button class="btn teal sm" id="mv-open">▶ فتح التصويت</button>`}<button class="btn gold sm" id="mv-ok">👑 اعتماد الفائز كرجل المباريات</button></div></div>`);
+  api('vote?site=' + encodeURIComponent(S.site) + '&match=' + encodeURIComponent(id)).then(j => { const rows = Object.entries(j.counts || {}).sort((a, b) => b[1] - a[1]); sh.dataset.win = rows[0] ? rows[0][0] : '';
+    const r = $('#mv-res', sh); if (r) r.innerHTML = rows.length ? rows.slice(0, 5).map(([p, n]) => `${esc(p)}: <b>${n}</b>`).join(' • ') + ` (المجموع ${j.total})` : 'لا توجد أصوات بعد'; }).catch(() => {});
+  const op = $('#mv-open', sh); if (op) op.onclick = async () => { const h = +$('#mv-h', sh).value; if (await trySave(c => { c.vote = { match:id, t1:m.t1, t2:m.t2, until:new Date(Date.now() + h * 3600e3).toISOString() }; }, 'open vote ' + m.t1 + ' x ' + m.t2, '✓ فُتح التصويت — شارك الرابط مع الجمهور')){ await loadVote(); closeSheet(); openMatch(id); shareLink(FIXED ? '#vote' : '#' + S.site + '/vote', 'تصويت رجل المباراة'); } };
+  const cl = $('#mv-close', sh); if (cl) cl.onclick = async () => { if (await trySave(c => { c.vote = null; }, 'close vote', '✓ أُغلق التصويت')){ await loadVote(); closeSheet(); openMatch(id); } };
+  $('#mv-ok', sh).onclick = async () => { const w = sh.dataset.win; if (!w){ toast('لا توجد أصوات'); return; } const t = [m.t1, m.t2].find(n => ((teamInfo(n) || {}).players || []).some(p => p.name === w)) || '';
+    if (await trySave(c => { c.best = { name:w, team:t, note:'رجل المباراة — تصويت الجمهور' }; }, 'best from vote ' + w, `✓ ${w} رجل المباريات`)) render(); };
+};
+
+/* ---- auctions: teams bid for a player for one match ---- */
+const auctions = () => (S.cfg && S.cfg.auctions) || [];
+const _vTransfers = vTransfers;
+vTransfers = function(){
+  _vTransfers();
+  const open = auctions().filter(a => a.open), done = auctions().filter(a => !a.open && a.winner).slice(-4).reverse();
+  const top = (a) => (a.bids || []).slice().sort((x, y) => y.amount - x.amount)[0];
+  const card = (a) => { const t = top(a); return `<div class="auc ${a.open ? 'on' : ''}"><div class="row" style="justify-content:space-between"><div class="row">${avatar(a.player, a.from)}<div><b>${esc(a.player)}</b><div class="note">من ${esc(a.from || NOTEAM)} • ${esc(fxText(a.fixture))}</div></div></div>
+      <div class="auc-top">${a.open ? (t ? `أعلى عرض<br><b>${money(t.amount)}</b><br><small>${esc(t.team)}</small>` : `يبدأ من<br><b>${money(a.min)}</b>`) : `🏁 ${esc(a.winner)}<br><b>${money(a.price)}</b>`}</div></div>
+      ${(a.bids || []).length ? `<div class="note" style="margin-top:6px">${a.bids.slice().reverse().slice(0, 6).map(b => `${esc(b.team)}: ${money(b.amount)}`).join(' • ')}</div>` : ''}
+      ${a.open && can('manager') ? `<div class="row" style="margin-top:8px"><select data-ab="${esc(a.id)}">${teamNames().filter(n => n !== a.from).map(n => `<option>${esc(n)}</option>`).join('')}</select><input data-aa="${esc(a.id)}" type="number" min="0" step="1000" placeholder="المبلغ" style="width:120px"><button class="btn teal sm" data-abid="${esc(a.id)}">➕ عرض</button><button class="btn gold sm" data-awin="${esc(a.id)}">✅ ترسية</button><button class="btn red sm" data-ax="${esc(a.id)}">🗑</button></div>` : ''}</div>`; };
+  $('#view').insertAdjacentHTML('afterbegin', `<div class="sec-title"><h2>🔨 المزادات</h2>${can('manager') ? '<button class="btn gold sm" id="au-add">➕ مزاد جديد</button>' : ''}</div>
+    ${open.length ? open.map(card).join('') : '<div class="note" style="margin-bottom:10px">لا يوجد مزاد مفتوح. الفرق تتنافس على لاعب لمباراة واحدة، والأعلى سعرًا ياخذه.</div>'}${done.map(card).join('')}`);
+  const ad = $('#au-add'); if (ad) ad.onclick = newAuction;
+  $$('[data-abid]').forEach(b => b.onclick = async () => { const id = b.dataset.abid, a = auctions().find(x => x.id === id), team = $(`[data-ab="${id}"]`).value, amount = Math.round(+$(`[data-aa="${id}"]`).value || 0), t = top(a);
+    if (amount < (t ? t.amount + 1 : a.min)){ toast(t ? 'العرض لازم يكون أعلى من ' + money(t.amount) : 'أقل عرض ' + money(a.min)); return; }
+    if (amount > balance(team)){ toast('رصيد ' + team + ' لا يكفي'); return; }
+    if (await trySave(c => { const x = (c.auctions || []).find(q => q.id === id); if (!x || !x.open) return false; (x.bids = x.bids || []).push({ team, amount, t:new Date().toISOString() }); }, `bid ${team} ${amount} on ${a.player}`, '✓ تم تسجيل العرض')) render(); });
+  $$('[data-awin]').forEach(b => b.onclick = async () => { const a = auctions().find(x => x.id === b.dataset.awin), t = top(a); if (!t){ toast('لا توجد عروض'); return; }
+    if (!(await confirmBox('ترسية المزاد', `${esc(a.player)} يلعب مع <b>${esc(t.team)}</b> في ${esc((S.fixtures.find(q => q.id === a.fixture) || {}).t1 === t.team || (S.fixtures.find(q => q.id === a.fixture) || {}).t2 === t.team ? fxText(a.fixture) : 'مباراته القادمة')} مقابل ${money(t.amount)}؟`, 'ترسية'))) return;
+    if (await trySave(c => { const x = (c.auctions || []).find(q => q.id === a.id); if (!x || !x.open) return false; x.open = false; x.winner = t.team; x.price = t.amount;
+      const f = S.fixtures.find(q => q.id === a.fixture), fx = f && (f.t1 === t.team || f.t2 === t.team) ? a.fixture : '';
+      (c.transfers = c.transfers || []).push({ id:'t' + Date.now(), t:new Date().toISOString(), player:a.player, from:a.from, to:t.team, price:t.amount, fixture:fx }); }, `auction ${a.player} > ${t.team} ${t.amount}`, '✓ تمت الترسية')) render(); });
+  $$('[data-ax]').forEach(b => b.onclick = async () => { if (!(await confirmBox('إلغاء المزاد', 'إلغاء هذا المزاد؟', 'إلغاء المزاد'))) return; if (await trySave(c => { c.auctions = (c.auctions || []).filter(q => q.id !== b.dataset.ax); }, 'cancel auction', '✓ تم')) render(); });
+};
+function newAuction(){
+  const names = teamNames(), played = new Set(S.matches.map(m => m.fixture).filter(Boolean));
+  const sh = sheet(`<div class="sh-top"><h2 style="margin:0">🔨 مزاد على لاعب لمباراة واحدة</h2><button class="x" data-close>✕</button></div>
+    <div class="grid2"><div class="fld"><label>من فريق</label><select id="au-f">${names.map(n => `<option>${esc(n)}</option>`).join('')}<option value="">${NOTEAM}</option></select></div><div class="fld"><label>اللاعب</label><select id="au-p"></select></div></div>
+    <div class="grid2" style="margin-top:8px"><div class="fld"><label>المباراة</label><select id="au-m"></select></div><div class="fld"><label>أقل سعر</label><input id="au-min" type="number" min="0" step="1000"></div></div>
+    <div class="acts"><button class="btn gold" id="au-ok">▶ فتح المزاد</button><button class="btn" data-close>إلغاء</button></div>`);
+  const F = $('#au-f', sh), P = $('#au-p', sh), M = $('#au-m', sh), C = $('#au-min', sh);
+  const fill = () => { const l = F.value ? ((teamInfo(F.value) || {}).players || []) : (S.cfg.free || []); P.innerHTML = l.map(p => `<option>${esc(p.name)}</option>`).join('') || '<option value="">لا يوجد لاعبون</option>';
+    M.innerHTML = S.fixtures.filter(f => (!f.site || f.site === S.site) && !played.has(f.id) && fxEnd(f) > Date.now() && f.t1 !== F.value && f.t2 !== F.value).sort((a, b) => String(a.date).localeCompare(String(b.date))).reduce((h, f) => h + `<option value="${esc(f.id)}">${esc(f.t1)} × ${esc(f.t2)} — ${esc(dateKey(f.date))}</option>`, '<option value="">المباراة القادمة للفائز (الأفضل)</option>');
+    C.value = priceOf(P.value, F.value) || 0; };
+  F.onchange = fill; P.onchange = () => { C.value = priceOf(P.value, F.value) || 0; }; fill();
+  $('#au-ok', sh).onclick = async () => { if (!P.value){ toast('اختر اللاعب'); return; }
+    if (auctions().some(a => a.open && a.player === P.value)){ toast('عليه مزاد مفتوح'); return; }
+    if (await trySave(c => { (c.auctions = c.auctions || []).push({ id:'u' + Date.now(), t:new Date().toISOString(), player:P.value, from:F.value, fixture:M.value, min:Math.max(0, Math.round(+C.value || 0)), open:true, bids:[] }); }, 'auction ' + P.value, '✓ فُتح المزاد')){ closeSheet(); render(); } };
+}
+
+/* ---- many player photos at once (square crop, optional background removal) ---- */
+const _openTeam = openTeam;
+openTeam = function(n){
+  _openTeam(n);
+  const row = $('#sheet .acts .row'); if (row && can('manager')){ row.insertAdjacentHTML('beforeend', '<button class="btn teal" id="bph">📸 صور اللاعبين دفعة وحدة</button>'); $('#bph').onclick = () => bulkPhotos(n); }
+};
+let SEG = null;
+async function segmenter(){
+  if (SEG) return SEG;
+  const V = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const v = await import(V + '/vision_bundle.mjs'), fs = await v.FilesetResolver.forVisionTasks(V + '/wasm');
+  SEG = await v.ImageSegmenter.createFromOptions(fs, { baseOptions:{ modelAssetPath:'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite' }, runningMode:'IMAGE', outputCategoryMask:false, outputConfidenceMasks:true });
+  return SEG;
+}
+async function cutout(c){
+  const r = (await segmenter()).segment(c), mk = r.confidenceMasks[0], w = mk.width, h = mk.height, f = mk.getAsFloat32Array();
+  const at = (x, y) => f[Math.min(h - 1, Math.round(y * (h - 1))) * w + Math.min(w - 1, Math.round(x * (w - 1)))];
+  const inv = (at(.02, .02) + at(.98, .02)) / 2 > at(.5, .55);           // make sure the person is the kept part
+  const m = document.createElement('canvas'); m.width = w; m.height = h; const mx = m.getContext('2d'), id = mx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++){ const p = inv ? 1 - f[i] : f[i]; id.data[i * 4 + 3] = Math.max(0, Math.min(255, (p - .3) / .4 * 255)); }
+  mx.putImageData(id, 0, 0); try{ mk.close(); }catch(e){}
+  const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const ox = o.getContext('2d');
+  ox.drawImage(c, 0, 0); ox.globalCompositeOperation = 'destination-in'; ox.filter = 'blur(1.5px)'; ox.drawImage(m, 0, 0, o.width, o.height); return o;
+}
+function squareOf(img, size){ const s = Math.min(img.width, img.height), c = document.createElement('canvas'); c.width = c.height = size; c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2 * .4, s, s, 0, 0, size, size); return c; }
+function packImg(c){ let d = c.toDataURL('image/webp', .86); if (!d.startsWith('data:image/webp')) d = c.toDataURL('image/png');
+  if (d.length > 390000){ const k = document.createElement('canvas'); k.width = k.height = 420; k.getContext('2d').drawImage(c, 0, 0, 420, 420); d = k.toDataURL('image/webp', .8); if (!d.startsWith('data:image/webp') || d.length > 390000) d = k.toDataURL('image/png'); } return d; }
+function bulkPhotos(n){
+  const pl = ((teamInfo(n) || {}).players || []).map(p => p.name), norm = (s) => String(s).replace(/[\s_\-.]+/g, '').replace(/^ال/, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').toLowerCase();
+  const sh = sheet2(`<h2 style="margin:0 0 6px">📸 صور لاعبي ${esc(n)}</h2><p class="note" style="margin-top:0">اختر كل الصور مرة وحدة. إذا اسم الملف فيه اسم اللاعب يتعرف عليه لحاله، وإلا تختاره من القائمة.</p>
+    <div class="row"><button class="btn gold" id="bp-pick">🖼️ اختيار الصور</button><label class="row"><input type="checkbox" id="bp-cut" checked> ✂️ إزالة الخلفية</label></div>
+    <div id="bp-list" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:50vh;overflow:auto"></div><div id="bp-st" class="note"></div>
+    <div class="row" style="margin-top:12px"><button class="btn teal" id="bp-go" disabled>⬆ رفع وحفظ</button><button class="btn" data-close>إغلاق</button></div>`);
+  let items = [];
+  $('#bp-pick', sh).onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
+    inp.onchange = async () => { const used = new Set(); items = [];
+      for (const f of inp.files){ const img = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = URL.createObjectURL(f); }); if (!img) continue;
+        const key = norm(f.name.replace(/\.\w+$/, '')); let who = pl.find(p => !used.has(p) && key && (norm(p).includes(key) || key.includes(norm(p)))) || pl.find(p => !used.has(p) && key.includes(norm(p.split(/\s+/)[0]))) || pl.find(p => !used.has(p)) || '';
+        used.add(who); items.push({ img, who, sq:squareOf(img, 640) }); }
+      $('#bp-list', sh).innerHTML = items.map((it, i) => `<div class="row"><img src="${it.sq.toDataURL('image/jpeg', .6)}" style="width:64px;height:64px;border-radius:14px;object-fit:cover"><select data-bi="${i}" style="flex:1"><option value="">— تجاهل —</option>${pl.map(p => `<option ${p === it.who ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>`).join('');
+      $$('[data-bi]', sh).forEach(s => s.onchange = () => { items[+s.dataset.bi].who = s.value; });
+      $('#bp-go', sh).disabled = !items.length; };
+    inp.click(); };
+  $('#bp-go', sh).onclick = async () => {
+    const go = $('#bp-go', sh), st = $('#bp-st', sh), cut = $('#bp-cut', sh).checked, ids = {}; go.disabled = true;
+    for (let i = 0; i < items.length; i++){ const it = items[i]; if (!it.who) continue; st.textContent = `جاري ${i + 1} من ${items.length}...`;
+      let c = it.sq; if (cut){ try{ c = await cutout(it.sq); }catch(e){ console.warn(e); st.textContent = 'تعذرت إزالة الخلفية — تُرفع الصورة كما هي'; } }
+      try{ ids[it.who] = (await api('photo', { method:'POST', body:{ data:packImg(c) } })).id; }catch(e){ toast('تعذر رفع صورة ' + it.who + ': ' + e.message); } }
+    const k = Object.keys(ids); if (!k.length){ go.disabled = false; return; }
+    if (await trySave(c => { ((c.teams[n] || {}).players || []).forEach(p => { if (ids[p.name]) p.photo = ids[p.name]; }); }, `photos ${n}: ${k.length}`, `✓ تم حفظ ${k.length} صور`)){ closeSheet2(); closeSheet(); render(); openTeam(n); }
+    else go.disabled = false;
+  };
+}
+
+/* ---- designs ready to post + download all ---- */
+function dzSuggest(){
+  const out = [], today = dateOnly(new Date()), fd = fxDays().find(k => k >= today), rd = resDays()[0];
+  if (fd) out.push(['📅 مباريات ' + dayLabel(fd), 'round', { day:fd }]);
+  if (fd && siteFx().some(f => dateOnly(f.date) === fd && /المهام:/.test(f.note || ''))) out.push(['🧹 مهام ' + dayLabel(fd), 'duties', { day:fd, duties:null }]);
+  if (rd){ out.push(['📋 نتائج ' + dayLabel(rd), 'results', { rday:rd }]); if (eco().on) out.push(['💰 رصيد الأندية', 'bank', {}]);
+    finished().filter(m => dateOnly(m.date) === rd).forEach(m => (m.events || []).filter(e => ['yellow', 'red', 'blue'].includes(e.type) && e.player).forEach(e => out.push([`📣 ${{ yellow:'🟨', red:'🟥', blue:'🟦' }[e.type]} ${shortName(e.player)}`, 'notice', { np:homeTeam(e.player, e.teamName || (e.team === 2 ? m.t2 : m.t1), m) + '|' + e.player, card:e.type, ntext:null }]))); }
+  const seen = new Set(); for (let i = out.length - 1; i >= 0; i--){ if (out[i][1] !== 'notice') continue; const k = out[i][2].np + out[i][2].card; if (seen.has(k)) out.splice(i, 1); else seen.add(k); }
+  const b = S.cfg.best; if (b && b.name) out.push(['🌟 رجل المباريات: ' + shortName(b.name), 'motm', { mp:(b.team || '') + '|' + b.name }]);
+  suspList().forEach(x => out.push(['⛔ إيقاف ' + shortName(x.name), 'notice', { np:x.team + '|' + x.name, card:'none', ntitle:'اللجنة الرياضية', ntext:`تعلن اللجنة الرياضية عن إيقاف اللاعب ${x.name} عن المباراة القادمة لفريقه، بسبب حصوله على ${x.why}.` }]));
+  return out;
+}
+const _vDesigns = vDesigns;
+vDesigns = function(){
+  _vDesigns();
+  const L = dzSuggest(), side = $('.dz-side');
+  if (side && L.length) side.insertAdjacentHTML('afterbegin', `<div class="card-box ready"><h4>⚡ جاهز للنشر</h4><div class="row" style="gap:6px">${L.map((s, i) => `<button class="pill" data-rd="${i}">${esc(s[0])}</button>`).join('')}</div><button class="btn gold sm" id="rd-all" style="margin-top:8px">⬇ تنزيل الكل (${L.length})</button></div>`);
+  $$('[data-rd]').forEach(b => b.onclick = () => { const s = L[+b.dataset.rd]; Object.assign(S.dz, s[2]); S.tpl = s[1]; vDesigns(); });
+  const all = $('#rd-all'); if (all) all.onclick = async () => {
+    all.disabled = true; const files = [], keep = { tpl:S.tpl, dz:JSON.parse(JSON.stringify(S.dz)) };
+    for (const [label, t, p] of L){ Object.assign(S.dz, p); S.tpl = t; dzInit(); const c = document.createElement('canvas'); await drawBody(c);
+      const blob = await new Promise(r => c.toBlob(r, 'image/png')); files.push(new File([blob], `murtqa-${t}-${files.length + 1}.png`, { type:'image/png' })); }
+    S.tpl = keep.tpl; S.dz = keep.dz;
+    try{ if (navigator.canShare && navigator.canShare({ files })){ await navigator.share({ files, title:'دوري مرتقى' }); vDesigns(); return; } }catch(e){}
+    for (const f of files){ const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); await new Promise(r => setTimeout(r, 400)); }
+    toast(`✓ تم تنزيل ${files.length} تصاميم`); vDesigns();
+  };
+  const sh = $('#d-sh'); if (sh && !$('#d-vid')){ sh.insertAdjacentHTML('afterend', '<button class="btn" id="d-vid">🎬 فيديو</button>'); $('#d-vid').onclick = makeVideo; }
+};
+async function makeVideo(){
+  const src = $('#cv'); if (!src || !window.MediaRecorder || !src.captureStream){ toast('المتصفح لا يدعم تسجيل الفيديو — جرّب Chrome أو Safari الحديث'); return; }
+  const btn = $('#d-vid'); if (btn) btn.disabled = true;
+  const W = src.width, H = src.height, full = document.createElement('canvas'); full.width = W; full.height = H; full.getContext('2d').drawImage(src, 0, 0);
+  const bg = document.createElement('canvas'); bg.width = W; bg.height = H; PAL = palFor(); BG(bg.getContext('2d'), W, H);
+  const rec = document.createElement('canvas'); rec.width = W; rec.height = H; const x = rec.getContext('2d');
+  const type = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const mr = new MediaRecorder(rec.captureStream(30), type ? { mimeType:type, videoBitsPerSecond:8e6 } : {}), chunks = []; mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  const D = 6500, ease = (t) => 1 - Math.pow(1 - t, 3);
+  const frame = (ms) => { const t = ms / 1000; x.globalAlpha = 1; x.drawImage(bg, 0, 0);
+    const e = ease(Math.min(1, Math.max(0, (t - .3) / 1))); x.save(); x.globalAlpha = Math.min(1, e * 1.4); const sc = 1.07 - .07 * e + Math.max(0, t - 1.3) * .005;
+    x.translate(W / 2, H / 2); x.scale(sc, sc); x.translate(-W / 2, -H / 2); x.beginPath(); x.rect(0, 0, W, H * Math.min(1, e * 1.1)); x.clip(); x.drawImage(full, 0, 0); x.restore();
+    const sp = (t - 1.6) / 1.3; if (sp > 0 && sp < 1){ x.save(); x.globalCompositeOperation = 'lighter'; const gx = -W * .4 + sp * W * 1.8, g = x.createLinearGradient(gx - 220, 0, gx + 220, H * .25); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(255,255,255,.2)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H); x.restore(); } };
+  toast('🎬 جاري تجهيز الفيديو (7 ثوانٍ)...', 8000); frame(0); mr.start(250); const t0 = performance.now();
+  await new Promise(res => { const step = () => { const ms = performance.now() - t0; frame(Math.min(ms, D)); if (ms < D) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
+  await new Promise(r => { mr.onstop = r; mr.stop(); });
+  if (btn) btn.disabled = false;
+  const blob = new Blob(chunks, { type:(type || 'video/webm').split(';')[0] }), f = new File([blob], `murtqa-${S.tpl}.${/mp4/.test(type) ? 'mp4' : 'webm'}`, { type:blob.type });
+  try{ if (navigator.canShare && navigator.canShare({ files:[f] })){ await navigator.share({ files:[f] }); return; } }catch(e){}
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = f.name; a.click(); toast('✓ تم تنزيل الفيديو');
+}
+
 /* ---------------- boot ---------------- */
 // number boxes always show English digits
 new MutationObserver(() => $$('input[type=number]').forEach(i => { const v = i.value; i.type = 'text'; i.inputMode = 'numeric'; i.dataset.digits = '1'; i.autocomplete = 'off'; i.dir = 'ltr'; i.style.textAlign = 'right'; i.value = v; })).observe(document.body, { childList:true, subtree:true });
@@ -1584,12 +1862,16 @@ renderSites(); renderAuth();
     S.tab = (h[0] && TABS.some(t => t[0] === h[0])) ? h[0] : 'stats';
     await choose(FIXED);
     if (h[0] === 'matches' && h[1]) openMatch(h[1]);
+    if (h[0] === 'player' && h[2]) openPlayer(h[2], h[1]);
+    if (h[0] === 'vote') openVote();
     return;
   }
   if (SITES.some(s => s.id === h[0])){
     if (h[1] && TABS.some(t => t[0] === h[1])) S.tab = h[1];
     await choose(h[0]);
     if (h[1] === 'matches' && h[2]) openMatch(h[2]);
+    if (h[1] === 'player' && h[3]) openPlayer(h[3], h[2]);
+    if (h[1] === 'vote') openVote();
   }
 })();
 setInterval(() => { if (document.hidden || $('#ov').classList.contains('show') || $('#ov2').classList.contains('show') || ['designs','admin'].includes(S.tab) || ($('#ov3') && $('#ov3').classList.contains('show')) || (document.activeElement && document.activeElement.matches('#view input'))) return; if (S.site) load(); }, 20000);

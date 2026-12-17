@@ -154,8 +154,8 @@ async function addRound7() {
   } catch (e) { await redis(['DEL', 'mig:round7-2']); throw e; }
 }
 // money + match settings of a link (juniors-with-joker starts with the balances on and the helper cards off)
-const defEco = (site) => ({ on: site === 'match-scoreboard7', start: 100000, win: 20000, draw: 5000, loss: 1000, yellow: 100, red: 300, blue: 500 });
-const defGame = (site) => ({ half: 12, cards: site !== 'match-scoreboard7', blue: site === 'match-scoreboard7', var: true, pens: true });
+const defEco = (site) => ({ on: site === 'match-scoreboard7', start: 100000, win: 20000, draw: 5000, loss: 1000, yellow: 100, red: 300, blue: 500, goal: 0, clean: 0, duty: 2000 });
+const defGame = (site) => ({ half: 12, cards: site !== 'match-scoreboard7', blue: site === 'match-scoreboard7', var: true, pens: true, suspY: 2, suspR: 1 });
 async function getCfg(site) {
   // each link has its own teams/players/points; falls back to the shared seed
   let c = (SITES.includes(site) && await getJSON('cfg:' + site, null)) || await getJSON('cfg:global', null);
@@ -166,6 +166,8 @@ async function getCfg(site) {
   out.game = Object.assign(defGame(site), out.game || {});
   out.transfers = Array.isArray(out.transfers) ? out.transfers : [];
   out.adj = Array.isArray(out.adj) ? out.adj : [];
+  out.auctions = Array.isArray(out.auctions) ? out.auctions : [];
+  if (out.vote && !(out.vote.match && Date.parse(out.vote.until) > Date.now() - 864e5)) out.vote = null;
   return out;
 }
 
@@ -198,4 +200,24 @@ function wrap(fn) {
   };
 }
 
-module.exports = { renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
+/* players who must sit out their team's next match: N yellows in a row of matches, or a red card */
+async function suspensions(site, cfg) {
+  const flat = (await redis(['HGETALL', 'm:' + site])) || [], ms = [];
+  for (let i = 1; i < flat.length; i += 2) { try { const m = JSON.parse(flat[i]); if (m.status === 'finished') ms.push(m); } catch (e) {} }
+  ms.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const g = cfg.game || {}, NY = +g.suspY || 0, NR = +g.suspR || 0, home = {};
+  Object.entries(cfg.teams || {}).forEach(([t, v]) => { if (!v.custom) (v.players || []).forEach((p) => { if (!home[p.name]) home[p.name] = t; }); });
+  const y = {}, pend = {}, why = {};
+  for (const m of ms) {
+    const inM = (p) => { const t = home[p]; return t ? (m.t1 === t || m.t2 === t) : (m.events || []).some((e) => e.player === p); };
+    for (const p of Object.keys(pend)) if (pend[p] > 0 && inM(p)) pend[p]--;
+    for (const e of m.events || []) {
+      if (!e.player) continue;
+      if (e.type === 'yellow' && NY > 0) { y[e.player] = (y[e.player] || 0) + 1; if (y[e.player] >= NY) { y[e.player] = 0; pend[e.player] = (pend[e.player] || 0) + 1; why[e.player] = NY + ' بطاقات صفراء'; } }
+      if (e.type === 'red' && NR > 0) { pend[e.player] = (pend[e.player] || 0) + NR; why[e.player] = 'بطاقة حمراء'; }
+    }
+  }
+  return Object.keys(pend).filter((p) => pend[p] > 0).map((p) => ({ name: p, team: home[p] || '', left: pend[p], why: why[p] || '' }))
+    .concat(Object.keys(y).filter((p) => y[p] > 0 && !(pend[p] > 0)).map((p) => ({ name: p, team: home[p] || '', warn: y[p] })));
+}
+module.exports = { suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };

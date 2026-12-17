@@ -4221,6 +4221,20 @@ body.scoreboard-mode #m3p-dock,body.remote-mode #m3p-dock{display:none!important
 }
 @media(max-width:700px){#m3p-dock button .lbl{display:none}#m3p-dock button{padding:10px 12px}#m3p-dock .ico{font-size:1.25rem}}
 
+/* phone remote: quick panel */
+.m3p-quick .qk-cols{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.m3p-quick .qk-col{display:flex;flex-direction:column;gap:6px}
+.m3p-quick .qk-col>b{text-align:center;padding:6px;border-radius:10px;background:rgba(36,231,207,.14)}
+.m3p-quick .qk-col button{all:unset;cursor:pointer;text-align:center;padding:11px 6px;border-radius:12px;background:rgba(255,255,255,.08);font-weight:800;font-size:.92rem}
+.m3p-quick .qk-col button:active{transform:scale(.96);background:rgba(36,231,207,.25)}
+.m3p-quick .qk-col .qk-any{opacity:.75;font-size:.8rem}
+.m3p-quick .qk-log{margin-top:8px;font-size:.85rem;display:flex;flex-direction:column;gap:3px}
+.m3p-quick .qk-log small{opacity:.6}
+body>.qk-ov,.qk-ov{position:fixed!important;inset:0;z-index:99999!important;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+.qk-box{width:min(420px,100%);background:#0b1c2e;border-radius:22px 22px 0 0;padding:16px;display:flex;flex-direction:column;gap:8px;color:#fff;font-family:Tajawal,sans-serif}
+.qk-box b{text-align:center;font-size:1.15rem;margin-bottom:4px}
+.qk-box button{all:unset;cursor:pointer;text-align:center;padding:15px;border-radius:14px;font-weight:900;font-size:1.05rem;background:rgba(255,255,255,.08)}
+.qk-box .k-goal{background:linear-gradient(135deg,#24e7cf,#0e9f8c);color:#022622}.qk-box .k-yellow{background:#f5c518;color:#2a2000}.qk-box .k-red{background:#e53935}.qk-box .k-blue{background:#2f6fee}.qk-box .k-star{background:#7c3aed}.qk-box .k-x{background:transparent;opacity:.7}
 /* phone-remote pairing box: collapsible */
 #remote-pairing-panel{transition:transform .35s cubic-bezier(.2,.8,.2,1)}
 body:not(.scoreboard-mode):not(.remote-mode) #remote-pairing-panel{bottom:84px!important}
@@ -4419,7 +4433,42 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       const yb = document.querySelector('#remote-control .warn'); let cc = document.querySelector('#remote-control [onclick*="type:\'CARD\'"]'); cc = cc && cc.closest('.rc-card');
       if (cc) cc.classList.add('rc-cards');
       if (yb){ const b = document.createElement('button'); b.className = 'btn-blue-card'; b.textContent = '🟦 أزرق'; b.onclick = () => remoteSend({ type: 'REFEREE', action: 'كرت أزرق' }); yb.insertAdjacentElement('afterend', b); }
-      fetch('https://murtqa-log.vercel.app/api/config?site=' + encodeURIComponent(CFG.id || '')).then(r => r.json()).then(j => { const g = (j.cfg || {}).game || {}; document.body.classList.toggle('m3p-nocards', g.cards === false); document.body.classList.toggle('m3p-noblue', g.blue === false); }).catch(() => {});
+      let qc = null, last = '';
+      const E = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+      const short = (n) => { const p = String(n).trim().split(/\s+/); return p.length > 2 ? p[0] + ' ' + p[p.length - 1] : n; };
+      const qp = document.createElement('div'); qp.className = 'rc-card m3p-quick';
+      qp.innerHTML = '<label>⚡ تسجيل سريع — اضغط على اللاعب</label><div class="qk-cols"><div class="qk-col" data-t="1"></div><div class="qk-col" data-t="2"></div></div><div class="qk-log"></div>';
+      const first = document.querySelector('#remote-control .rc-card'); if (first) first.insertAdjacentElement('afterend', qp);
+      const act = (team, player, kind, label) => {
+        const ts = document.getElementById('rc-team'); if (ts){ ts.value = String(team); ts.dispatchEvent(new Event('change', { bubbles: true })); }
+        const ps = document.getElementById('rc-player');
+        if (ps){ if (player && ![...ps.options].some(o => o.value === player)){ const o = document.createElement('option'); o.value = o.textContent = player; ps.appendChild(o); } ps.value = player; }
+        const msg = { goal: { type: 'GOAL' }, yellow: { type: 'REFEREE', action: 'كرت أصفر' }, red: { type: 'REFEREE', action: 'كرت أحمر' }, blue: { type: 'REFEREE', action: 'كرت أزرق' }, star: { type: 'CARD', card: 'اللاعب المميز⭐' } }[kind];
+        try{ remoteSend(msg); }catch(e){}
+        try{ navigator.vibrate && navigator.vibrate(35); }catch(e){}
+        const lg = qp.querySelector('.qk-log'), tn = document.getElementById('rc-team' + team);
+        lg.insertAdjacentHTML('afterbegin', `<div>${label} ${E(player ? short(player) : 'بدون اسم')} <small>${E(tn ? tn.textContent : '')} • ${new Date().toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' })}</small></div>`);
+        [...lg.children].slice(6).forEach(x => x.remove());
+      };
+      const menu = (team, player) => {
+        const g = (qc && qc.game) || {}, ov = document.createElement('div'); ov.className = 'qk-ov';
+        const opts = [['goal', '⚽ هدف'], ['yellow', '🟨 كرت أصفر'], ['red', '🟥 كرت أحمر']].concat(g.blue !== false ? [['blue', '🟦 كرت أزرق']] : []).concat(g.cards !== false ? [['star', '⭐ لاعب مميز']] : []);
+        ov.innerHTML = `<div class="qk-box"><b>${E(player || 'بدون اسم')}</b>${opts.map(([k, l]) => `<button data-k="${k}" class="k-${k}">${l}</button>`).join('')}<button data-k="" class="k-x">إلغاء</button></div>`;
+        ov.onclick = (e) => { const b = e.target.closest('button'); if (!b && e.target !== ov) return; ov.remove(); if (b && b.dataset.k) act(team, player, b.dataset.k, b.textContent.split(' ')[0]); };
+        document.body.appendChild(ov);
+      };
+      const build = () => {
+        const n1 = (document.getElementById('rc-team1') || {}).textContent || '', n2 = (document.getElementById('rc-team2') || {}).textContent || '', key = n1 + '|' + n2 + '|' + !!qc;
+        if (key === last) return; last = key;
+        const sus = new Set(((qc && qc.suspended) || []).map(x => x.name));
+        [[1, n1], [2, n2]].forEach(([i, n]) => {
+          const col = qp.querySelector(`[data-t="${i}"]`), t = qc && qc.teams && qc.teams[n], ps = t ? (t.players || []).map(p => p.name).filter(p => p && !sus.has(p)) : [];
+          col.innerHTML = `<b>${E(n)}</b>` + ps.map(p => `<button data-p="${E(p)}">${E(short(p))}</button>`).join('') + '<button class="qk-any" data-p="">⚽ بدون اسم</button>';
+          col.querySelectorAll('button').forEach(b => b.onclick = () => menu(i, b.dataset.p));
+        });
+      };
+      setInterval(build, 1000);
+      fetch('https://murtqa-log.vercel.app/api/config?site=' + encodeURIComponent(CFG.id || '')).then(r => r.json()).then(j => { qc = j.cfg || null; const g = (j.cfg || {}).game || {}; document.body.classList.toggle('m3p-nocards', g.cards === false); document.body.classList.toggle('m3p-noblue', g.blue === false); build(); }).catch(() => {});
     });
     return;
   }
@@ -4692,6 +4741,9 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     const e = ecoCfg(); if (!e.on) return null;
     const r = s1 > s2 ? [+e.win, -e.loss] : s2 > s1 ? [-e.loss, +e.win] : [+e.draw, +e.draw];
     (events || []).forEach(x => { if (+e[x.type] > 0 && ['yellow', 'red', 'blue'].includes(x.type)) r[x.team === 2 ? 1 : 0] -= +e[x.type]; });
+    [1, 2].forEach(t => { const mine = (events || []).filter(x => (x.team === 2 ? 2 : 1) === t);
+      if (+e.goal) r[t - 1] += +e.goal * mine.filter(x => x.type === 'goal').reduce((s, x) => s + (x.pts > 1 ? x.pts : 1), 0);
+      if (+e.clean && !mine.some(x => ['yellow', 'red', 'blue'].includes(x.type))) r[t - 1] += +e.clean; });
     return r;
   }
   function moneyHtml(d){
@@ -4739,13 +4791,14 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     try{
       const L = loansNow();
       [G.t1, G.t2].forEach(n => {
-        const base = remoteCfg.teams[n] ? (remoteCfg.teams[n].players || []).map(p => p.name).filter(Boolean) : (teamPlayersData[n] || []);
+        const sus = new Set((remoteCfg.suspended || []).map(x => x.name));
+        const base = (remoteCfg.teams[n] ? (remoteCfg.teams[n].players || []).map(p => p.name).filter(Boolean) : (teamPlayersData[n] || [])).filter(p => !sus.has(p));
         const out = new Set(L.filter(t => t.from === n).map(t => t.player)), inn = L.filter(t => t.to === n).map(t => t.player);
         teamPlayersData[n] = [...new Set(base.filter(p => !out.has(p)).concat(inn))];
       });
     }catch(e){}
   }
-  function announceLoans(){ loansNow().forEach(t => { try{ addLog(`🔁 انتقال لهذه المباراة: ${t.player} مع [${t.to}]${t.from ? ` قادمًا من [${t.from}]` : ''}`); }catch(e){} }); }
+  function announceLoans(){ ((remoteCfg && remoteCfg.suspended) || []).filter(x => x.team === G.t1 || x.team === G.t2).forEach(x => { try{ addLog(`⛔ موقوف هذه المباراة: ${x.name} [${x.team}] — ${x.why}`); }catch(e){} }); loansNow().forEach(t => { try{ addLog(`🔁 انتقال لهذه المباراة: ${t.player} مع [${t.to}]${t.from ? ` قادمًا من [${t.from}]` : ''}`); }catch(e){} }); }
   /* clock settings of the running match */
   function openClock(){
     if (!G.started || S.full){ toast('ابدأ مباراة أولًا — مدة الشوط الافتراضية من ⚙️ الإدارة'); return; }
@@ -4918,7 +4971,8 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       const names = (c.order || Object.keys(c.teams)).filter(n => c.teams[n]);
       names.forEach(n => {
         const t = c.teams[n];
-        teamPlayersData[n] = (t.players || []).map(p => p.name).filter(Boolean);
+        const sus = new Set((c.suspended || []).map(x => x.name));
+        teamPlayersData[n] = (t.players || []).map(p => p.name).filter(p => p && !sus.has(p));
         if (t.logo) TEAM_LOGOS[n] = LOG_BASE + '/api/photo?id=' + encodeURIComponent(t.logo);
         else if (!TEAM_LOGOS[n]) TEAM_LOGOS[n] = teamBadge(n, t.color);
       });

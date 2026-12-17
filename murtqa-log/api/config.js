@@ -5,7 +5,8 @@ module.exports = L.wrap(async (req, res) => {
   const b = L.body(req);
   const role = L.roleOf(req, b);
   if (req.method === 'GET') {
-    const cfg = await L.getCfg(L.str(req.query.site, 40));
+    const site = L.str(req.query.site, 40), cfg = await L.getCfg(site);
+    if (L.SITES.includes(site)) { try { const s = await L.suspensions(site, cfg); cfg.suspended = s.filter((x) => x.left); cfg.cardWarn = s.filter((x) => x.warn); } catch (e) {} }
     const fixtures = (await L.getJSON('fixtures', [])).filter(f => f && f.id).map(f => Object.assign(f, { tournament: L.renameLeague(f.tournament) }));
     if (!cfg.showPhotos && !L.atLeast(role, 'manager')) {
       for (const t of Object.values(cfg.teams)) (t.players || []).forEach(p => { delete p.photo; });
@@ -41,9 +42,16 @@ module.exports = L.wrap(async (req, res) => {
       from: L.str(t.from, 40), to: L.str(t.to, 40), price: L.num(t.price, 1e9), fixture: L.str(t.fixture, 30),
     })).filter(t => t.player && t.to && t.to !== t.from);
     if (Array.isArray(n.adj)) next.adj = n.adj.slice(-500).map(a => ({ id: L.str(a.id || ('j' + Date.now()), 30), t: L.str(a.t, 30) || new Date().toISOString(), team: L.str(a.team, 40), amount: signed(a.amount), note: L.str(a.note, 80) })).filter(a => a.team && a.amount);
+    if (Array.isArray(n.auctions)) next.auctions = n.auctions.slice(-100).map(a => ({
+      id: L.str(a.id || ('u' + Date.now()), 30), t: L.str(a.t, 30) || new Date().toISOString(), player: L.str(a.player, 60).trim(), from: L.str(a.from, 40), fixture: L.str(a.fixture, 30),
+      min: L.num(a.min, 1e9), open: !!a.open, winner: L.str(a.winner, 40), price: L.num(a.price, 1e9),
+      bids: (Array.isArray(a.bids) ? a.bids : []).slice(-60).map(x => ({ team: L.str(x.team, 40), amount: L.num(x.amount, 1e9), t: L.str(x.t, 30) })).filter(x => x.team && x.amount),
+    })).filter(a => a.player);
+    if (n.vote !== undefined) next.vote = n.vote && n.vote.match ? { match: L.str(n.vote.match, 40), t1: L.str(n.vote.t1, 40), t2: L.str(n.vote.t2, 40), until: L.str(n.vote.until, 30) } : null;
+    delete next.suspended; delete next.cardWarn;
     if (L.atLeast(role, 'admin')) {
-      if (n.eco) { const e = n.eco, o = { on: !!e.on }; for (const k of ['start', 'win', 'draw', 'loss', 'yellow', 'red', 'blue']) o[k] = L.num(e[k], 1e9); next.eco = o; }
-      if (n.game) next.game = { half: Math.max(1, L.num(n.game.half, 90)), cards: !!n.game.cards, blue: !!n.game.blue, var: !!n.game.var, pens: !!n.game.pens };
+      if (n.eco) { const e = n.eco, o = { on: !!e.on }; for (const k of ['start', 'win', 'draw', 'loss', 'yellow', 'red', 'blue', 'goal', 'clean', 'duty']) o[k] = L.num(e[k], 1e9); next.eco = o; }
+      if (n.game) next.game = { half: Math.max(1, L.num(n.game.half, 90)), cards: !!n.game.cards, blue: !!n.game.blue, var: !!n.game.var, pens: !!n.game.pens, suspY: L.num(n.game.suspY, 9), suspR: L.num(n.game.suspR, 9) };
       if (n.points) next.points = { w: L.num(n.points.w, 10), d: L.num(n.points.d, 10), l: L.num(n.points.l, 10) };
       if (typeof n.showPhotos === 'boolean') next.showPhotos = n.showPhotos;
     }
