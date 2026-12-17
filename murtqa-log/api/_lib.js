@@ -136,6 +136,23 @@ async function addResults7() {
     }
   } catch (e) { await redis(['DEL', 'mig:results7-1']); throw e; }
 }
+/* one-time: round 2 sent by the owner (2026-12-17, 4:00 and 4:30 pm Riyadh), group duties and the man of the matches */
+async function addRound7() {
+  if (!(await redis(['SET', 'mig:round7-2', new Date().toISOString(), 'NX']))) return false;
+  try {
+    const L = 'دوري مرتقى الاحترافي', base = { site: 'match-scoreboard7', noTime: false, tournament: L, program: '', venue: '' };
+    const add = [
+      Object.assign({ id: 'f1797512400000', date: '2026-12-17T13:00:00.000Z', t1: 'الأجيال', t2: 'الوطن', note: 'المباراة الأولى • المهام: الأجيال الضيافة، الوطن العشاء' }, base),
+      Object.assign({ id: 'f1797514200000', date: '2026-12-17T13:30:00.000Z', t1: 'العميد', t2: 'المحترف', note: 'المباراة الثانية • المهام: العميد المصلى، المحترف الجلسة' }, base),
+    ];
+    const fx = (await getJSON('fixtures', [])).filter((f) => !add.some((a) => a.id === f.id));
+    await setJSON('fixtures', fx.concat(add));
+    const c = await getJSON('cfg:match-scoreboard7', null);
+    if (c && !(c.best && c.best.name)) { c.best = { name: 'معتز سعيد آل سلطان', team: 'المحترف', note: 'رجل المباريات' }; await setJSON('cfg:match-scoreboard7', c); }
+    await audit('admin', 'edit-fixtures', 'match-scoreboard7: round 2 + duties + man of the matches');
+    return true;
+  } catch (e) { await redis(['DEL', 'mig:round7-2']); throw e; }
+}
 // money + match settings of a link (juniors-with-joker starts with the balances on and the helper cards off)
 const defEco = (site) => ({ on: site === 'match-scoreboard7', start: 100000, win: 20000, draw: 5000, loss: 1000, yellow: 100, red: 300, blue: 500 });
 const defGame = (site) => ({ half: 12, cards: site !== 'match-scoreboard7', blue: site === 'match-scoreboard7', var: true, pens: true });
@@ -143,6 +160,7 @@ async function getCfg(site) {
   // each link has its own teams/players/points; falls back to the shared seed
   let c = (SITES.includes(site) && await getJSON('cfg:' + site, null)) || await getJSON('cfg:global', null);
   c = await addTeams7(site, c);
+  if (site === 'match-scoreboard7' && c && (await addRound7())) c = await getJSON('cfg:' + site, c);
   const out = JSON.parse(JSON.stringify(Object.assign({}, DEFAULT_CFG, c || {})));
   out.eco = Object.assign(defEco(site), out.eco || {});
   out.game = Object.assign(defGame(site), out.game || {});
