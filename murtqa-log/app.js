@@ -2282,6 +2282,7 @@ const defPos = (i, n, k, j) => { const edge = k >= 3 && (j === 0 || j === k - 1)
   if (i === 0) return 'حارس'; if (i === 1) return edge ? 'ظهير ' + side : 'قلب دفاع'; if (i === n - 1) return edge ? 'جناح ' + side : 'مهاجم';
   if (edge) return 'جناح ' + side; return n > 4 ? (i === 2 ? 'وسط دفاعي (محور)' : 'وسط هجومي (صانع ألعاب)') : 'وسط'; };
 const luSlots = (form) => { const rows = String(form).split('-').map(Number), out = []; rows.forEach((k, i) => { for (let j = 0; j < k; j++) out.push({ row:i, rows:rows.length, k, j, pos:defPos(i, rows.length, k, j) }); }); return out; };
+const slotXY = (half, SL, i) => { const d = half.xy && half.xy[i]; if (d) return d; const q = SL[i]; return [(q.k === 2 ? (q.j ? .72 : .28) : (q.j + .5) / q.k) * 100, (1 - (q.row + .5) / q.rows) * 100]; };
 const slotPos = (half, SL, i) => (half.pos && half.pos[i]) || SL[i].pos;
 const posShort = (p) => String(p || '').replace(/\s*\(.*\)/, '');
 TABS.splice(TABS.findIndex(t => t[0] === 'predict') + 1, 0, ['lineup', '🧩 التشكيلة']);
@@ -2298,7 +2299,7 @@ async function vLineup(){
   const team = S.team && S.role === 'team' ? S.team.team : (S.luTeam && teamInfo(S.luTeam) ? S.luTeam : teamNames()[0]);
   const v = $('#view'); if (!(S.lu && S.lu.team === team)) v.innerHTML = '<div class="empty">جاري التحميل...</div>';
   let lu = null; if (!(S.lu && S.lu.team === team)){ try{ lu = (await api('lineup?site=' + encodeURIComponent(S.site) + '&team=' + encodeURIComponent(team))).lineup; }catch(e){} if (S.tab !== 'lineup') return;
-    const half = (h) => ({ form:okForm((h || {}).form) ? h.form : FORMS8[0], slots:((h || {}).slots || []).slice(0, LU_N), pos:((h || {}).pos || []).slice(0, LU_N) });
+    const half = (h) => ({ form:okForm((h || {}).form) ? h.form : FORMS8[0], slots:((h || {}).slots || []).slice(0, LU_N), pos:((h || {}).pos || []).slice(0, LU_N), xy:((h || {}).xy || []).slice(0, LU_N) });
     S.lu = { team, h1:half(lu && lu.h1), h2:half(lu && lu.h2), cap:(lu && lu.cap) || '', note:(lu && lu.note) || '', fixture:(lu && lu.fixture) || '', t:lu && lu.t }; S.luH = 1; }
   const st = S.lu, H = S.luH === 2 ? 2 : 1, cur = st['h' + H], SL = luSlots(cur.form), ps = luPlayers(team), played = new Set(S.matches.map(m => m.fixture).filter(Boolean));
   const fx = S.fixtures.filter(f => (!f.site || f.site === S.site) && (f.t1 === team || f.t2 === team) && !played.has(f.id) && fxEnd(f) > Date.now()).sort((a, b) => String(a.date).localeCompare(String(b.date)));
@@ -2310,7 +2311,8 @@ async function vLineup(){
     <div class="pills" style="display:flex;gap:8px;justify-content:center;margin:6px 0"><button class="pill ${H === 1 ? 'on' : ''}" data-lh="1">1️⃣ الشوط الأول</button><button class="pill ${H === 2 ? 'on' : ''}" data-lh="2">2️⃣ الشوط الثاني</button></div>
     <div class="row" style="justify-content:center"><label class="note">الخطة (${LU_N} لاعبين)</label><select id="lu-f">${(FORMS8.includes(cur.form) ? FORMS8 : [...FORMS8, cur.form]).map(f => `<option ${f === cur.form ? 'selected' : ''}>${f}</option>`).join('')}<option value="__c">✏️ خطة من عندك…</option></select>${H === 2 ? '<button class="btn sm" id="lu-cp">📋 نفس الشوط الأول</button>' : ''}</div>
     <div class="row" id="lu-cf" style="justify-content:center;margin-top:6px;display:none"><input id="lu-cfi" dir="ltr" placeholder="مثال: 1-2-4-1" style="width:150px;text-align:center"><button class="btn teal sm" id="lu-cfo">✓ اعتمد الخطة</button><span class="note">الحارس 1 ثم الصفوف من الدفاع للهجوم — المجموع ${LU_N}</span></div>
-    <div class="lu-pitch">${SL.map((q, i) => `<div class="lu-slot" style="left:${(q.j + 1) / (q.k + 1) * 100}%;top:${(1 - (q.row + .5) / q.rows) * 100}%"><select class="lu-pos" data-sp="${i}">${POSITIONS.map(p => `<option ${p === slotPos(cur, SL, i) ? 'selected' : ''}>${p}</option>`).join('')}</select><select data-sl="${i}">${opt(cur.slots[i])}</select></div>`).join('')}</div>
+    <div class="note" style="text-align:center;margin-top:6px">✥ اسحب أي لاعب بيدك وحطه وين تبي في الملعب${(cur.xy || []).some(Boolean) ? ' • <button class="btn sm" id="lu-rs">↺ رجّع الترتيب حسب الخطة</button>' : ''}</div>
+    <div class="lu-pitch">${SL.map((q, i) => `<div class="lu-slot" data-ls="${i}" style="left:${slotXY(cur, SL, i)[0]}%;top:${slotXY(cur, SL, i)[1]}%"><b class="lu-h" data-dh="${i}" title="اسحب">✥</b><select class="lu-pos" data-sp="${i}">${POSITIONS.map(p => `<option ${p === slotPos(cur, SL, i) ? 'selected' : ''}>${p}</option>`).join('')}</select><select data-sl="${i}">${opt(cur.slots[i])}</select></div>`).join('')}</div>
     <div class="grid2" style="margin-top:10px"><div class="fld"><label>©️ القائد</label><select id="lu-cap">${opt(st.cap)}</select></div><div class="fld"><label>🪑 الاحتياط في الشوط ${H === 1 ? 'الأول' : 'الثاني'}</label><div class="note" id="lu-bench"></div></div></div>
     <div class="fld"><label>📝 ملاحظات الخطة</label><textarea id="lu-note" rows="3" placeholder="مثال: الضغط العالي أول 5 دقائق...">${esc(st.note || '')}</textarea></div>
     <div class="row" style="margin-top:10px"><button class="btn gold" id="lu-save">💾 حفظ التشكيلتين</button><select id="lu-dh"><option value="0">تصميم الشوطين</option><option value="1">تصميم الشوط الأول</option><option value="2">تصميم الشوط الثاني</option></select><button class="btn teal" id="lu-dz">🎨 تصميم التشكيلة</button>${st.t ? `<span class="note">آخر حفظ: ${esc(new Date(st.t).toLocaleString('ar-SA'))}</span>` : ''}</div>
@@ -2322,11 +2324,18 @@ async function vLineup(){
   $$('[data-sl]').forEach(s => s.addEventListener('change', () => { const p = pp(s.value), i = +s.dataset.sl; if (p && POSITIONS.includes(p) && !(cur.pos && cur.pos[i] && cur.pos[i] !== SL[i].pos)){ $(`[data-sp="${i}"]`).value = p; sync(); } }));
   const lt = $('#lu-team'); if (lt) lt.onchange = () => { S.luTeam = lt.value; S.lu = null; vLineup(); };
   $$('[data-lh]').forEach(b => b.onclick = () => { sync(); S.luH = +b.dataset.lh; vLineup(); });
-  $('#lu-f').onchange = () => { if ($('#lu-f').value === '__c'){ $('#lu-cf').style.display = 'flex'; $('#lu-cfi').focus(); return; } sync(); cur.form = $('#lu-f').value; cur.pos = []; vLineup(); };
+  $('#lu-f').onchange = () => { if ($('#lu-f').value !== '__c') cur.xy = []; if ($('#lu-f').value === '__c'){ $('#lu-cf').style.display = 'flex'; $('#lu-cfi').focus(); return; } sync(); cur.form = $('#lu-f').value; cur.pos = []; vLineup(); };
   $('#lu-cfo').onclick = () => { const f = $('#lu-cfi').value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d]+/g, '-').replace(/^-|-$/g, '');
-    if (!okForm(f)){ toast(`الخطة لازم تبدأ بـ 1 (الحارس) ومجموعها ${LU_N} — مثل 1-2-4-1`); return; } sync(); cur.form = f; cur.pos = []; vLineup(); };
+    if (!okForm(f)){ toast(`الخطة لازم تبدأ بـ 1 (الحارس) ومجموعها ${LU_N} — مثل 1-2-4-1`); return; } sync(); cur.form = f; cur.pos = []; cur.xy = []; vLineup(); };
+  const rs = $('#lu-rs'); if (rs) rs.onclick = () => { sync(); cur.xy = []; vLineup(); };
+  const pitch = $('.lu-pitch');
+  $$('[data-dh]').forEach(hd => hd.onpointerdown = (e) => {
+    e.preventDefault(); const i = +hd.dataset.dh, el = hd.parentElement, R = pitch.getBoundingClientRect(); hd.setPointerCapture(e.pointerId); el.classList.add('drag');
+    const mv = (ev) => { const px = Math.max(6, Math.min(94, (ev.clientX - R.left) / R.width * 100)), py = Math.max(5, Math.min(95, (ev.clientY - R.top) / R.height * 100)); el.style.left = px + '%'; el.style.top = py + '%'; (cur.xy = cur.xy || [])[i] = [Math.round(px * 10) / 10, Math.round(py * 10) / 10]; };
+    hd.onpointermove = mv; hd.onpointerup = hd.onpointercancel = (ev) => { hd.onpointermove = hd.onpointerup = hd.onpointercancel = null; el.classList.remove('drag'); for (let k = 0; k < LU_N; k++) if (!cur.xy[k]) cur.xy[k] = slotXY({}, SL, k); if (!$('#lu-rs')) $('.lu-pitch').previousElementSibling.insertAdjacentHTML('beforeend', ' • <button class="btn sm" id="lu-rs">↺ رجّع الترتيب حسب الخطة</button>'), $('#lu-rs').onclick = () => { sync(); cur.xy = []; vLineup(); }; };
+  });
   $('#lu-cfi').onkeydown = (e) => { if (e.key === 'Enter') $('#lu-cfo').click(); };
-  const cp = $('#lu-cp'); if (cp) cp.onclick = () => { st.h2 = { form:st.h1.form, slots:st.h1.slots.slice(), pos:(st.h1.pos || []).slice() }; vLineup(); };
+  const cp = $('#lu-cp'); if (cp) cp.onclick = () => { st.h2 = { form:st.h1.form, slots:st.h1.slots.slice(), pos:(st.h1.pos || []).slice(), xy:(st.h1.xy || []).map(p => p && p.slice()) }; vLineup(); };
   $('#lu-save').onclick = async () => { sync(); const miss = ['h1', 'h2'].filter(h => st[h].slots.filter(Boolean).length < LU_N).map(h => h === 'h1' ? 'الأول' : 'الثاني');
     try{ const j = await api('lineup', { method:'POST', body:{ site:S.site, team, lineup:{ h1:st.h1, h2:st.h2, cap:st.cap, note:st.note, fixture:st.fixture } } }); st.t = j.lineup && j.lineup.t; toast(miss.length ? `✓ حُفظت — باقي مراكز فاضية في الشوط ${miss.join(' و')}` : '✓ تم حفظ التشكيلتين'); }catch(e){ toast('تعذر الحفظ: ' + e.message); } };
   $('#lu-dz').onclick = async () => { sync(); const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; await drawLineup(c.getContext('2d'), 1080, 1350, team, st, +$('#lu-dh').value);
@@ -2349,14 +2358,15 @@ async function drawPitch(x, X, Y, w, h, team, half, cap, label){
   const tl = await teamImg(team); if (tl){ x.globalAlpha = .12; fit(x, tl, X + w / 2, Y + h / 2, w * .45); x.globalAlpha = 1; }
   const rows = SL[0] ? SL[0].rows : 4, r = Math.min(62, h / rows * (rows >= 5 ? .18 : .24), w / 4 * .3), small = w < 600;
   for (let i = 0; i < SL.length; i++){
-    const q = SL[i], name = half.slots[i], cx = X + 16 + (w - 32) * (q.k === 2 ? (q.j ? .72 : .28) : (q.j + .5) / q.k), cy = Y + h * (1 - (q.row + .5) / q.rows) - r * .3;
-    const ps2 = posShort(slotPos(half, SL, i)), pz = small ? 17 : 21; x.font = `800 ${pz}px Tajawal`; const pw = Math.min(x.measureText(ps2).width + 18, (w - 32) / Math.max(q.k, 2) - 8);
+    const q = SL[i], name = half.slots[i], free = !!(half.xy && half.xy[i]), kk = free ? 3 : q.k, xy = slotXY(half, SL, i), hw = Math.min(210, (w - 32) / Math.max(kk, 2) - 8) / 2;
+    const cx = free ? Math.max(X + 10 + hw, Math.min(X + w - 10 - hw, X + w * xy[0] / 100)) : X + 16 + (w - 32) * xy[0] / 100, cy = Math.max(Y + r + 44, Math.min(Y + h - r - 56, Y + h * xy[1] / 100 - r * .3));
+    const ps2 = posShort(slotPos(half, SL, i)), pz = small ? 17 : 21; x.font = `800 ${pz}px Tajawal`; const pw = Math.min(x.measureText(ps2).width + 18, (w - 32) / Math.max(kk, 2) - 8);
     x.save(); rr(x, cx - pw / 2, cy - r - pz - 14, pw, pz + 10, (pz + 10) / 2); x.fillStyle = PAL.accent; x.fill(); x.restore();
     txt(x, ps2, cx, cy - r - 9 - pz * .2, `800 ${pz}px Tajawal`, PAL.light ? '#ffffff' : '#062a2a', { shadow:false });
     circleImg(x, name ? await playerImg(name, team) : null, cx, cy, r, true, PERSON);
     x.save(); x.lineWidth = small ? 4 : 5; x.strokeStyle = '#ffffff'; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); x.restore();
     if (name && name === cap){ const cr = small ? 15 : 20; x.fillStyle = '#f5c95c'; x.beginPath(); x.arc(cx + r * .75, cy - r * .75, cr, 0, 7); x.fill(); txt(x, 'C', cx + r * .75, cy - r * .75 + cr * .45, `900 ${cr * 1.2}px Tajawal`, '#2a1c00', { shadow:false }); }
-    const label2 = name ? shortName(name) : '—', tw = Math.min(210, (w - 32) / Math.max(q.k, 2) - 8), th = small ? 36 : 46;
+    const label2 = name ? shortName(name) : '—', tw = hw * 2, th = small ? 36 : 46;
     let z = small ? 22 : 28; x.font = `900 ${z}px Tajawal`; while (x.measureText(label2).width > tw - 12 && z > 11){ z--; x.font = `900 ${z}px Tajawal`; }
     x.save(); rr(x, cx - tw / 2, cy + r + 6, tw, th, th / 2); x.fillStyle = 'rgba(6,20,32,.78)'; x.fill(); x.restore();
     txt(x, label2, cx, cy + r + 6 + th / 2 + z * .36, `900 ${z}px Tajawal`, name ? '#ffffff' : 'rgba(255,255,255,.6)', { shadow:false });
