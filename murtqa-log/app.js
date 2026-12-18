@@ -2275,6 +2275,7 @@ vBank = function(){
 };
 
 /* ---- lineup board: the team captain places each player in his position (private to the team and management) ---- */
+const okForm = (f) => { const r = String(f || '').split('-').map(Number); return r.length >= 3 && r.length <= 6 && r[0] === 1 && r.every(n => Number.isInteger(n) && n >= 1 && n <= 5) && r.reduce((a, b) => a + b, 0) === LU_N; };
 const LU_N = 8, FORMS8 = ['1-3-3-1', '1-3-2-2', '1-2-3-2', '1-4-2-1', '1-2-4-1', '1-3-1-3'];
 const rowName = (i, n) => i === 0 ? 'حارس' : i === n - 1 ? 'هجوم' : i === 1 ? 'دفاع' : 'وسط';
 const defPos = (i, n, k, j) => { const edge = k >= 3 && (j === 0 || j === k - 1), side = j === 0 ? 'أيسر' : 'أيمن';
@@ -2297,7 +2298,7 @@ async function vLineup(){
   const team = S.team && S.role === 'team' ? S.team.team : (S.luTeam && teamInfo(S.luTeam) ? S.luTeam : teamNames()[0]);
   const v = $('#view'); if (!(S.lu && S.lu.team === team)) v.innerHTML = '<div class="empty">جاري التحميل...</div>';
   let lu = null; if (!(S.lu && S.lu.team === team)){ try{ lu = (await api('lineup?site=' + encodeURIComponent(S.site) + '&team=' + encodeURIComponent(team))).lineup; }catch(e){} if (S.tab !== 'lineup') return;
-    const half = (h) => ({ form:FORMS8.includes((h || {}).form) ? h.form : FORMS8[0], slots:((h || {}).slots || []).slice(0, LU_N), pos:((h || {}).pos || []).slice(0, LU_N) });
+    const half = (h) => ({ form:okForm((h || {}).form) ? h.form : FORMS8[0], slots:((h || {}).slots || []).slice(0, LU_N), pos:((h || {}).pos || []).slice(0, LU_N) });
     S.lu = { team, h1:half(lu && lu.h1), h2:half(lu && lu.h2), cap:(lu && lu.cap) || '', note:(lu && lu.note) || '', fixture:(lu && lu.fixture) || '', t:lu && lu.t }; S.luH = 1; }
   const st = S.lu, H = S.luH === 2 ? 2 : 1, cur = st['h' + H], SL = luSlots(cur.form), ps = luPlayers(team), played = new Set(S.matches.map(m => m.fixture).filter(Boolean));
   const fx = S.fixtures.filter(f => (!f.site || f.site === S.site) && (f.t1 === team || f.t2 === team) && !played.has(f.id) && fxEnd(f) > Date.now()).sort((a, b) => String(a.date).localeCompare(String(b.date)));
@@ -2307,7 +2308,8 @@ async function vLineup(){
     <div class="bar">${can('manager') ? `<select id="lu-team">${teamNames().filter(n => !(teamInfo(n) || {}).custom).map(n => `<option ${n === team ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
       <select id="lu-m"><option value="">المباراة القادمة</option>${fx.map(f => `<option value="${esc(f.id)}" ${st.fixture === f.id ? 'selected' : ''}>${esc(f.t1)} × ${esc(f.t2)} — ${esc(dateKey(f.date))}</option>`).join('')}</select></div>
     <div class="pills" style="display:flex;gap:8px;justify-content:center;margin:6px 0"><button class="pill ${H === 1 ? 'on' : ''}" data-lh="1">1️⃣ الشوط الأول</button><button class="pill ${H === 2 ? 'on' : ''}" data-lh="2">2️⃣ الشوط الثاني</button></div>
-    <div class="row" style="justify-content:center"><label class="note">الخطة (${LU_N} لاعبين)</label><select id="lu-f">${FORMS8.map(f => `<option ${f === cur.form ? 'selected' : ''}>${f}</option>`).join('')}</select>${H === 2 ? '<button class="btn sm" id="lu-cp">📋 نفس الشوط الأول</button>' : ''}</div>
+    <div class="row" style="justify-content:center"><label class="note">الخطة (${LU_N} لاعبين)</label><select id="lu-f">${(FORMS8.includes(cur.form) ? FORMS8 : [...FORMS8, cur.form]).map(f => `<option ${f === cur.form ? 'selected' : ''}>${f}</option>`).join('')}<option value="__c">✏️ خطة من عندك…</option></select>${H === 2 ? '<button class="btn sm" id="lu-cp">📋 نفس الشوط الأول</button>' : ''}</div>
+    <div class="row" id="lu-cf" style="justify-content:center;margin-top:6px;display:none"><input id="lu-cfi" dir="ltr" placeholder="مثال: 1-2-4-1" style="width:150px;text-align:center"><button class="btn teal sm" id="lu-cfo">✓ اعتمد الخطة</button><span class="note">الحارس 1 ثم الصفوف من الدفاع للهجوم — المجموع ${LU_N}</span></div>
     <div class="lu-pitch">${SL.map((q, i) => `<div class="lu-slot" style="left:${(q.j + 1) / (q.k + 1) * 100}%;top:${(1 - (q.row + .5) / q.rows) * 100}%"><select class="lu-pos" data-sp="${i}">${POSITIONS.map(p => `<option ${p === slotPos(cur, SL, i) ? 'selected' : ''}>${p}</option>`).join('')}</select><select data-sl="${i}">${opt(cur.slots[i])}</select></div>`).join('')}</div>
     <div class="grid2" style="margin-top:10px"><div class="fld"><label>©️ القائد</label><select id="lu-cap">${opt(st.cap)}</select></div><div class="fld"><label>🪑 الاحتياط في الشوط ${H === 1 ? 'الأول' : 'الثاني'}</label><div class="note" id="lu-bench"></div></div></div>
     <div class="fld"><label>📝 ملاحظات الخطة</label><textarea id="lu-note" rows="3" placeholder="مثال: الضغط العالي أول 5 دقائق...">${esc(st.note || '')}</textarea></div>
@@ -2320,7 +2322,10 @@ async function vLineup(){
   $$('[data-sl]').forEach(s => s.addEventListener('change', () => { const p = pp(s.value), i = +s.dataset.sl; if (p && POSITIONS.includes(p) && !(cur.pos && cur.pos[i] && cur.pos[i] !== SL[i].pos)){ $(`[data-sp="${i}"]`).value = p; sync(); } }));
   const lt = $('#lu-team'); if (lt) lt.onchange = () => { S.luTeam = lt.value; S.lu = null; vLineup(); };
   $$('[data-lh]').forEach(b => b.onclick = () => { sync(); S.luH = +b.dataset.lh; vLineup(); });
-  $('#lu-f').onchange = () => { sync(); cur.form = $('#lu-f').value; cur.pos = []; vLineup(); };
+  $('#lu-f').onchange = () => { if ($('#lu-f').value === '__c'){ $('#lu-cf').style.display = 'flex'; $('#lu-cfi').focus(); return; } sync(); cur.form = $('#lu-f').value; cur.pos = []; vLineup(); };
+  $('#lu-cfo').onclick = () => { const f = $('#lu-cfi').value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d]+/g, '-').replace(/^-|-$/g, '');
+    if (!okForm(f)){ toast(`الخطة لازم تبدأ بـ 1 (الحارس) ومجموعها ${LU_N} — مثل 1-2-4-1`); return; } sync(); cur.form = f; cur.pos = []; vLineup(); };
+  $('#lu-cfi').onkeydown = (e) => { if (e.key === 'Enter') $('#lu-cfo').click(); };
   const cp = $('#lu-cp'); if (cp) cp.onclick = () => { st.h2 = { form:st.h1.form, slots:st.h1.slots.slice(), pos:(st.h1.pos || []).slice() }; vLineup(); };
   $('#lu-save').onclick = async () => { sync(); const miss = ['h1', 'h2'].filter(h => st[h].slots.filter(Boolean).length < LU_N).map(h => h === 'h1' ? 'الأول' : 'الثاني');
     try{ const j = await api('lineup', { method:'POST', body:{ site:S.site, team, lineup:{ h1:st.h1, h2:st.h2, cap:st.cap, note:st.note, fixture:st.fixture } } }); st.t = j.lineup && j.lineup.t; toast(miss.length ? `✓ حُفظت — باقي مراكز فاضية في الشوط ${miss.join(' و')}` : '✓ تم حفظ التشكيلتين'); }catch(e){ toast('تعذر الحفظ: ' + e.message); } };
@@ -2342,7 +2347,7 @@ async function drawPitch(x, X, Y, w, h, team, half, cap, label){
   x.strokeRect(X + w * .28, Y + 12, w * .44, h * .1); x.strokeRect(X + w * .28, Y + h - 12 - h * .1, w * .44, h * .1);
   x.restore();
   const tl = await teamImg(team); if (tl){ x.globalAlpha = .12; fit(x, tl, X + w / 2, Y + h / 2, w * .45); x.globalAlpha = 1; }
-  const rows = SL[0] ? SL[0].rows : 4, r = Math.min(62, h / rows * .24, w / 4 * .3), small = w < 600;
+  const rows = SL[0] ? SL[0].rows : 4, r = Math.min(62, h / rows * (rows >= 5 ? .18 : .24), w / 4 * .3), small = w < 600;
   for (let i = 0; i < SL.length; i++){
     const q = SL[i], name = half.slots[i], cx = X + 16 + (w - 32) * (q.k === 2 ? (q.j ? .72 : .28) : (q.j + .5) / q.k), cy = Y + h * (1 - (q.row + .5) / q.rows) - r * .3;
     const ps2 = posShort(slotPos(half, SL, i)), pz = small ? 17 : 21; x.font = `800 ${pz}px Tajawal`; const pw = Math.min(x.measureText(ps2).width + 18, (w - 32) / Math.max(q.k, 2) - 8);
