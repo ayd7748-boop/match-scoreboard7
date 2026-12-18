@@ -5743,7 +5743,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     let g = $('m3p-gc'); if (!g){ g = document.createElement('div'); g.id = 'm3p-gc'; document.body.appendChild(g); }
     const ph = p && p.photo && c.showPhotos !== false ? phUrl(p.photo) : '', tl = logo(e.teamName);
     TV.live = TV.live || {}; TV.live[e.player] = (TV.live[e.player] || 0) + 1; const n = TV.data ? ((TV.data.sc.find(q => q.name === e.player) || {}).g || 0) + TV.live[e.player] : 0;
-    g.innerHTML = `<div class="ph" style="${ph ? `background-image:url('${ph}')` : ''}">${ph ? '' : '<svg viewBox="0 0 100 100" style="width:100%;height:100%"><circle cx="50" cy="40" r="17" fill="rgba(150,220,210,.6)"/><ellipse cx="50" cy="92" rx="32" ry="26" fill="rgba(150,220,210,.6)"/></svg>'}${tl ? `<img class="tl" src="${tl}" alt="">` : ''}</div>
+    g.innerHTML = `<div class="ph" style="${ph ? `background:url('${ph}') center 0/130% no-repeat,linear-gradient(135deg,#12476b,#061a2d)` : ''}">${ph ? '' : '<svg viewBox="0 0 100 100" style="width:100%;height:100%"><circle cx="50" cy="40" r="17" fill="rgba(150,220,210,.6)"/><ellipse cx="50" cy="92" rx="32" ry="26" fill="rgba(150,220,210,.6)"/></svg>'}${tl ? `<img class="tl" src="${tl}" alt="">` : ''}</div>
       <div><div class="k">⚽ هدف${+e.pts > 1 ? ' مضاعف' : ''}${n > 1 ? ` • هدفه رقم ${n} في الدوري` : ''}</div><div class="n">${esc(e.player)}</div><div class="t">${esc(e.teamName || '')}</div></div>`;
     clearTimeout(g._a); clearTimeout(g._b);
     g._a = setTimeout(() => g.classList.add('show'), 2200); g._b = setTimeout(() => g.classList.remove('show'), 9500);

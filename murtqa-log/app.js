@@ -1052,7 +1052,7 @@ function footerLux(x, W, H){ txt(x, 'دوري مرتقى • ' + siteLabel(S.sit
 const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('');
 const PERSON = '\u0001';
 function silhouette(x, cx, cy, r, col){ x.save(); x.fillStyle = col; x.beginPath(); x.arc(cx, cy - r * .2, r * .32, 0, Math.PI * 2); x.fill(); x.beginPath(); x.ellipse(cx, cy + r * .72, r * .62, r * .5, 0, Math.PI, 0); x.fill(); x.restore(); }
-async function playerImg(name, team){ const p = findPlayer(name, team); return p && p.photo ? loadImg(photoURL(p.photo)) : null; }
+async function playerImg(name, team){ const p = findPlayer(name, team); if (!p || !p.photo) return null; const u = photoURL(p.photo); if (!PNC[u]) PNC[u] = loadImg(u).then(i => i ? personNorm(i, 640) : null); return PNC[u]; }
 async function teamImg(n){ return loadImg(teamLogoSrc(n)); }
 
 /* ---------------- next-match poster ---------------- */
@@ -1384,7 +1384,7 @@ async function drawMotm(x, W, H){
   if (s === 'murtqa'){ g.addColorStop(0, '#2de8cc'); g.addColorStop(1, '#12b39b'); } else if (s === 'calm'){ g.addColorStop(0, PAL.light ? '#2a8f84' : '#1d4b57'); g.addColorStop(1, PAL.light ? '#1d6b63' : '#0d2533'); } else { g.addColorStop(0, '#14304c'); g.addColorStop(1, '#061322'); }
   x.fillStyle = g; x.shadowColor = PAL.shadow; x.shadowBlur = 40; x.fill(); x.shadowColor = 'transparent'; x.clip();
   const ph = await playerImg(name, team);
-  if (ph){ const sc = Math.max(2 * R * .9 / ph.width, 2 * R * .9 / ph.height); x.drawImage(ph, W / 2 - ph.width * sc / 2, cy + R * .95 - ph.height * sc, ph.width * sc, ph.height * sc); }
+  if (ph){ const sc = 2 * R * .96 / ph.height; x.drawImage(ph, W / 2 - ph.width * sc / 2, cy + R - ph.height * sc, ph.width * sc, ph.height * sc); }
   else silhouette(x, W / 2, cy + R * .12, R * .78, 'rgba(255,255,255,.88)');
   x.restore();
   const pw = 620, phh = story ? 130 : 116, py = cy + R - phh * .35, px = W / 2 - pw / 2, c = CARD(x, px, py, pw, phh, phh / 2, true), im = await teamImg(team);
@@ -1812,19 +1812,63 @@ async function segmenter(){
   if (SEG) return SEG;
   const V = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
   const v = await import(V + '/vision_bundle.mjs'), fs = await v.FilesetResolver.forVisionTasks(V + '/wasm');
-  SEG = await v.ImageSegmenter.createFromOptions(fs, { baseOptions:{ modelAssetPath:'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite' }, runningMode:'IMAGE', outputCategoryMask:false, outputConfidenceMasks:true });
+  const mk = (u) => v.ImageSegmenter.createFromOptions(fs, { baseOptions:{ modelAssetPath:u }, runningMode:'IMAGE', outputCategoryMask:false, outputConfidenceMasks:true });
+  try{ SEG = await mk('https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite'); }
+  catch(e){ SEG = await mk('https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite'); }
   return SEG;
 }
 async function cutout(c){
-  const r = (await segmenter()).segment(c), mk = r.confidenceMasks[0], w = mk.width, h = mk.height, f = mk.getAsFloat32Array();
+  const r = (await segmenter()).segment(c), ms = r.confidenceMasks, mk = ms[0], w = mk.width, h = mk.height, f = Float32Array.from(mk.getAsFloat32Array());
+  ms.forEach(m => { try{ m.close(); }catch(e){} });
   const at = (x, y) => f[Math.min(h - 1, Math.round(y * (h - 1))) * w + Math.min(w - 1, Math.round(x * (w - 1)))];
-  const inv = (at(.02, .02) + at(.98, .02)) / 2 > at(.5, .55);           // make sure the person is the kept part
-  const m = document.createElement('canvas'); m.width = w; m.height = h; const mx = m.getContext('2d'), id = mx.createImageData(w, h);
-  for (let i = 0; i < w * h; i++){ const p = inv ? 1 - f[i] : f[i]; id.data[i * 4 + 3] = Math.max(0, Math.min(255, (p - .3) / .4 * 255)); }
-  mx.putImageData(id, 0, 0); try{ mk.close(); }catch(e){}
-  const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const ox = o.getContext('2d');
-  ox.drawImage(c, 0, 0); ox.globalCompositeOperation = 'destination-in'; ox.filter = 'blur(1.5px)'; ox.drawImage(m, 0, 0, o.width, o.height); return o;
+  const inv = (at(.02, .02) + at(.98, .02)) / 2 > at(.5, .55);           // multiclass model: mask 0 is the background
+  const p = new Float32Array(w * h); for (let i = 0; i < p.length; i++) p[i] = inv ? 1 - f[i] : f[i];
+  // keep only the biggest connected blob (the player) — drops stray spots in the background
+  const lab = new Int32Array(w * h), st = []; let best = 0, bestN = 0, id = 0;
+  for (let i = 0; i < p.length; i++){ if (p[i] < .5 || lab[i]) continue; id++; let n = 0; st.push(i); lab[i] = id;
+    while (st.length){ const k = st.pop(); n++; const x = k % w, y = (k / w) | 0;
+      for (const q of [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, y > 0 ? k - w : -1, y < h - 1 ? k + w : -1]) if (q >= 0 && !lab[q] && p[q] >= .5){ lab[q] = id; st.push(q); } }
+    if (n > bestN){ bestN = n; best = id; } }
+  const out = new Uint8Array(w * h); for (let i = 0; i < p.length; i++) out[i] = lab[i] && lab[i] !== best ? 0 : Math.round(Math.max(0, Math.min(1, p[i])) * 255);
+  const m = document.createElement('canvas'); m.width = w; m.height = h; const mx = m.getContext('2d'), md = mx.createImageData(w, h);
+  for (let i = 0; i < out.length; i++){ md.data[i * 4] = md.data[i * 4 + 1] = md.data[i * 4 + 2] = 255; md.data[i * 4 + 3] = out[i]; }
+  mx.putImageData(md, 0, 0);
+  // upscale the soft mask, then tighten the edge a little inwards so no background rim is left
+  const W = c.width, H = c.height, big = document.createElement('canvas'); big.width = W; big.height = H; const bx = big.getContext('2d', { willReadFrequently:true });
+  bx.imageSmoothingEnabled = true; bx.imageSmoothingQuality = 'high'; bx.filter = 'blur(' + Math.max(1, W / w * .6).toFixed(1) + 'px)'; bx.drawImage(m, 0, 0, W, H); bx.filter = 'none';
+  const ad = bx.getImageData(0, 0, W, H), a = ad.data; for (let i = 3; i < a.length; i += 4){ const v = (a[i] / 255 - .58) * 3.2 + .5; a[i] = v <= 0 ? 0 : v >= 1 ? 255 : Math.round(v * v * (3 - 2 * v) * 255); }
+  bx.putImageData(ad, 0, 0);
+  const o = document.createElement('canvas'); o.width = W; o.height = H; const ox = o.getContext('2d');
+  ox.drawImage(c, 0, 0); ox.globalCompositeOperation = 'destination-in'; ox.drawImage(big, 0, 0); ox.globalCompositeOperation = 'source-over';
+  return personNorm(o, 640);
 }
+/* crop a cut-out player to his own outline and place him the same way every time:
+   centred, head near the top, body to the bottom edge — so every photo sits balanced in the designs */
+function personNorm(img, S){
+  S = S || 640;
+  const w = img.width, h = img.height; if (!w || !h) return img;
+  const k = Math.min(1, 220 / Math.max(w, h)), cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+  const t = document.createElement('canvas'); t.width = cw; t.height = ch; const tx = t.getContext('2d', { willReadFrequently:true }); tx.drawImage(img, 0, 0, cw, ch);
+  let d; try{ d = tx.getImageData(0, 0, cw, ch).data; }catch(e){ return img; }
+  const col = new Uint16Array(cw), row = new Uint16Array(ch); let solid = 0;
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++){ const al = d[(y * cw + x) * 4 + 3]; if (al > 250) solid++; if (al > 80){ col[x]++; row[y]++; } }
+  if (solid > cw * ch * .96) return img;                              // a normal photo (no cut-out): leave it
+  const cMin = Math.max(1, ch * .015), rMin = Math.max(1, cw * .015);
+  let x0 = 0, x1 = cw - 1, y0 = 0, y1 = ch - 1;
+  while (x0 < cw && col[x0] < cMin) x0++; while (x1 > x0 && col[x1] < cMin) x1--;
+  while (y0 < ch && row[y0] < rMin) y0++; while (y1 > y0 && row[y1] < rMin) y1--;
+  if (x1 - x0 < 4 || y1 - y0 < 4) return img;
+  const bx = x0 / k, by = y0 / k, bw = (x1 - x0 + 1) / k, bh = (y1 - y0 + 1) / k, touch = y1 >= ch - 3;
+  const sc = Math.min(S * .9 / bh, S * .94 / bw), dw = bw * sc, dh = bh * sc;
+  // trim the outline ~2px inwards: removes the light rim of the old background around hair and shoulders
+  const e = document.createElement('canvas'); e.width = w; e.height = h; const ex = e.getContext('2d'); ex.drawImage(img, 0, 0);
+  const rr = Math.max(1.5, Math.min(w, h) / 320); ex.globalCompositeOperation = 'destination-in';
+  for (let i = 0; i < 8; i++){ const an = i * Math.PI / 4; ex.drawImage(img, Math.cos(an) * rr, Math.sin(an) * rr); }
+  const o = document.createElement('canvas'); o.width = o.height = S; const ox = o.getContext('2d'); ox.imageSmoothingQuality = 'high';
+  ox.drawImage(e, bx, by, bw, bh, (S - dw) / 2, touch ? S - dh : S * .06, dw, dh);
+  return o;
+}
+const PNC = {};
 function squareOf(img, size){ const s = Math.min(img.width, img.height), c = document.createElement('canvas'); c.width = c.height = size; c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2 * .4, s, s, 0, 0, size, size); return c; }
 function packImg(c){ let d = c.toDataURL('image/webp', .86); if (!d.startsWith('data:image/webp')) d = c.toDataURL('image/png');
   if (d.length > 390000){ const k = document.createElement('canvas'); k.width = k.height = 420; k.getContext('2d').drawImage(c, 0, 0, 420, 420); d = k.toDataURL('image/webp', .8); if (!d.startsWith('data:image/webp') || d.length > 390000) d = k.toDataURL('image/png'); } return d; }
