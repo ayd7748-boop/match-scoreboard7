@@ -71,7 +71,7 @@ const matchesF = () => S.matches.filter(m => !S.tour || m.tournament === S.tour)
 const finished = () => matchesF().filter(m => m.status === 'finished');
 const pts = () => (S.cfg && S.cfg.points) || { w:1, d:1, l:0 };
 
-function standings(){
+function standings(by){
   const P = pts(), T = {};
   const row = (n) => T[n] || (T[n] = { team:n, p:0, w:0, d:0, l:0, gf:0, ga:0, pts:0, form:[] });
   (S.cfg ? (S.cfg.order || Object.keys(S.cfg.teams)) : []).forEach(row);
@@ -83,7 +83,7 @@ function standings(){
     else { a.d++; b.d++; a.pts += P.d; b.pts += P.d; a.form.push('D'); b.form.push('D'); }
   });
   const on = S.cfg && eco().on; Object.values(T).forEach(r => { r.bal = on ? balance(r.team) : 0; });
-  return Object.values(T).sort((x, y) => (on ? y.bal - x.bal : 0) || y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || x.team.localeCompare(y.team, 'ar'));
+  return Object.values(T).sort((x, y) => (on && by !== 'pts' ? y.bal - x.bal : 0) || y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || x.team.localeCompare(y.team, 'ar'));
 }
 function playerStats(){
   const P = {};
@@ -607,17 +607,18 @@ function editMatch(m){
 
 /* ---------------- standings ---------------- */
 function vTable(){
-  const st = standings(), P = pts();
-  let html = `<div class="sec-title"><h2>🏆 جدول الترتيب</h2><span class="note">${eco().on ? '💰 الترتيب حسب الرصيد — صاحب أعلى رصيد هو بطل الدوري • عند التساوي: النقاط ثم فارق الأهداف' : `الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l} — ثم فارق الأهداف ثم الأهداف المسجلة`}</span></div>
+  const byP = eco().on && S.rankBy === 'pts', st = standings(byP ? 'pts' : ''), P = pts();
+  let html = `${eco().on ? `<div class="bar"><button class="pill ${byP ? '' : 'on'}" data-rk="">💰 الترتيب بالرصيد</button><button class="pill ${byP ? 'on' : ''}" data-rk="pts">🏆 الترتيب بالنقاط</button></div>` : ''}<div class="sec-title"><h2>${byP ? '🏆 الترتيب بالنقاط' : eco().on ? '💰 الترتيب بالرصيد' : '🏆 جدول الترتيب'}</h2><span class="note">${byP ? `الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l} — ثم فارق الأهداف • بطل الدوري يتحدد بالرصيد` : eco().on ? '💰 صاحب أعلى رصيد هو بطل الدوري • عند التساوي: النقاط ثم فارق الأهداف' : `الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l} — ثم فارق الأهداف ثم الأهداف المسجلة`}</span></div>
     <div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th style="text-align:right">الفريق</th><th>لعب</th><th>فوز</th><th>تعادل</th><th>خسارة</th><th>له</th><th>عليه</th><th>الفارق</th><th>آخر النتائج</th><th>النقاط</th>${eco().on ? '<th>💰 الرصيد</th>' : ''}</tr></thead><tbody>`;
   st.forEach((r, i) => {
-    html += `<tr class="click ${i === 0 && r.p ? 'top' : ''}" data-team="${esc(r.team)}"><td>${i === 0 && r.p ? '🏆' : i + 1}</td><td class="nm"><div>${logo(r.team)}${esc(r.team)}</div></td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}</td><td>${r.ga}</td><td>${r.gf - r.ga > 0 ? '+' : ''}${r.gf - r.ga}</td>
-      <td><span class="form">${r.form.slice(-5).reverse().map(f => `<b class="${f}">${f === 'W' ? 'ف' : f === 'D' ? 'ت' : 'خ'}</b>`).join('')}</span></td>${eco().on ? `<td>${r.pts}</td><td class="pts" dir="ltr">${money(r.bal)}</td>` : `<td class="pts">${r.pts}</td>`}</tr>`;
+    html += `<tr class="click ${i === 0 && r.p ? 'top' : ''}" data-team="${esc(r.team)}"><td>${i === 0 && r.p ? (byP ? '🥇' : '🏆') : i + 1}</td><td class="nm"><div>${logo(r.team)}${esc(r.team)}</div></td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}</td><td>${r.ga}</td><td>${r.gf - r.ga > 0 ? '+' : ''}${r.gf - r.ga}</td>
+      <td><span class="form">${r.form.slice(-5).reverse().map(f => `<b class="${f}">${f === 'W' ? 'ف' : f === 'D' ? 'ت' : 'خ'}</b>`).join('')}</span></td>${eco().on ? (byP ? `<td class="pts">${r.pts}</td><td dir="ltr">${money(r.bal)}</td>` : `<td>${r.pts}</td><td class="pts" dir="ltr">${money(r.bal)}</td>`) : `<td class="pts">${r.pts}</td>`}</tr>`;
   });
   html += '</tbody></table></div>';
   if (!finished().length) html += '<div class="empty">تُحسب النقاط تلقائيًا من المباريات المنتهية.</div>';
   $('#view').innerHTML = html;
   $$('[data-team]').forEach(r => r.onclick = () => openTeam(r.dataset.team));
+  $$('[data-rk]').forEach(b => b.onclick = () => { S.rankBy = b.dataset.rk; vTable(); });
 }
 
 /* ---------------- stats ---------------- */
@@ -969,6 +970,7 @@ function vDesigns(){
     player:`<div class="fld"><label>اللاعب</label><select id="d-pl">${allP.map(p => `<option value="${esc(p.t + '|' + p.n)}" ${S.dzPlayer && S.dzPlayer.name === p.n ? 'selected' : ''}>${esc(p.n)} — ${esc(p.t)}</option>`).join('')}</select></div>`,
     team:`<div class="fld"><label>الفريق</label><select id="d-tm">${names.map(n => `<option ${S.dzTeam === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`,
     vs: S.tpl === 'vs' ? vsOptions() : '',
+    table: eco().on ? `<div class="fld"><label>الترتيب</label><select id="d-rk"><option value="">💰 بالرصيد</option><option value="pts" ${S.dzRank === 'pts' ? 'selected' : ''}>🏆 بالنقاط</option></select></div>` : '',
     transfer:`<div class="fld"><label>الانتقال</label><select id="d-tr">${transfers().slice().reverse().map(t => `<option value="${esc(t.id)}" ${S.dzTr === t.id ? 'selected' : ''}>${esc(t.player)}: ${esc(t.from || NOTEAM)} ← ${esc(t.to)}</option>`).join('') || '<option value="">لا توجد انتقالات</option>'}</select></div>`,
     result:`<div class="fld"><label>المباراة</label><select id="d-m">${matchesF().map(m => `<option value="${esc(m.id)}" ${S.dzMatch === m.id ? 'selected' : ''}>${esc(m.t1)} ${m.s1}-${m.s2} ${esc(m.t2)} — ${esc(new Date(m.date).toLocaleDateString(DLOC))}</option>`).join('')}</select></div>`,
   };
@@ -982,7 +984,7 @@ function vDesigns(){
   $$('[data-dth]').forEach(b => b.onclick = () => { S.dzTheme = b.dataset.dth; vDesigns(); });
   $$('#d-opts select, #d-opts input').forEach(x => x.onchange = () => {
     if (x.id === 'd-pl'){ const v = x.value.split('|'); S.dzPlayer = { team:v[0], name:v.slice(1).join('|') }; }
-    if (x.id === 'd-tr') S.dzTr = x.value; if (x.id === 'd-tm') S.dzTeam = x.value; if (x.id === 'd-m') S.dzMatch = x.value;
+    if (x.id === 'd-tr') S.dzTr = x.value; if (x.id === 'd-tm') S.dzTeam = x.value; if (x.id === 'd-m') S.dzMatch = x.value; if (x.id === 'd-rk') S.dzRank = x.value;
     drawDesign();
   });
   if (S.tpl === 'vs') wireVs();
@@ -1598,7 +1600,8 @@ async function drawBody(c){
   if (T === 'leader') return drawLeader(x, W, H);
   if (T === 'awards') return drawAwards(x, W, H);
   if (T === 'table'){
-    BG(x, W, H); await header(x, W, 40, 'جدول الترتيب', S.tour || '');
+    const byP = eco().on && S.dzRank === 'pts', st = standings(byP ? 'pts' : '');
+    BG(x, W, H); await header(x, W, 40, byP ? 'الترتيب بالنقاط' : eco().on ? 'الترتيب بالرصيد' : 'جدول الترتيب', S.tour || '');
     const rows = st.slice(0, 10), top = 400, bot = H - footH() - 50, rowH = Math.min(124, (bot - top) / Math.max(rows.length, 1));
     const on = eco().on, COLS = on ? [['لعب', 590], ['فوز', 520], ['تعادل', 450], ['خسارة', 380], ['النقاط', 305], ['الرصيد', 150]] : [['لعب', 560], ['فوز', 480], ['تعادل', 400], ['خسارة', 320], ['الفارق', 225], ['النقاط', 120]];
     COLS.forEach(([l, X]) => txt(x, l, X, top - 16, '800 21px Tajawal', PAL.sub, { shadow:false }));
@@ -1612,7 +1615,7 @@ async function drawBody(c){
       txt(x, (r.gf - r.ga > 0 ? '+' : '') + (r.gf - r.ga), 225, mid + 13 * z, `700 ${Math.round(36 * z)}px "Chakra Petch"`, c.ink, { shadow:false, dir:'ltr' });
       txt(x, String(r.pts), 120, mid + 18 * z, `700 ${Math.round(50 * z)}px "Chakra Petch"`, i === 0 ? gold(x, mid - 24, mid + 24) : c.acc, { shadow:false });
     }
-    const P = pts(); txt(x, on ? 'الترتيب حسب الرصيد — أعلى رصيد هو بطل الدوري' : `النقاط: الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l}`, W / 2, top + rows.length * rowH + 30, '700 26px Tajawal', PAL.faint, { shadow:false });
+    const P = pts(); txt(x, byP ? `الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l} — بطل الدوري يتحدد بالرصيد` : on ? 'الترتيب حسب الرصيد — أعلى رصيد هو بطل الدوري' : `النقاط: الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l}`, W / 2, top + rows.length * rowH + 30, '700 26px Tajawal', PAL.faint, { shadow:false });
     return footer(x, W, H);
   }
 }

@@ -5771,7 +5771,10 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   async function tickerItems(){
     const d = await tvData(), c = tvCfg(), out = [];
     const tx = ((c.tv || {}).ticker || '').trim(); if (tx) out.push(['📣 إعلان', tx]);
-    if (d && d.st.length) out.push(['🏆 الترتيب', d.st.slice(0, 6).map((r, i) => `${i + 1}. ${r.team} (${r.bal != null ? Math.round(r.bal).toLocaleString('en-US') : r.pts})`).join('   •   ')]);
+    if (d && d.st.length){
+      if (d.st.some(r => r.bal != null)) out.push(['💰 الترتيب بالرصيد', d.st.slice(0, 6).map((r, i) => `${i + 1}. ${r.team} (${Math.round(r.bal || 0).toLocaleString('en-US')})`).join('   •   ')]);
+      out.push(['🏆 الترتيب بالنقاط', d.st.slice().sort((x, y) => y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf).slice(0, 6).map((r, i) => `${i + 1}. ${r.team} (${r.pts})`).join('   •   ')]);
+    }
     if (d && d.sc.length) out.push(['⚽ الهدافون', d.sc.slice(0, 5).map(p => `${shortN(p.name)} — ${p.g}`).join('   •   ')]);
     if (d && d.up.length) out.push(['📅 القادمة', d.up.map(f => `${f.t1} × ${f.t2} ${fxWhen(f)}`).join('   •   ')]);
     const susp = (c.suspended || []); if (susp.length) out.push(['⛔ موقوفون', susp.map(x => `${shortN(x.name)} (${x.team})`).join('   •   ')]);
