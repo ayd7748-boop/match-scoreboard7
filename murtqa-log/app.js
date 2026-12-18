@@ -150,8 +150,8 @@ function ledger(team){
     if (+e.clean && !mine.some(x => ['yellow', 'red', 'blue'].includes(x.type))) L.push({ t:m.date, txt:`🕊️ مكافأة اللعب النظيف (ضد ${op})`, a:+e.clean });
   });
   transfers().forEach(t => { if (!t.price) return;
-    if (t.to === team) L.push({ t:t.t, txt:`🔁 استعارة ${t.player} من ${t.from || NOTEAM}`, a:-t.price });
-    if (t.from === team) L.push({ t:t.t, txt:`🔁 انتقال ${t.player} إلى ${t.to}`, a:t.price }); });
+    if (t.to === team) L.push({ t:t.t, txt:t.league ? `🔨 ${t.player} من ${t.from || NOTEAM} بالمزاد (للإدارة)` : `🔁 استعارة ${t.player} من ${t.from || NOTEAM}`, a:-t.price });
+    if (t.from === team && !t.league) L.push({ t:t.t, txt:`🔁 انتقال ${t.player} إلى ${t.to}`, a:t.price }); });
   ((S.cfg && S.cfg.adj) || []).filter(a => a.team === team).forEach(a => L.push({ t:a.t, txt:`✍️ ${a.note || 'تعديل من الإدارة'}`, a:a.amount, adj:a.id }));
   return L.sort((x, y) => String(x.t).localeCompare(String(y.t)));
 }
@@ -1807,16 +1807,16 @@ vTransfers = function(){
   $$('[data-arc]').forEach(b => b.onclick = async () => { try{ const j = await api('bid', { method:'POST', body:{ site:S.site, op:'cancel', auction:b.dataset.arc } }); S.cfg.auctions = j.auctions; toast('✓ تم إلغاء الطلب'); render(); }catch(e){ toast('تعذر: ' + e.message); } });
   $$('[data-awin]').forEach(b => b.onclick = async () => { const a = auctions().find(x => x.id === b.dataset.awin), t = aucTop(a); if (!t){ toast('لا توجد عروض'); return; }
     const keep = t.team === a.from;
-    if (!(await confirmBox('ترسية المزاد', keep ? `${esc(a.player)} يبقى مع فريقه <b>${esc(a.from)}</b> ويُخصم ${money(t.amount)} من رصيد ${esc(a.from)}؟` : `${esc(a.player)} يلعب مع <b>${esc(t.team)}</b> في ${esc(fxText(a.fixture))} مقابل ${money(t.amount)}؟`, 'ترسية'))) return;
+    if (!(await confirmBox('ترسية المزاد', keep ? `${esc(a.player)} يبقى مع فريقه <b>${esc(a.from)}</b> ويُخصم ${money(t.amount)} من رصيد ${esc(a.from)} للإدارة؟` : `${esc(a.player)} يلعب مع <b>${esc(t.team)}</b> في ${esc(fxText(a.fixture))} مقابل ${money(t.amount)} تُخصم من ${esc(t.team)} للإدارة؟`, 'ترسية'))) return;
     if (await trySave(c => { const x = (c.auctions || []).find(q => q.id === a.id); if (!x || !x.open) return false; x.open = false; x.winner = t.team; x.price = t.amount; x.kept = keep;
       if (keep) (c.adj = c.adj || []).push({ id:'j' + Date.now(), t:new Date().toISOString(), team:a.from, amount:-t.amount, note:`🔨 احتفاظ بـ ${a.player} في المزاد` });
       else { const f = S.fixtures.find(q => q.id === a.fixture), fx = f && (f.t1 === t.team || f.t2 === t.team) ? a.fixture : '';
-        (c.transfers = c.transfers || []).push({ id:'t' + Date.now(), t:new Date().toISOString(), player:a.player, from:a.from, to:t.team, price:t.amount, fixture:fx }); } }, `auction ${a.player} > ${t.team} ${t.amount}`, '✓ تمت الترسية')) render(); });
+        (c.transfers = c.transfers || []).push({ id:'t' + Date.now(), t:new Date().toISOString(), player:a.player, from:a.from, to:t.team, price:t.amount, fixture:fx, league:true }); } }, `auction ${a.player} > ${t.team} ${t.amount}`, '✓ تمت الترسية')) render(); });
   $$('[data-ax]').forEach(b => b.onclick = async () => { const rq = (auctions().find(x => x.id === b.dataset.ax) || {}).req; if (!(await confirmBox(rq ? 'رفض الطلب' : 'إلغاء المزاد', rq ? 'رفض طلب المزاد هذا؟' : 'إلغاء هذا المزاد؟', rq ? 'رفض' : 'إلغاء المزاد'))) return; if (await trySave(c => { c.auctions = (c.auctions || []).filter(q => q.id !== b.dataset.ax); }, rq ? 'reject auction request' : 'cancel auction', '✓ تم')) render(); });
   $$('[data-tb]').forEach(b => b.onclick = async () => {
     const id = b.dataset.tb, a = auctions().find(x => x.id === id), amount = Math.round(+$(`[data-tba="${id}"]`).value || 0); if (!amount){ toast('اكتب المبلغ'); return; }
     if (!(await bidOk(a, me, amount))) return;
-    if (!(await confirmBox('تأكيد المزايدة', `تزاود بـ <b>${money(amount)}</b> باسم فريق ${esc(me)}؟${a.from === me ? '<br><small>لو رسى عليكم يبقى اللاعب معكم ويُخصم المبلغ من رصيدكم.</small>' : ''}`, 'زاود'))) return;
+    if (!(await confirmBox('تأكيد المزايدة', `تزاود بـ <b>${money(amount)}</b> باسم فريق ${esc(me)}؟${a.from === me ? '<br><small>لو رسى عليكم يبقى اللاعب معكم ويُخصم المبلغ من رصيدكم للإدارة.</small>' : '<br><small>لو رسى عليكم يُخصم المبلغ من رصيدكم للإدارة.</small>'}`, 'زاود'))) return;
     b.disabled = true;
     try{ const j = await api('bid', { method:'POST', body:{ site:S.site, auction:id, amount } }); S.cfg.auctions = j.auctions; toast('✓ تم تسجيل عرضكم'); render(); }
     catch(e){ b.disabled = false; const d = e.data || {}; toast(e.message === 'low' ? (d.top ? 'لازم يكون أعلى من ' + money(d.top) : 'أقل عرض ' + money(d.min)) : e.message === 'balance' ? 'رصيدكم لا يكفي' : e.message === 'ended' ? 'انتهى وقت المزاد' : e.message === 'closed' ? 'المزاد مقفل' : 'تعذر: ' + e.message); }
@@ -1825,15 +1825,16 @@ vTransfers = function(){
 function requestAuction(){
   const me = S.team.team, teams = teamNames().filter(n => n !== me && !(teamInfo(n) || {}).custom);
   const sh = sheet(`<div class="sh-top"><h2 style="margin:0">🔨 طلب مزاد على لاعب</h2><button class="x" data-close>✕</button></div>
-    <p class="note" style="margin-top:0">اختر لاعب من فريق ثاني. الإدارة توافق وتحدد وقت المزاد، وبعدها تتزاودون أنتم وفريق اللاعب فقط — لو رسى عليكم يلعب معكم مباراة واحدة.</p>
+    <p class="note" style="margin-top:0">اختر لاعب من فريق ثاني. الإدارة توافق وتحدد وقت المزاد، وبعدها تتزاودون أنتم وفريق اللاعب فقط — لو رسى عليكم يلعب معكم مباراة واحدة، والمبلغ يروح للإدارة. اللاعب اللي أخذتوه ما تقدرون تطلبونه مرة ثانية إلا بعد ما تلعبون مباراة بدونه.</p>
     <div class="grid2"><div class="fld"><label>الفريق</label><select id="rq-f">${teams.map(n => `<option>${esc(n)}</option>`).join('')}</select></div><div class="fld"><label>اللاعب</label><select id="rq-p"></select></div></div>
     <div class="acts"><button class="btn gold" id="rq-ok">📨 إرسال الطلب</button><button class="btn" data-close>إلغاء</button></div>`);
   const F = $('#rq-f', sh), P = $('#rq-p', sh), busy = new Set(auctions().filter(a => a.open || a.req).map(a => a.player));
-  const fill = () => { P.innerHTML = ((teamInfo(F.value) || {}).players || []).map(p => `<option value="${esc(p.name)}" ${busy.has(p.name) ? 'disabled' : ''}>${esc(p.name)}${busy.has(p.name) ? ' (عليه مزاد)' : ''}${priceOf(p.name, F.value) ? ' — ' + money(priceOf(p.name, F.value)) : ''}</option>`).join(''); };
+  const cool = (name) => { const g = transfers().filter(t => t.player === name && t.to === me).sort((x, y) => String(y.t).localeCompare(String(x.t)))[0]; return !!g && finished().filter(m => (m.t1 === me || m.t2 === me) && String(m.date) > String(g.t)).length < 2; };
+  const fill = () => { P.innerHTML = ((teamInfo(F.value) || {}).players || []).map(p => { const c = cool(p.name), bz = busy.has(p.name); return `<option value="${esc(p.name)}" ${bz || c ? 'disabled' : ''}>${esc(p.name)}${bz ? ' (عليه مزاد)' : c ? ' (بعد مباراة بدونه)' : ''}${priceOf(p.name, F.value) ? ' — ' + money(priceOf(p.name, F.value)) : ''}</option>`; }).join(''); };
   F.onchange = fill; fill();
   $('#rq-ok', sh).onclick = async () => { if (!P.value){ toast('اختر اللاعب'); return; }
     try{ const j = await api('bid', { method:'POST', body:{ site:S.site, op:'request', player:P.value, from:F.value } }); S.cfg.auctions = j.auctions; closeSheet(); toast('✓ وصل طلبك للإدارة'); render(); }
-    catch(e){ toast(e.message === 'busy' ? 'هذا اللاعب عليه مزاد أو طلب' : e.message === 'too-many-requests' ? 'عندكم 3 طلبات بانتظار الموافقة' : 'تعذر الإرسال: ' + e.message); } };
+    catch(e){ toast(e.message === 'cooldown' ? 'أخذتوا هذا اللاعب قبل — تقدرون تطلبونه بعد ما تلعبون مباراة بدونه' : e.message === 'busy' ? 'هذا اللاعب عليه مزاد أو طلب' : e.message === 'too-many-requests' ? 'عندكم 3 طلبات بانتظار الموافقة' : 'تعذر الإرسال: ' + e.message); } };
 }
 function newAuction(){
   const names = teamNames();
@@ -2261,6 +2262,92 @@ vAdmin = async function(){
     }catch(e){ toast(e.message === 'code-in-use' ? 'هذا الرمز مستخدم — اختر رمز ثاني' : 'تعذر الإنشاء: ' + e.message); }
   };
 };
+
+/* ---- league management income from auctions (bank tab, staff) ---- */
+const _vBank7 = vBank;
+vBank = function(){
+  _vBank7();
+  if (!can('manager')) return;
+  const tr = transfers().filter(t => t.league && t.price), kp = ((S.cfg && S.cfg.adj) || []).filter(a => /^🔨/.test(a.note || ''));
+  const sum = tr.reduce((x, t) => x + t.price, 0) + kp.reduce((x, a) => x - a.amount, 0);
+  $('#view .sec-title').insertAdjacentHTML('afterend', `<div class="card-box" style="margin-bottom:12px"><h4>💼 دخل الإدارة من المزادات: <span dir="ltr">${money(sum)}</span></h4><div class="note">${tr.length + kp.length ? [...tr.map(t => `${esc(t.to)} اشترى ${esc(t.player)} بـ ${money(t.price)}`), ...kp.map(a => `${esc(a.team)} احتفظ بلاعبه بـ ${money(-a.amount)}`)].join(' • ') : 'لا يوجد دخل بعد.'}</div></div>`);
+};
+
+/* ---- lineup board: the team captain places each player in his position (private to the team and management) ---- */
+const FORMS = { 5:['1-2-2', '1-1-2-1', '1-2-1-1'], 6:['1-2-2-1', '1-3-2', '1-2-3'], 7:['1-3-2-1', '1-2-3-1', '1-3-3'], 8:['1-3-3-1', '1-3-2-2'], 9:['1-3-4-1', '1-4-3-1'], 11:['1-4-4-2', '1-4-3-3', '1-3-5-2'] };
+const rowName = (i, n) => i === 0 ? 'حارس' : i === n - 1 ? 'هجوم' : n === 3 ? 'دفاع' : i === 1 ? 'دفاع' : i === n - 2 && n > 4 ? 'وسط متقدم' : 'وسط';
+const luSlots = (form) => { const rows = String(form).split('-').map(Number), out = []; rows.forEach((k, i) => { for (let j = 0; j < k; j++) out.push({ row:i, rows:rows.length, k, j, pos:rowName(i, rows.length) }); }); return out; };
+TABS.splice(TABS.findIndex(t => t[0] === 'predict') + 1, 0, ['lineup', '🧩 التشكيلة']);
+const luAllowed = () => can('manager') || (S.role === 'team' && S.team && S.team.site === S.site);
+const _renderTabs7 = renderTabs;
+renderTabs = function(){ _renderTabs7(); if (!luAllowed()){ const b = $('#tab-row [data-t="lineup"]'); if (b) b.remove(); } };
+const _render7 = render;
+render = function(){ if (S.site && S.tab === 'lineup'){ if (luAllowed()) return vLineup(); S.tab = 'matches'; } return _render7(); };
+function luPlayers(team){
+  const own = ((teamInfo(team) || {}).players || []).map(p => p.name).filter(n => !trPending().some(t => t.player === n && t.from === team));
+  return [...own, ...trPending().filter(t => t.to === team).map(t => t.player)];
+}
+async function vLineup(){
+  const team = S.team && S.role === 'team' ? S.team.team : (S.luTeam && teamInfo(S.luTeam) ? S.luTeam : teamNames()[0]);
+  const v = $('#view'); v.innerHTML = '<div class="empty">جاري التحميل...</div>';
+  let lu = null; try{ lu = (await api('lineup?site=' + encodeURIComponent(S.site) + '&team=' + encodeURIComponent(team))).lineup; }catch(e){}
+  if (S.tab !== 'lineup') return;
+  const st = S.lu && S.lu.team === team ? S.lu : (S.lu = Object.assign({ team, n:7, form:'1-3-2-1', slots:[], cap:'', note:'', fixture:'' }, lu || {}, { team }));
+  if (lu && !S.luN) st.n = luSlots(st.form).length; S.luN = 1;
+  if (!FORMS[st.n]) st.n = 7; if (!FORMS[st.n].includes(st.form)) st.form = FORMS[st.n][0];
+  const SL = luSlots(st.form), ps = luPlayers(team), played = new Set(S.matches.map(m => m.fixture).filter(Boolean));
+  const fx = S.fixtures.filter(f => (!f.site || f.site === S.site) && (f.t1 === team || f.t2 === team) && !played.has(f.id) && fxEnd(f) > Date.now()).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const opt = (sel) => '<option value="">—</option>' + ps.map(p => `<option ${p === sel ? 'selected' : ''}>${esc(p)}</option>`).join('');
+  v.innerHTML = `<div class="sec-title"><h2>🧩 تشكيلة ${esc(team)}</h2><span class="note">🔒 تشوفها ${S.role === 'team' ? 'أنتم والإدارة' : 'الإدارة والفريق'} فقط</span></div>
+    <div class="bar">${can('manager') ? `<select id="lu-team">${teamNames().filter(n => !(teamInfo(n) || {}).custom).map(n => `<option ${n === team ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
+      <select id="lu-n">${Object.keys(FORMS).map(k => `<option value="${k}" ${+k === +st.n ? 'selected' : ''}>${k} لاعبين</option>`).join('')}</select>
+      <select id="lu-f">${FORMS[st.n].map(f => `<option ${f === st.form ? 'selected' : ''}>${f}</option>`).join('')}</select>
+      <select id="lu-m"><option value="">المباراة القادمة</option>${fx.map(f => `<option value="${esc(f.id)}" ${st.fixture === f.id ? 'selected' : ''}>${esc(f.t1)} × ${esc(f.t2)} — ${esc(dateKey(f.date))}</option>`).join('')}</select></div>
+    <div class="lu-pitch">${SL.map((q, i) => `<div class="lu-slot" style="left:${(q.j + 1) / (q.k + 1) * 100}%;top:${(1 - (q.row + .5) / q.rows) * 100}%"><small>${q.pos}</small><select data-sl="${i}">${opt(st.slots[i])}</select></div>`).join('')}</div>
+    <div class="grid2" style="margin-top:10px"><div class="fld"><label>©️ القائد</label><select id="lu-cap">${opt(st.cap)}</select></div><div class="fld"><label>🪑 الاحتياط</label><div class="note" id="lu-bench"></div></div></div>
+    <div class="fld"><label>📝 ملاحظات الخطة</label><textarea id="lu-note" rows="3" placeholder="مثال: الضغط العالي أول 5 دقائق...">${esc(st.note || '')}</textarea></div>
+    <div class="row" style="margin-top:10px"><button class="btn gold" id="lu-save">💾 حفظ التشكيلة</button><button class="btn teal" id="lu-dz">🎨 تصميم التشكيلة</button>${lu && lu.t ? `<span class="note">آخر حفظ: ${esc(new Date(lu.t).toLocaleString(DLOC))}</span>` : ''}</div>
+    <div id="lu-out" style="margin-top:12px"></div>`;
+  const sync = () => { st.slots = SL.map((_, i) => $(`[data-sl="${i}"]`).value); st.cap = $('#lu-cap').value; st.note = $('#lu-note').value; st.fixture = $('#lu-m').value;
+    const used = new Set(st.slots.filter(Boolean)); $('#lu-bench').textContent = ps.filter(p => !used.has(p)).join('، ') || '—';
+    $$('.lu-slot select').forEach(s => [...s.options].forEach(o => { o.disabled = !!o.value && o.value !== s.value && used.has(o.value); })); };
+  $$('.lu-slot select, #lu-cap, #lu-note, #lu-m').forEach(e => e.onchange = e.oninput = sync); sync();
+  const lt = $('#lu-team'); if (lt) lt.onchange = () => { S.luTeam = lt.value; S.lu = null; S.luN = 0; vLineup(); };
+  $('#lu-n').onchange = () => { sync(); st.n = +$('#lu-n').value; st.form = FORMS[st.n][0]; vLineup(); };
+  $('#lu-f').onchange = () => { sync(); st.form = $('#lu-f').value; vLineup(); };
+  $('#lu-save').onclick = async () => { sync(); try{ await api('lineup', { method:'POST', body:{ site:S.site, team, lineup:{ form:st.form, slots:st.slots, cap:st.cap, note:st.note, fixture:st.fixture } } }); toast('✓ تم حفظ التشكيلة'); }catch(e){ toast('تعذر الحفظ: ' + e.message); } };
+  $('#lu-dz').onclick = async () => { sync(); const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; await drawLineup(c.getContext('2d'), 1080, 1350, team, st, SL);
+    const out = $('#lu-out'); out.innerHTML = ''; c.style.cssText = 'width:100%;max-width:420px;border-radius:18px;display:block;margin:0 auto'; out.appendChild(c);
+    out.insertAdjacentHTML('beforeend', '<div class="row" style="justify-content:center;margin-top:8px"><button class="btn gold" id="lu-sh">📤 مشاركة / تنزيل</button></div>');
+    $('#lu-sh').onclick = async () => { const blob = await new Promise(r => c.toBlob(r, 'image/png')), f = new File([blob], 'murtqa-lineup.png', { type:'image/png' });
+      try{ if (navigator.canShare && navigator.canShare({ files:[f] })){ await navigator.share({ files:[f], title:'تشكيلة ' + team }); return; } }catch(e){ return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }; };
+}
+async function drawLineup(x, W, H, team, st, SL){
+  PAL = palFor(); try{ await document.fonts.load('900 40px Tajawal'); }catch(e){}
+  BG(x, W, H); const f = st.fixture && S.fixtures.find(q => q.id === st.fixture);
+  await header(x, W, 40, 'تشكيلة ' + team, f ? `${f.t1} × ${f.t2} • ${dayLabel(dateOnly(f.date))}` : (S.tour || ''));
+  const X = 90, Y = 330, w = W - 180, h = H - footH() - 40 - Y;
+  x.save(); rr(x, X, Y, w, h, 34); x.clip();
+  const g = x.createLinearGradient(0, Y, 0, Y + h); g.addColorStop(0, '#1f8f5a'); g.addColorStop(1, '#156b43'); x.fillStyle = g; x.fillRect(X, Y, w, h);
+  for (let i = 0; i < 8; i++){ if (i % 2) { x.fillStyle = 'rgba(255,255,255,.05)'; x.fillRect(X, Y + i * h / 8, w, h / 8); } }
+  x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 4; x.strokeRect(X + 14, Y + 14, w - 28, h - 28);
+  x.beginPath(); x.moveTo(X + 14, Y + h / 2); x.lineTo(X + w - 14, Y + h / 2); x.stroke(); x.beginPath(); x.arc(W / 2, Y + h / 2, 80, 0, 7); x.stroke();
+  x.strokeRect(W / 2 - 170, Y + 14, 340, 120); x.strokeRect(W / 2 - 170, Y + h - 134, 340, 120);
+  x.restore();
+  const tl = await teamImg(team); if (tl){ x.globalAlpha = .12; fit(x, tl, W / 2, Y + h / 2, 300); x.globalAlpha = 1; }
+  const r = Math.min(62, h / (SL[0] ? SL[0].rows : 4) * .26);
+  for (let i = 0; i < SL.length; i++){
+    const q = SL[i], name = st.slots[i], cx = X + w * (q.j + 1) / (q.k + 1), cy = Y + h * (1 - (q.row + .5) / q.rows) - 12;
+    circleImg(x, name ? await playerImg(name, team) : null, cx, cy, r, true, PERSON);
+    x.save(); x.lineWidth = 5; x.strokeStyle = '#ffffff'; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); x.restore();
+    if (name && name === st.cap){ x.fillStyle = '#f5c95c'; x.beginPath(); x.arc(cx + r * .75, cy - r * .75, 20, 0, 7); x.fill(); txt(x, 'C', cx + r * .75, cy - r * .75 + 9, '900 24px Tajawal', '#2a1c00', { shadow:false }); }
+    const label = name ? shortName(name) : q.pos, tw = 210, th = 46;
+    x.save(); rr(x, cx - tw / 2, cy + r + 8, tw, th, 23); x.fillStyle = 'rgba(6,20,32,.78)'; x.fill(); x.restore();
+    fitTxt(x, label, cx, cy + r + 8 + th * .7, tw - 20, 28, 900, name ? '#ffffff' : 'rgba(255,255,255,.6)', { shadow:false });
+  }
+  return footer(x, W, H);
+}
 
 /* ---- upcoming matches live inside the matches tab (no separate tab); card warnings only for the staff ---- */
 TABS.splice(TABS.findIndex(t => t[0] === 'fixtures'), 1);

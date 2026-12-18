@@ -21,6 +21,11 @@ module.exports = L.wrap(async (req, res) => {
     const t = (cfg.teams || {})[from];
     if (!player || !from || from === me.team || !t || !(t.players || []).some((p) => p.name === player)) return res.status(400).json({ error: 'player' });
     if (cfg.auctions.some((a) => a.player === player && (a.open || a.req))) return res.status(409).json({ error: 'busy' });
+    const got = (cfg.transfers || []).filter((t) => t.player === player && t.to === me.team).sort((x, y) => String(y.t).localeCompare(String(x.t)))[0];
+    if (got) {
+      const after = (await L.finishedMatches(site)).filter((m) => (m.t1 === me.team || m.t2 === me.team) && String(m.date) > String(got.t)).length;
+      if (after < 2) return res.status(409).json({ error: 'cooldown' });
+    }
     if (cfg.auctions.filter((a) => a.req && a.by === me.team).length >= 3) return res.status(409).json({ error: 'too-many-requests' });
     cfg.auctions.push({ id: 'u' + Date.now().toString(36), t: new Date().toISOString(), player, from, fixture: '', min: 0, open: false, req: true, by: me.team, until: '', winner: '', price: 0, bids: [] });
     return save('auction-request ' + player);
