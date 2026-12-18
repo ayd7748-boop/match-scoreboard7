@@ -4195,6 +4195,53 @@ body.light-theme .goal-overlay.m3d-goal-live .goal-title{
      تلتف حول دوال الموقع الأصلية ولا تغيّر منطقها.
      ===================================================================== -->
 <style id="m3p-styles">
+/* ---- control + TV extras ---- */
+body>#m3p-net,#m3p-net{position:fixed!important;z-index:10006!important;top:10px;left:50%;transform:translateX(-50%);padding:7px 16px;border-radius:99px;background:#7a1f1f;color:#fff;font:800 14px Tajawal,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35);display:none}
+body>#m3p-net.show,#m3p-net.show{display:block}
+body>#m3p-warn,#m3p-warn{position:fixed!important;z-index:10007!important;top:18%;left:50%;transform:translate(-50%,-20px);opacity:0;pointer-events:none;padding:14px 30px;border-radius:20px;background:linear-gradient(135deg,#f5c95c,#d99a22);color:#2a1c00;font:900 clamp(20px,3vw,40px) Tajawal,sans-serif;box-shadow:0 14px 40px rgba(0,0,0,.45);transition:.4s}
+body>#m3p-warn.show,#m3p-warn.show{opacity:1;transform:translate(-50%,0)}
+.m3p-pre h3{margin:14px 0 8px;font:900 1.05rem Tajawal,sans-serif}
+.m3p-pre .pl{display:flex;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.06);margin-bottom:6px;font-weight:800}
+.m3p-pre .pl small{opacity:.7;font-weight:700}
+.m3p-keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;align-items:center;font-weight:700}
+.m3p-keys kbd{font:800 13px "Chakra Petch",monospace;padding:4px 10px;border-radius:8px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);text-align:center}
+/* TV: goal scorer card */
+body>#m3p-gc,#m3p-gc{position:fixed!important;z-index:2147483600!important;left:50%;bottom:7vh;transform:translate(-50%,40px) scale(.96);opacity:0;pointer-events:none;display:flex;align-items:center;gap:2.2vw;padding:1.6vw 3.4vw 1.6vw 2.4vw;border-radius:2.6vw;
+  background:linear-gradient(135deg,rgba(9,28,48,.94),rgba(4,14,26,.94));border:3px solid #f5c95c;box-shadow:0 2vw 6vw rgba(0,0,0,.6),0 0 4vw rgba(245,201,92,.35);transition:.55s cubic-bezier(.2,.9,.3,1.2);direction:rtl}
+body>#m3p-gc.show,#m3p-gc.show{opacity:1;transform:translate(-50%,0) scale(1)}
+#m3p-gc .ph{width:15vw;height:15vw;max-width:220px;max-height:220px;border-radius:50%;background:linear-gradient(135deg,#12476b,#061a2d) center/cover;border:4px solid #f5c95c;flex:none;position:relative}
+#m3p-gc .ph img.tl{position:absolute;width:38%;left:-6%;bottom:-6%;filter:drop-shadow(0 4px 10px rgba(0,0,0,.6))}
+#m3p-gc .k{font:900 clamp(18px,2.2vw,34px) Tajawal,sans-serif;color:#f5c95c}
+#m3p-gc .n{font:900 clamp(28px,4vw,66px) Tajawal,sans-serif;color:#fff;line-height:1.15;white-space:nowrap;max-width:60vw;overflow:hidden;text-overflow:ellipsis;text-shadow:0 4px 18px rgba(0,0,0,.6)}
+#m3p-gc .t{font:800 clamp(16px,1.9vw,30px) Tajawal,sans-serif;color:#9fd8ff}
+/* TV: ticker + sponsors */
+body>#m3p-tick,#m3p-tick{position:fixed!important;z-index:10010!important;left:0;right:0;bottom:0;height:clamp(34px,4.4vh,54px);display:flex;align-items:center;background:linear-gradient(90deg,rgba(3,10,20,.92),rgba(9,30,50,.92));border-top:2px solid rgba(245,201,92,.6);direction:rtl;overflow:hidden}
+#m3p-tick .lab{flex:none;height:100%;display:flex;align-items:center;padding:0 18px;background:linear-gradient(135deg,#f5c95c,#d99a22);color:#2a1c00;font:900 clamp(14px,1.5vw,24px) Tajawal,sans-serif}
+#m3p-tick .tx{flex:1;padding:0 20px;font:800 clamp(14px,1.55vw,26px) Tajawal,sans-serif;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .5s}
+body>#m3p-spons,#m3p-spons{position:fixed!important;z-index:10011!important;left:1.4vw;top:1.4vw;width:clamp(70px,9vw,150px);height:clamp(70px,9vw,150px);border-radius:18px;background:rgba(255,255,255,.92);box-shadow:0 8px 24px rgba(0,0,0,.4);display:none;align-items:center;justify-content:center;padding:8px;box-sizing:border-box}
+#m3p-spons.show{display:flex}#m3p-spons img{max-width:100%;max-height:100%;object-fit:contain;transition:opacity .5s}
+#m3p-spons small{position:absolute;bottom:-22px;left:0;right:0;text-align:center;font:800 12px Tajawal,sans-serif;color:#fff;text-shadow:0 2px 6px #000}
+/* TV: half-time board + vote QR */
+body>#m3p-hb,#m3p-hb{position:fixed!important;z-index:2147483500!important;inset:0;display:none;align-items:center;justify-content:center;padding:4vh 3vw 9vh;background:radial-gradient(ellipse at center,rgba(9,30,52,.96),rgba(2,8,16,.98));direction:rtl;box-sizing:border-box}
+#m3p-hb.show{display:flex}
+#m3p-hb .wrap{width:100%;max-width:1500px}
+#m3p-hb h1{margin:0 0 2.4vh;text-align:center;font:900 clamp(28px,4vw,64px) Tajawal,sans-serif;background:linear-gradient(180deg,#fff1c2,#f5c95c 55%,#b8862a);-webkit-background-clip:text;background-clip:text;color:transparent}
+#m3p-hb .cols{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:2vw}
+#m3p-hb .box{background:rgba(255,255,255,.05);border:1px solid rgba(245,201,92,.35);border-radius:22px;padding:1.6vw}
+#m3p-hb h2{margin:0 0 1.2vh;font:900 clamp(18px,2vw,32px) Tajawal,sans-serif;color:#5ff2de}
+#m3p-hb .r{display:flex;align-items:center;gap:12px;padding:1vh .6vw;border-radius:12px;font:800 clamp(14px,1.5vw,25px) Tajawal,sans-serif;color:#fff}
+#m3p-hb .r:nth-child(odd){background:rgba(255,255,255,.04)}
+#m3p-hb .r img{width:2.4vw;height:2.4vw;min-width:28px;min-height:28px;object-fit:contain}
+#m3p-hb .r .g{margin-inline-start:auto;font:700 clamp(16px,1.7vw,28px) "Chakra Petch",sans-serif;color:#f5c95c}
+#m3p-hb .r .i{width:1.8em;text-align:center;color:#5ff2de;font-family:"Chakra Petch",sans-serif}
+#m3p-hb .x{position:absolute;top:2vh;left:2vw;all:unset;cursor:pointer;color:#fff;font:900 28px sans-serif;opacity:.6}
+body>#m3p-qr,#m3p-qr{position:fixed!important;z-index:2147483640!important;right:2vw;bottom:8vh;display:none;flex-direction:column;align-items:center;gap:10px;padding:18px;border-radius:24px;background:#fff;box-shadow:0 14px 40px rgba(0,0,0,.5);direction:rtl;text-align:center}
+#m3p-qr.show{display:flex}
+#m3p-qr b{font:900 clamp(16px,1.7vw,28px) Tajawal,sans-serif;color:#0f1d33}
+#m3p-qr small{font:700 clamp(12px,1.1vw,18px) Tajawal,sans-serif;color:#5b6b82}
+#m3p-qr img{width:clamp(150px,15vw,280px);height:auto;image-rendering:pixelated}
+@media (max-width:900px){#m3p-hb .cols{grid-template-columns:1fr}}
+
 /* ---------- dock ---------- */
 #m3p-dock{position:fixed!important;z-index:10005!important;left:50%;bottom:14px;transform:translateX(-50%);
   display:flex;gap:6px;padding:7px;border-radius:20px;max-width:calc(100vw - 24px);overflow-x:auto;scrollbar-width:none;
@@ -4582,7 +4629,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   function minute(){ const e = S.el[S.half - 1] || 0; return (S.half === 2 ? halfMin() : 0) + Math.max(1, Math.ceil(e / 60)); }
   function ev(type, team, extra){
     const e = Object.assign({ type, team, teamName: team === 1 ? G.t1 : G.t2, half: S.half, min: minute() }, extra || {});
-    S.events.push(e); save(); pushLog(e.type === 'goal'); return e;
+    S.events.push(e); save(); pushLog(e.type === 'goal'); try{ send({ type: 'PRO_EV', e }); }catch(x){} return e;
   }
 
   function snapshot(){
@@ -4798,7 +4845,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       });
     }catch(e){}
   }
-  function announceLoans(){ ((remoteCfg && remoteCfg.suspended) || []).filter(x => x.team === G.t1 || x.team === G.t2).forEach(x => { try{ addLog(`⛔ موقوف هذه المباراة: ${x.name} [${x.team}] — ${x.why}`); }catch(e){} }); loansNow().forEach(t => { try{ addLog(`🔁 انتقال لهذه المباراة: ${t.player} مع [${t.to}]${t.from ? ` قادمًا من [${t.from}]` : ''}`); }catch(e){} }); }
+  function announceLoans(){ setTimeout(preMatch, 600); ((remoteCfg && remoteCfg.suspended) || []).filter(x => x.team === G.t1 || x.team === G.t2).forEach(x => { try{ addLog(`⛔ موقوف هذه المباراة: ${x.name} [${x.team}] — ${x.why}`); }catch(e){} }); loansNow().forEach(t => { try{ addLog(`🔁 انتقال لهذه المباراة: ${t.player} مع [${t.to}]${t.from ? ` قادمًا من [${t.from}]` : ''}`); }catch(e){} }); }
   /* clock settings of the running match */
   function openClock(){
     if (!G.started || S.full){ toast('ابدأ مباراة أولًا — مدة الشوط الافتراضية من ⚙️ الإدارة'); return; }
@@ -5260,6 +5307,10 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     else if (d.type === 'PRO_FULL'){ boardFull = true; updateHalfBadge(); whistle([.45, .45, 1.3]); const o = over(); o.dataset.k = 'full'; showFullOver(d.d); }
     else if (d.type === 'PRO_PENS'){ const o = over(); o.dataset.k = 'pens'; o.classList.add('show'); renderPens(o, d.pens, d.t1, d.t2, false); }
     else if (d.type === 'PRO_CLOSE'){ closeOver(); }
+    else if (d.type === 'PRO_EV'){ if (d.e && d.e.type === 'goal') goalCard(d.e); }
+    else if (d.type === 'PRO_UNDO'){ hideGoalCard(d.e && d.e.type === 'goal' ? d.e : null); }
+    else if (d.type === 'PRO_WARN'){ flashWarn(d.text); }
+    tvAfter(d);
   }
   try{ syncChannel.addEventListener('message', e => onPro(e.data)); }catch(e){}
 
@@ -5443,8 +5494,8 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     if (!MAIN || $('m3p-dock')) return;
     const d = document.createElement('div'); d.id = 'm3p-dock';
     const items = [
-      ['league', '🏆', 'الدوري'], ['players', '📊', 'الإحصائيات'], ['report', '📄', 'التقرير'], ['clock', '⏱️', 'الوقت'], ['pens', '🥅', 'ركلات الترجيح'],
-      ['end', '🏁', 'إنهاء المباراة'], ['screen', '📺', 'شاشة بجهاز آخر'], ['sound', soundOn ? '🔊' : '🔇', 'الصوت'], ['install', '📲', 'تثبيت كتطبيق']
+      ['league', '🏆', 'الدوري'], ['players', '📊', 'الإحصائيات'], ['report', '📄', 'التقرير'], ['clock', '⏱️', 'الوقت'], ['undo', '↩️', 'تراجع'], ['pens', '🥅', 'ركلات الترجيح'],
+      ['end', '🏁', 'إنهاء المباراة'], ['screen', '📺', 'شاشة بجهاز آخر'], ['sound', soundOn ? '🔊' : '🔇', 'الصوت'], ['keys', '⌨️', 'الاختصارات'], ['install', '📲', 'تثبيت كتطبيق']
     ];
     d.innerHTML = items.map(([k, i, l]) => `<button id="m3p-d-${k}" data-k="${k}" title="${l}" ${k === 'install' && standalone ? 'hidden' : ''}><span class="ico">${i}</span><span class="lbl">${l}</span></button>`).join('');
     document.body.appendChild(d);
@@ -5455,6 +5506,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       else if (k === 'players') openLeague('players');
       else if (k === 'report'){ if (!G.started){ toast('ابدأ مباراة أولًا، أو افتح تقرير مباراة سابقة من الدوري ← المباريات'); return; } openReport(); }
       else if (k === 'clock') openClock();
+      else if (k === 'undo') undoLast();
       else if (k === 'pens'){ if (!G.started){ toast('ابدأ مباراة أولًا'); return; } openPens(); }
       else if (k === 'end'){ if (!G.started){ toast('لا توجد مباراة جارية'); return; }
         if (S.full){ showFullOver(fullData()); return; }
@@ -5462,6 +5514,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       else if (k === 'screen') openScreenPanel();
       else if (k === 'sound'){ soundOn = !soundOn; store.set('m3p-sound', soundOn); b.querySelector('.ico').textContent = soundOn ? '🔊' : '🔇'; toast(soundOn ? '🔊 الصوت شغال' : '🔇 تم كتم الصوت'); }
       else if (k === 'install') install();
+      else if (k === 'keys') openKeys();
     });
     // collapse the phone-remote pairing box
     const rp = $('remote-pairing-panel');
@@ -5586,10 +5639,181 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   }
 
   /* ================= boot ================= */
+
+  /* ================= control extras: undo, last-minute warning, before kick-off, keys, offline ================= */
+  const EVN = { goal: '⚽ هدف', yellow: '🟨 إنذار', red: '🟥 طرد', blue: '🟦 كرت أزرق', penalty: '🎯 ضربة جزاء', foul: '⚠️ خطأ' };
+  async function undoLast(){
+    if (!G.started || S.full){ toast('لا توجد مباراة جارية'); return; }
+    let k = -1; for (let i = S.events.length - 1; i >= 0; i--) if (EVN[S.events[i].type]){ k = i; break; }
+    if (k < 0){ toast('ما فيه حدث للتراجع عنه'); return; }
+    const e = S.events[k], nm = EVN[e.type];
+    if (!(await ask('↩️ تراجع عن آخر حدث', `حذف <b>${nm}</b> لـ <b>${esc(e.teamName || '')}</b>${e.player ? ' — ' + esc(e.player) : ''} (الدقيقة ${e.min})؟`, 'نعم، تراجع'))) return;
+    if (S.events[k] !== e) return;
+    S.events.splice(k, 1);
+    if (e.type === 'goal'){
+      const p = Math.max(1, +e.pts || 1);
+      if (e.team === 1){ score1 = Math.max(0, score1 - p); $('score-1').innerText = score1; } else { score2 = Math.max(0, score2 - p); $('score-2').innerText = score2; }
+      try{ updateScoreColors(); }catch(x){}
+    }
+    try{ addLog(`↩️ تراجع عن: ${nm} لـ [${e.teamName}]${e.player ? ' — ' + e.player : ''} (${G.s1} - ${G.s2})`); }catch(x){}
+    try{ broadcastState(); }catch(x){} save(); pushLog(true); send({ type: 'PRO_UNDO', e }); toast('✓ تم التراجع');
+  }
+  function preMatch(){
+    if (!G.started || S.full || S.preShown) return;
+    const c = remoteCfg || {}, mine = (x) => x.team === G.t1 || x.team === G.t2;
+    const sus = (c.suspended || []).filter(mine), warn = (c.cardWarn || []).filter(mine), NY = +((c.game || {}).suspY) || 2;
+    S.preShown = true; if (!sus.length && !warn.length) return;
+    const b = modal('m3p-pre', '📋 قبل بداية المباراة'); b.classList.add('m3p-pre');
+    b.innerHTML = (sus.length ? `<h3>⛔ موقوفون — لا يلعبون هذه المباراة</h3>` + sus.map(x => `<div class="pl"><span>${esc(x.name)} <small>${esc(x.team)}</small></span><small>${esc(x.why || '')}</small></div>`).join('') : '')
+      + (warn.length ? `<h3>🟨 عليهم إنذار — ${NY > 1 ? 'أي إنذار جديد قد يوقفهم المباراة الجاية' : 'انتبه'}</h3>` + warn.map(x => `<div class="pl"><span>${esc(x.name)} <small>${esc(x.team)}</small></span><small>${x.warn} من ${NY}</small></div>`).join('') : '')
+      + `<p class="m3p-muted" style="margin-bottom:0">الموقوفون محذوفون من قائمة اللاعبين تلقائيًا.</p>`;
+  }
+  function openKeys(){
+    const b = modal('m3p-keys-m', '⌨️ اختصارات الكيبورد');
+    b.innerHTML = `<div class="m3p-keys"><kbd>مسافة</kbd><span>تشغيل / إيقاف الوقت</span><kbd>1</kbd><span>هدف للفريق الأول (${esc(G.t1 || 'اليمين')})</span><kbd>2</kbd><span>هدف للفريق الثاني (${esc(G.t2 || 'اليسار')})</span><kbd>Z</kbd><span>تراجع عن آخر حدث</span><kbd>T</kbd><span>إعدادات الوقت</span><kbd>Esc</kbd><span>إغلاق النوافذ</span></div>
+      <p class="m3p-muted" style="margin-bottom:0">الهدف يُسجَّل للاعب المختار في قائمة الفريق. الاختصارات لا تعمل وأنت تكتب داخل خانة.</p>`;
+  }
+  function flashWarn(text){
+    let w = $('m3p-warn'); if (!w){ w = document.createElement('div'); w.id = 'm3p-warn'; document.body.appendChild(w); }
+    w.textContent = text; w.classList.add('show'); clearTimeout(w._t); w._t = setTimeout(() => w.classList.remove('show'), 4500);
+  }
+  function ctlInit(){
+    // the last minute of each half: a warning here and on the TV (the whistle at 0 is automatic)
+    let prev = null;
+    setInterval(() => {
+      if (!G.started || S.full){ prev = null; return; }
+      const left = G.left;
+      if (prev != null && prev > 60 && left <= 60 && left > 0 && G.running){
+        const t = `⏳ الدقيقة الأخيرة من ${S.half === 2 ? 'المباراة' : 'الشوط الأول'}`;
+        flashWarn(t); toast(t, 4000); whistle([.12, .12]); send({ type: 'PRO_WARN', text: t }); try{ addLog(t); }catch(e){}
+      }
+      if (prev != null && prev > 10 && left <= 10 && left > 0 && G.running) flashWarn('⏱️ 10 ثوانٍ');
+      prev = left;
+    }, 500);
+    // keyboard
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target, typing = t && (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable);
+      if (e.key === 'Escape'){ document.querySelectorAll('.m3p-modal.show').forEach(m => m.classList.remove('show')); return; }
+      if (typing || document.querySelector('.m3p-modal.show') || !G.started || S.full) return;
+      const k = e.key.toLowerCase();
+      if (e.code === 'Space'){ e.preventDefault(); try{ window.toggleTimer(); }catch(x){} syncClockBtn(); }
+      else if (k === '1' || k === '2'){ e.preventDefault(); try{ window.addScore(+k); }catch(x){} }
+      else if (k === 'z' || k === 'ز'){ e.preventDefault(); undoLast(); }
+      else if (k === 't' || k === 'ف'){ e.preventDefault(); openClock(); }
+    });
+    // no internet: everything is saved on this device and sent when it comes back
+    const net = () => {
+      let n = $('m3p-net'); if (!n){ n = document.createElement('div'); n.id = 'm3p-net'; n.textContent = '📴 لا يوجد إنترنت — المباراة محفوظة على هذا الجهاز وتُرسل تلقائيًا عند الرجوع'; document.body.appendChild(n); }
+      n.classList.toggle('show', !navigator.onLine);
+    };
+    addEventListener('offline', net);
+    addEventListener('online', () => { net(); toast('✓ رجع الإنترنت — جاري إرسال المباراة'); try{ pushLog(true); }catch(e){} try{ backfillLog(); }catch(e){} });
+    net();
+  }
+
+  /* ================= TV extras: scorer card, ticker, sponsors, half-time board, vote QR ================= */
+  const TV = { data: null, t: 0, tick: 0, sp: 0 };
+  const phUrl = (id) => id ? LOG_BASE + '/api/photo?id=' + encodeURIComponent(id) : '';
+  const tvCfg = () => remoteCfg || store.get('m3p-cfg', null) || {};
+  const shortN = (n) => { const p = String(n || '').trim().split(/\s+/); if (p.length <= 2) return String(n || ''); const k = p[p.length - 2]; return p[0] + ' ' + (['آل', 'بن', 'ابن', 'أبو', 'ابو'].includes(k) && p.length > 3 ? k + ' ' : '') + p[p.length - 1]; };
+  function goalCard(e){
+    if (!e.player) return;
+    const c = tvCfg(), t = (c.teams || {})[e.teamName], p = t && (t.players || []).find(q => q.name === e.player);
+    let g = $('m3p-gc'); if (!g){ g = document.createElement('div'); g.id = 'm3p-gc'; document.body.appendChild(g); }
+    const ph = p && p.photo && c.showPhotos !== false ? phUrl(p.photo) : '', tl = logo(e.teamName);
+    TV.live = TV.live || {}; TV.live[e.player] = (TV.live[e.player] || 0) + 1; const n = TV.data ? ((TV.data.sc.find(q => q.name === e.player) || {}).g || 0) + TV.live[e.player] : 0;
+    g.innerHTML = `<div class="ph" style="${ph ? `background-image:url('${ph}')` : ''}">${ph ? '' : '<svg viewBox="0 0 100 100" style="width:100%;height:100%"><circle cx="50" cy="40" r="17" fill="rgba(150,220,210,.6)"/><ellipse cx="50" cy="92" rx="32" ry="26" fill="rgba(150,220,210,.6)"/></svg>'}${tl ? `<img class="tl" src="${tl}" alt="">` : ''}</div>
+      <div><div class="k">⚽ هدف${+e.pts > 1 ? ' مضاعف' : ''}${n > 1 ? ` • هدفه رقم ${n} في الدوري` : ''}</div><div class="n">${esc(e.player)}</div><div class="t">${esc(e.teamName || '')}</div></div>`;
+    clearTimeout(g._a); clearTimeout(g._b);
+    g._a = setTimeout(() => g.classList.add('show'), 2200); g._b = setTimeout(() => g.classList.remove('show'), 9500);
+  }
+  function hideGoalCard(e){ const g = $('m3p-gc'); if (g){ clearTimeout(g._a); g.classList.remove('show'); } if (e && e.player && TV.live && TV.live[e.player]) TV.live[e.player]--; }
+  async function tvData(force){
+    if (!force && TV.data && Date.now() - TV.t < 90e3) return TV.data;
+    try{
+      const j = await (await fetch(LOG_BASE + '/api/matches?site=' + encodeURIComponent(CFG.id || ''), { cache: 'no-store' })).json();
+      const c = tvCfg(), P = c.points || { w: 1, d: 1, l: 0 }, names = (c.order || Object.keys(c.teams || {})).filter(n => (c.teams || {})[n]);
+      const ms = (j.matches || []).filter(m => m.status === 'finished'), T = {}, row = (n) => T[n] || (T[n] = { team: n, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 });
+      names.forEach(row);
+      ms.forEach(m => { const a = row(m.t1), b = row(m.t2); a.p++; b.p++; a.gf += m.s1; a.ga += m.s2; b.gf += m.s2; b.ga += m.s1;
+        if (m.s1 > m.s2){ a.w++; b.l++; a.pts += P.w; b.pts += P.l; } else if (m.s2 > m.s1){ b.w++; a.l++; b.pts += P.w; a.pts += P.l; } else { a.d++; b.d++; a.pts += P.d; b.pts += P.d; } });
+      const st = Object.values(T).filter(r => names.includes(r.team)).sort((x, y) => y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf);
+      const SC = {}; ms.forEach(m => (m.events || []).forEach(e => { if (e.type === 'goal' && e.player){ const k = e.player + '|' + e.teamName; (SC[k] = SC[k] || { name: e.player, team: e.teamName, g: 0 }).g++; } }));
+      const sc = Object.values(SC).sort((a, b) => b.g - a.g);
+      const now = Date.now(), up = (store.get('m3p-fx', []) || []).filter(f => new Date(f.date).getTime() > now - 3 * 3600e3).sort((a, b) => String(a.date).localeCompare(String(b.date))).filter(f => !(f.t1 === G.t1 && f.t2 === G.t2) || new Date(f.date).getTime() > now + 3600e3).slice(0, 4);
+      TV.data = { st, sc, up }; TV.t = Date.now();
+    }catch(e){}
+    return TV.data;
+  }
+  const fxWhen = (f) => { const d = new Date(f.date); return isNaN(d) ? '' : d.toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long' }) + (f.noTime ? '' : ' ' + d.toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' })); };
+  async function tickerItems(){
+    const d = await tvData(), c = tvCfg(), out = [];
+    const tx = ((c.tv || {}).ticker || '').trim(); if (tx) out.push(['📣 إعلان', tx]);
+    if (d && d.st.length) out.push(['🏆 الترتيب', d.st.slice(0, 6).map((r, i) => `${i + 1}. ${r.team} (${r.pts})`).join('   •   ')]);
+    if (d && d.sc.length) out.push(['⚽ الهدافون', d.sc.slice(0, 5).map(p => `${shortN(p.name)} — ${p.g}`).join('   •   ')]);
+    if (d && d.up.length) out.push(['📅 القادمة', d.up.map(f => `${f.t1} × ${f.t2} ${fxWhen(f)}`).join('   •   ')]);
+    const susp = (c.suspended || []); if (susp.length) out.push(['⛔ موقوفون', susp.map(x => `${shortN(x.name)} (${x.team})`).join('   •   ')]);
+    return out;
+  }
+  function tvInit(){
+    // bottom ticker
+    let tk = document.createElement('div'); tk.id = 'm3p-tick'; tk.innerHTML = '<div class="lab"></div><div class="tx"></div>'; tk.style.display = 'none'; document.body.appendChild(tk);
+    let items = [], i = 0;
+    const roll = async () => {
+      if (!items.length || i >= items.length){ items = await tickerItems(); i = 0; }
+      if ((tvCfg().tv || {}).off || !items.length){ tk.style.display = 'none'; return; }
+      tk.style.display = 'flex'; const tx = tk.querySelector('.tx'); tx.style.opacity = 0;
+      setTimeout(() => { tk.querySelector('.lab').textContent = items[i][0]; tx.textContent = items[i][1]; tx.style.opacity = 1; i++; }, 450);
+    };
+    tvData(); setTimeout(roll, 4000); setInterval(roll, 11000);
+    // sponsors corner
+    const sp = document.createElement('div'); sp.id = 'm3p-spons'; sp.innerHTML = '<img alt=""><small></small>'; document.body.appendChild(sp);
+    let k = 0;
+    const spin = () => { const L = ((tvCfg().tv || {}).sponsors || []).filter(x => x && x.id); sp.classList.toggle('show', !!L.length); if (!L.length) return; const x = L[k++ % L.length], im = sp.querySelector('img'); im.style.opacity = 0; setTimeout(() => { im.src = phUrl(x.id); im.onload = () => { im.style.opacity = 1; }; sp.querySelector('small').textContent = x.name ? 'برعاية ' + x.name : ''; }, 450); };
+    setTimeout(spin, 2500); setInterval(spin, 9000);
+  }
+  async function halfBoard(){
+    const d = await tvData(true); if (!d) return;
+    let h = $('m3p-hb'); if (!h){ h = document.createElement('div'); h.id = 'm3p-hb'; document.body.appendChild(h); h.addEventListener('click', () => h.classList.remove('show')); }
+    const im = (n) => logo(n) ? `<img src="${logo(n)}" alt="">` : '';
+    h.innerHTML = `<div class="wrap"><h1>بين الشوطين</h1><div class="cols">
+      <div class="box"><h2>🏆 الترتيب</h2>${d.st.slice(0, 8).map((r, i) => `<div class="r"><span class="i">${i + 1}</span>${im(r.team)}<span>${esc(r.team)}</span><span class="g">${r.pts}</span></div>`).join('') || '<div class="r">لا توجد نتائج بعد</div>'}</div>
+      <div class="box"><h2>⚽ الهدافون</h2>${d.sc.slice(0, 6).map((p, i) => `<div class="r"><span class="i">${i + 1}</span>${im(p.team)}<span>${esc(shortN(p.name))}</span><span class="g">${p.g}</span></div>`).join('') || '<div class="r">لا توجد أهداف بعد</div>'}</div>
+      <div class="box"><h2>📅 القادمة</h2>${d.up.map(f => `<div class="r" style="flex-wrap:wrap">${im(f.t1)}<span>${esc(f.t1)} × ${esc(f.t2)}</span>${im(f.t2)}<small style="width:100%;opacity:.7;font-size:.8em">${esc(fxWhen(f))}</small></div>`).join('') || '<div class="r">لا توجد مواعيد</div>'}</div>
+    </div></div>`;
+    h.classList.add('show'); clearTimeout(h._t); h._t = setTimeout(() => h.classList.remove('show'), 4 * 60e3);
+  }
+  function hideHalfBoard(){ const h = $('m3p-hb'); if (h) h.classList.remove('show'); }
+  function loadQR(){ return window.qrcode ? Promise.resolve(true) : new Promise(r => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js'; sc.onload = () => r(true); sc.onerror = () => r(false); document.head.appendChild(sc); }); }
+  let qrPoll = 0;
+  async function voteWatch(){
+    clearInterval(qrPoll); let n = 0;
+    const look = async () => {
+      if (++n > 40 || !boardFull){ clearInterval(qrPoll); return; }
+      try{ await syncCfg(); }catch(e){}
+      const v = tvCfg().vote; if (!v || !v.match || (v.until && new Date(v.until) < new Date())) return;
+      clearInterval(qrPoll); if (!(await loadQR())) return;
+      const url = LOG_BASE + '/#' + (CFG.id || '') + '/vote', q = window.qrcode(0, 'M'); q.addData(url); q.make();
+      let b = $('m3p-qr'); if (!b){ b = document.createElement('div'); b.id = 'm3p-qr'; document.body.appendChild(b); }
+      b.innerHTML = `<b>🌟 صوّت لرجل المباراة</b><img src="${q.createDataURL(8, 2)}" alt="QR"><small>${esc(v.t1 || '')} × ${esc(v.t2 || '')} — امسح الكود بالجوال</small>`;
+      b.classList.add('show'); setTimeout(() => b.classList.remove('show'), 20 * 60e3);
+    };
+    look(); qrPoll = setInterval(look, 15000);
+  }
+  function tvAfter(d){
+    if (!BOARD) return;
+    if (d.type === 'PRO_HALF') setTimeout(halfBoard, 10000);
+    else if (d.type === 'PRO_STATE' && d.half === 2) hideHalfBoard();
+    else if (d.type === 'PRO_FULL'){ hideHalfBoard(); TV.t = 0; TV.live = {}; voteWatch(); }
+    if (d.type === 'PRO_STATE' && !d.full){ const q = $('m3p-qr'); if (q && boardFull === false) q.classList.remove('show'); }
+  }
+
   function boot(){
     buildDock(); applyGame();
     updateHalfBadge();
-    if (BOARD){ syncCfg(); setInterval(syncCfg, 5 * 60e3); }   // team logos added later must also show on the TV
+    if (BOARD){ syncCfg(); setInterval(syncCfg, 5 * 60e3); tvInit(); }
+    if (MAIN) ctlInit();   // team logos added later must also show on the TV
     if (MAIN){
       addEventListener('pagehide', () => { save(); pushLog(true, true); }); addEventListener('beforeunload', save);
       setTimeout(backfillLog, 4000);

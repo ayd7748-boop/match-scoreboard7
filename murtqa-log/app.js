@@ -858,6 +858,12 @@ async function vAdmin(){
   let html = `<p class="note" style="margin-top:0">⚙️ أفضل لاعب والنقاط والخصوصية خاصة بهذا الرابط (${esc(siteLabel(S.site))} — ${esc((SITES.find(s => s.id === S.site) || {}).url || '')}). الرموز السرية واحدة لكل الروابط.</p><div class="card-box"><h4>👑 أفضل لاعب في الدوري</h4><p class="note">اتركه "تلقائي" ليُحسب من الأهداف والمميز والبطاقات، أو اختر لاعبًا بنفسك.</p>
     <div class="row"><select id="a-best" style="flex:1;min-width:200px"><option value="">تلقائي</option>${allPlayers.map(p => `<option value="${esc(p.t + '|' + p.n)}" ${best.name === p.n && best.team === p.t ? 'selected' : ''}>${esc(p.n)} — ${esc(p.t)}</option>`).join('')}</select>
     <input id="a-bnote" placeholder="سبب الاختيار (اختياري)" value="${esc(best.note || '')}" style="flex:1;min-width:180px"><button class="btn gold" id="a-bsave">حفظ</button></div></div>`;
+  { const tv = S.cfg.tv || {}, sp = tv.sponsors || [];
+    html += `<div class="card-box"><h4>📺 شاشة الجمهور</h4>
+      <label class="row" style="margin-bottom:8px"><input type="checkbox" id="tv-on" ${tv.off ? '' : 'checked'}> شريط أسفل الشاشة (الترتيب، الهدافون، القادمة، الموقوفون)</label>
+      <div class="fld"><label>📣 إعلان يظهر في الشريط (اختياري)</label><input id="tv-tx" maxlength="160" value="${esc(tv.ticker || '')}" placeholder="مثال: نهائي البطولة يوم الخميس — الكل مدعو"></div>
+      <h4 style="margin:14px 0 8px">🤝 شعارات الرعاة</h4><div class="row" id="tv-sp" style="gap:10px">${sp.map((x, i) => `<div class="glass" style="padding:8px;display:flex;flex-direction:column;align-items:center;gap:6px;width:120px"><img src="${photoURL(x.id)}" style="width:90px;height:90px;object-fit:contain;background:#fff;border-radius:12px"><input data-spn="${i}" value="${esc(x.name || '')}" placeholder="اسم الراعي" maxlength="40" style="width:100%"><button class="pill" data-spd="${i}">🗑️ حذف</button></div>`).join('')}<button class="btn" id="tv-add">＋ إضافة شعار</button></div>
+      <div class="row" style="margin-top:12px"><button class="btn gold" id="tv-save">حفظ إعدادات الشاشة</button><span class="note">تظهر الشعارات بالتناوب في زاوية شاشة الجمهور.</span></div></div>`; }
   if (can('admin')){
     const E = eco(), Gm = game();
     html += `<div class="card-box"><h4>⏱️ إعدادات المباراة</h4><div class="row"><label>مدة الشوط (دقيقة) <input id="g-half" type="number" min="1" max="90" value="${Gm.half || 12}" style="width:80px"></label><span class="note" id="g-tot">المباراة كاملة ${(Gm.half || 12) * 2} دقيقة (شوطان)</span></div>
@@ -878,6 +884,13 @@ async function vAdmin(){
     <div class="card-box"><h4>🕵️ سجل نشاط المسؤولين</h4><div id="audit" class="audit note">...</div></div>`;
   }
   $('#view').innerHTML = html;
+  { const tvd = JSON.parse(JSON.stringify(S.cfg.tv || {})); tvd.sponsors = tvd.sponsors || [];
+    const save = async (msg) => { tvd.off = !$('#tv-on').checked; tvd.ticker = $('#tv-tx').value.trim(); $$('[data-spn]').forEach(i => { tvd.sponsors[+i.dataset.spn].name = i.value.trim(); });
+      if (await trySave(c => { c.tv = tvd; }, 'tv screen settings', msg || '✓ تم حفظ إعدادات الشاشة')) vAdmin(); };
+    $('#tv-save').onclick = () => save();
+    $('#tv-add').onclick = async () => { const id = await pickImage(400); if (!id) return; tvd.sponsors.push({ id, name:'' }); save('✓ تمت إضافة الشعار'); };
+    $$('[data-spd]').forEach(b => b.onclick = () => { tvd.sponsors.splice(+b.dataset.spd, 1); save('✓ تم حذف الشعار'); });
+  }
   $('#a-bsave').onclick = async () => {
     const v = $('#a-best').value, cfg = JSON.parse(JSON.stringify(S.cfg));
     cfg.best = v ? { team:v.split('|')[0], name:v.split('|').slice(1).join('|'), note:$('#a-bnote').value.trim() } : null;
@@ -993,6 +1006,7 @@ function circleImg(x, img, cx, cy, r, ring, initials){
   x.save(); x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.closePath();
   const g = x.createLinearGradient(cx - r, cy - r, cx + r, cy + r); g.addColorStop(0, PAL.av1); g.addColorStop(1, PAL.av2); x.fillStyle = g; x.fill(); x.clip();
   if (img){ const s = Math.max(2 * r / img.width, 2 * r / img.height); x.drawImage(img, cx - img.width * s / 2, cy - img.height * s / 2, img.width * s, img.height * s); }
+  else if (initials === PERSON) silhouette(x, cx, cy, r, ST() === 'murtqa' ? 'rgba(255,255,255,.92)' : PAL.light ? 'rgba(14,90,90,.45)' : 'rgba(150,220,210,.55)');
   else { x.fillStyle = PAL.accent; x.font = `900 ${Math.round(r * .8)}px Tajawal`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(initials || '?', cx, cy + r * .06); }
   x.restore();
   if (ring){ x.lineWidth = Math.max(4, r * .06); const rg = x.createLinearGradient(cx - r, cy - r, cx + r, cy + r); rg.addColorStop(0, '#fff1c2'); rg.addColorStop(.5, '#f5c95c'); rg.addColorStop(1, '#a8781a'); x.strokeStyle = ST() === 'lux' ? rg : ST() === 'murtqa' ? (PAL.light ? '#1fcfb4' : '#ffffff') : gold(x, cy - r, cy + r); x.beginPath(); x.arc(cx, cy, r + x.lineWidth / 2, 0, Math.PI * 2); x.stroke(); }
@@ -1031,8 +1045,10 @@ async function headerLux(x, W, top, title, sub){
   txt(x, title, W / 2, top + 220, '900 76px Tajawal', gold(x, top + 160, top + 230), { blur:30 });
   if (sub) txt(x, sub, W / 2, top + 270, '800 30px Tajawal', PAL.accent);
 }
-function footerLux(x, W, H){ txt(x, siteLabel(S.site) + ' • ' + (S.tour || 'كل البطولات') + ' • ' + new Date().toLocaleDateString(DLOC, { year:'numeric', month:'long', day:'numeric' }), W / 2, H - 62, '700 24px Tajawal', PAL.faint, { shadow:false }); }
+function footerLux(x, W, H){ txt(x, 'دوري مرتقى • ' + siteLabel(S.site) + (S.tour && S.tour !== 'دوري مرتقى الاحترافي' ? ' • ' + S.tour : ''), W / 2, H - 62, '700 24px Tajawal', PAL.faint, { shadow:false }); }
 const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('');
+const PERSON = '\u0001';
+function silhouette(x, cx, cy, r, col){ x.save(); x.fillStyle = col; x.beginPath(); x.arc(cx, cy - r * .2, r * .32, 0, Math.PI * 2); x.fill(); x.beginPath(); x.ellipse(cx, cy + r * .72, r * .62, r * .5, 0, Math.PI, 0); x.fill(); x.restore(); }
 async function playerImg(name, team){ const p = findPlayer(name, team); return p && p.photo ? loadImg(photoURL(p.photo)) : null; }
 async function teamImg(n){ return loadImg(teamLogoSrc(n)); }
 
@@ -1133,7 +1149,7 @@ async function drawVs(x, W, H){
   // side by side numbers
   if (G.cmp && v.cmp){
     const st = standings(), ps = playerStats(), row = (n) => { const r = st.find(q => q.team === n) || { pts:0, w:0, gf:0 }, p = ps.filter(q => q.team === n && q.g > 0).sort((a, b) => b.g - a.g)[0]; return { r, p }; }, a = row(v.t1), b = row(v.t2);
-    const short = (p) => p ? p.name.split(/\s+/)[0] + ' ' + p.name.split(/\s+/).slice(-1)[0] + ' (' + p.g + ')' : '—';
+    const short = (p) => p ? shortName(p.name) + ' (' + p.g + ')' : '—';
     const rows = [['النقاط', a.r.pts, b.r.pts], ['الأهداف', a.r.gf, b.r.gf], ['الهدّاف', short(a.p), short(b.p)]], rh = story ? 92 : 60, y0 = G.cmp + (v.venue && !story ? 6 : 0);
     rows.forEach((q, i) => { const y = y0 + i * rh, h = rh - 12, n = typeof q[1] === 'number'; x.fillStyle = L ? 'rgba(255,255,255,.75)' : 'rgba(6,20,36,.72)'; rr(x, 85, y, W - 170, h, 16); x.fill();
       if (n){ const mx = Math.max(q[1], q[2], 1), bar = W * .24; [[W / 2 + 120, q[1] / mx, c1, 1], [W / 2 - 120, q[2] / mx, c2, -1]].forEach(([s, k, c, d2]) => { x.fillStyle = PAL.panel; rr(x, d2 > 0 ? s : s - bar, y + h / 2 - 5, bar, 10, 5); x.fill(); if (k > 0){ x.fillStyle = c; const w = Math.max(12, bar * k); rr(x, d2 > 0 ? s : s - w, y + h / 2 - 5, w, 10, 5); x.fill(); } }); }
@@ -1228,7 +1244,10 @@ function TBOX(x, X, Y, w, h, r){
 }
 function fitTxt(x, s, X, Y, w, size, weight, fill, opt){ let z = size; x.font = `${weight} ${z}px Tajawal`; while (x.measureText(String(s)).width > w && z > 16){ z -= 2; x.font = `${weight} ${z}px Tajawal`; } txt(x, s, X, Y, `${weight} ${z}px Tajawal`, fill, opt); }
 function wrapLines(x, s, maxW, font){ x.font = font; const out = []; String(s || '').split('\n').forEach(par => { let line = ''; par.split(/\s+/).filter(Boolean).forEach(w => { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > maxW && line){ out.push(line); line = w; } else line = t; }); if (line) out.push(line); }); return out; }
-const shortName = (n) => { const p = String(n || '').trim().split(/\s+/); return p.length > 2 ? p[0] + ' ' + p[p.length - 1] : String(n || ''); };
+const shortName = (n) => { const p = String(n || '').trim().split(/\s+/); if (p.length <= 2) return String(n || ''); const k = p[p.length - 2]; return p[0] + ' ' + (['آل', 'ال', 'بن', 'ابن', 'أبو', 'ابو', 'بنت'].includes(k) && p.length > 3 ? k + ' ' : '') + p[p.length - 1]; };
+// "name (2)" — one line per scorer
+const goalNames = (m, t) => { const c = new Map(); (m.events || []).filter(e => e.type === 'goal' && (e.team === 2 ? 2 : 1) === t).forEach(e => { const k = e.player ? shortName(e.player) : 'هدف'; c.set(k, (c.get(k) || 0) + (+e.pts > 1 ? +e.pts : 1)); }); return [...c].map(([k, n]) => n > 1 ? `${k} (${n})` : k); };
+const footH = () => ST() === 'murtqa' ? 170 : 115;
 const ORD = ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة'];
 const dayLabel = (dk) => { const d = new Date(dk + 'T12:00'); return isNaN(d) ? dk : d.toLocaleDateString(DLOC, { weekday:'long', day:'numeric', month:'long' }); };
 const siteFx = () => S.fixtures.filter(f => !f.site || f.site === S.site).sort((a, b) => String(a.date).localeCompare(String(b.date)));
@@ -1279,8 +1298,11 @@ function wireDz(){
 // rows of matches (fixtures or results) — the shared block of the round / results / next-match posters
 async function matchRows(x, W, rows, y0, yMax, big){
   const lab = rows.some(r => r.label) ? 50 : 0, gap = 34, gl = 40, X = 80, w = W - 160;
-  const ch = big ? 300 : 210, need = rows.reduce((t, r) => t + lab + ch + (r.g1 ? Math.max(r.g1.length, r.g2.length) * gl + 12 : 0) + gap, 0);
-  const s = Math.max(.5, Math.min(big ? 1.2 : 1.55, (yMax - y0) / need)); let y = y0 + Math.max(0, (yMax - y0 - need * s) * .4);
+  const ch = big ? 300 : 210, needOf = () => rows.reduce((t, r) => t + lab + ch + (r.g1 ? Math.max(r.g1.length, r.g2.length) * gl + 12 : 0) + gap, 0) - gap;
+  let need = needOf();
+  if ((yMax - y0) / need < .9 && rows.some(r => r.g1 && Math.max(r.g1.length, r.g2.length) > 1)){
+    rows.forEach(r => { if (r.g1){ r.g1 = r.g1.length ? [r.g1.join('، ')] : []; r.g2 = r.g2.length ? [r.g2.join('، ')] : []; } }); need = needOf(); }
+  const s = Math.max(.5, Math.min(big ? 1.5 : 1.55, (yMax - y0) / need)); let y = y0 + Math.max(0, (yMax - y0 - need * s) * .5);
   for (const r of rows){
     const h = ch * s;
     if (r.label) txt(x, r.label, W / 2, y + lab * s * .7, `800 ${Math.round(32 * Math.max(s, .8))}px Tajawal`, PAL.accent, { shadow:false });
@@ -1297,7 +1319,7 @@ async function matchRows(x, W, rows, y0, yMax, big){
     else fitTxt(x, r.center, W / 2, by + bh * .66, bw - 24, Math.round(bh * .42), 900, tc, { shadow:false });
     if (r.sub) txt(x, r.sub, W / 2, y + h * .93, `800 ${Math.round(22 * s)}px Tajawal`, c.sub, { shadow:false });
     y += h + 12 * s;
-    if (r.g1){ const col = (list, cx) => list.forEach((g, j) => fitTxt(x, '⚽ ' + g, cx, y + (j + .75) * gl * s, w * .44, Math.round(28 * Math.max(s, .8)), 800, PAL.fg, { shadow:false })); col(r.g1, X + w * .76); col(r.g2, X + w * .24); y += Math.max(r.g1.length, r.g2.length) * gl * s; }
+    if (r.g1){ const col = (list, cx) => list.forEach((g, j) => fitTxt(x, '⚽ ' + g, cx, y + (j + .75) * gl * s, w * .46, Math.round(30 * Math.min(Math.max(s, .85), 1.25)), 800, PAL.fg, { shadow:false })); col(r.g1, X + w * .76); col(r.g2, X + w * .24); y += Math.max(r.g1.length, r.g2.length) * gl * s; }
     y += gap * s;
   }
   return y;
@@ -1315,7 +1337,7 @@ async function drawRound(x, W, H){
     TBOX(x, px, py, pw, phh, 40); x.save(); rr(x, px, py, pw, phh, 40); x.clip(); const sc = Math.max(pw / ph.width, phh / ph.height); x.drawImage(ph, W / 2 - ph.width * sc / 2, py + phh - ph.height * sc, ph.width * sc, ph.height * sc); x.restore();
     y = py + phh + 20;
   }
-  await matchRows(x, W, list.map((f, i) => ({ t1:f.t1, t2:f.t2, label: list.length > 1 ? 'المباراة ' + ORD[i] : '', center: f.noTime ? 'VS' : timeOf(f.date) })), y + 20, H - foot, list.length === 1);
+  await matchRows(x, W, list.map((f, i) => ({ t1:f.t1, t2:f.t2, label: list.length > 1 ? 'المباراة ' + ORD[i] : '', center: f.noTime ? 'VS' : timeOf(f.date) })), y + 20, H - foot - 10, list.length === 1);
   return footer(x, W, H);
 }
 async function drawResults(x, W, H){
@@ -1323,8 +1345,8 @@ async function drawResults(x, W, H){
   BG(x, W, H); await header(x, W, 40, d.xtitle || 'نتائج المباريات', '');
   if (!list.length){ txt(x, 'لا توجد نتائج بعد', W / 2, H / 2, '800 40px Tajawal', PAL.fg); return footer(x, W, H); }
   txt(x, dayLabel(d.rday), W / 2, 352, '800 36px Tajawal', PAL.accent, { shadow:false });
-  const goals = (m, t) => (m.events || []).filter(e => e.type === 'goal' && (e.team === 2 ? 2 : 1) === t).map(e => (e.player ? shortName(e.player) : 'هدف') + (e.pts > 1 ? ' (x2)' : ''));
-  await matchRows(x, W, list.map((m, i) => ({ t1:m.t1, t2:m.t2, label: list.length > 1 ? 'المباراة ' + ORD[i] : '', center:`${m.s2} - ${m.s1}`, sub: m.pens ? `ترجيح ${m.pens[1]} - ${m.pens[0]}` : '', g1:goals(m, 1), g2:goals(m, 2) })), 390, H - (ST() === 'murtqa' ? 160 : 110), false);
+  const goals = goalNames;
+  await matchRows(x, W, list.map((m, i) => ({ t1:m.t1, t2:m.t2, label: list.length > 1 ? 'المباراة ' + ORD[i] : '', center:`${m.s2} - ${m.s1}`, sub: m.pens ? `ترجيح ${m.pens[1]} - ${m.pens[0]}` : '', g1:goals(m, 1), g2:goals(m, 2) })), 390, H - footH(), false);
   return footer(x, W, H);
 }
 async function drawBank(x, W, H){
@@ -1332,19 +1354,20 @@ async function drawBank(x, W, H){
   BG(x, W, H); await header(x, W, 40, d.btitle || 'رصيد الأندية', 'صندوق مرتقى');
   if (!e.on){ txt(x, 'نظام الأرصدة متوقف', W / 2, H / 2, '800 40px Tajawal', PAL.fg); return footer(x, W, H); }
   const last = resDays()[0], rows = names.map(n => { const L = ledger(n).filter(q => q.t && dateOnly(q.t) === last); return { n, b: balance(n), up: L.filter(q => q.a > 0).reduce((s, q) => s + q.a, 0), dn: L.filter(q => q.a < 0).reduce((s, q) => s + q.a, 0) }; }).sort((a, b) => b.b - a.b);
-  const legend = 150, y0 = 380, foot = ST() === 'murtqa' ? 150 : 90, rh = Math.min(170, (H - y0 - legend - foot) / Math.max(rows.length, 1));
+  const foot = footH(), y0 = 370; let legend = 160, rh = Math.min(170, (H - y0 - legend - foot) / Math.max(rows.length, 1));
+  if (rh < 96){ legend = 0; rh = Math.min(170, (H - y0 - foot) / Math.max(rows.length, 1)); }
   for (let i = 0; i < rows.length; i++){
     const r = rows[i], y = y0 + i * rh, h = rh - 24, X = 80, w = W - 160, c = CARD(x, X, y, w, h, 28, i === 0), im = await teamImg(r.n);
     if (im) fit(x, im, X + w - h * .58, y + h / 2, h * .84); else circleImg(x, null, X + w - h * .58, y + h / 2, h * .38, false, initials(r.n.replace(/^ال/, '')));
     const tx = X + w - h * 1.16;
-    txt(x, r.n, tx, y + h * .38, `800 ${Math.round(h * .2)}px Tajawal`, c.sub, { align:'right', shadow:false });
+    txt(x, r.n, tx, y + h * .38, `800 ${Math.round(Math.max(h * .22, 20))}px Tajawal`, c.sub, { align:'right', shadow:false });
     txt(x, money(r.b), tx, y + h * .82, `700 ${Math.round(h * .4)}px "Chakra Petch"`, c.ink, { align:'right', dir:'ltr', shadow:false });
     const chip = (v, cx, col1, col2) => { const cw = 200, chh = h * .6, g = x.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, col1); g.addColorStop(1, col2); x.fillStyle = g; rr(x, cx, y + (h - chh) / 2, cw, chh, 16); x.fill(); txt(x, (v > 0 ? '+' : v < 0 ? '-' : '') + money(Math.abs(v)), cx + cw / 2, y + h / 2 + chh * .17, `700 ${Math.round(chh * .42)}px "Chakra Petch"`, '#ffffff', { dir:'ltr', shadow:false }); };
     chip(r.up, X + 22, '#3ddc84', '#1ea85a'); chip(r.dn, X + 236, '#ef5350', '#c62828');
   }
   const ly = y0 + rows.length * rh + 30;
-  txt(x, last ? `🟩 الربح و 🟥 الخصم في آخر جولة (${dayLabel(last)})` : '', W / 2, ly, '700 24px Tajawal', PAL.sub, { shadow:false });
-  [[`الفوز = +${money(e.win)}`, `🟨 الأصفر = -${money(e.yellow)}`], [`التعادل = +${money(e.draw)}`, `🟥 الأحمر = -${money(e.red)}`], [`الخسارة = -${money(e.loss)}`, `🟦 الأزرق = -${money(e.blue)}`]].forEach((p, i) => { txt(x, p[0], W * .72, ly + 46 + i * 36, '700 25px Tajawal', PAL.fg, { shadow:false }); txt(x, p[1], W * .28, ly + 46 + i * 36, '700 25px Tajawal', PAL.fg, { shadow:false }); });
+  if (legend) txt(x, last ? `🟩 الربح و 🟥 الخصم في آخر جولة (${dayLabel(last)})` : '', W / 2, ly, '700 24px Tajawal', PAL.sub, { shadow:false });
+  if (legend) [[`الفوز = +${money(e.win)}`, `🟨 الأصفر = -${money(e.yellow)}`], [`التعادل = +${money(e.draw)}`, `🟥 الأحمر = -${money(e.red)}`], [`الخسارة = -${money(e.loss)}`, `🟦 الأزرق = -${money(e.blue)}`]].forEach((p, i) => { txt(x, p[0], W * .72, ly + 46 + i * 36, '700 25px Tajawal', PAL.fg, { shadow:false }); txt(x, p[1], W * .28, ly + 46 + i * 36, '700 25px Tajawal', PAL.fg, { shadow:false }); });
   return footer(x, W, H);
 }
 function diamond(x, cx, cy, R){ x.beginPath(); x.moveTo(cx, cy - R); x.lineTo(cx + R, cy); x.lineTo(cx, cy + R); x.lineTo(cx - R, cy); x.closePath(); }
@@ -1359,7 +1382,7 @@ async function drawMotm(x, W, H){
   x.fillStyle = g; x.shadowColor = PAL.shadow; x.shadowBlur = 40; x.fill(); x.shadowColor = 'transparent'; x.clip();
   const ph = await playerImg(name, team);
   if (ph){ const sc = Math.max(2 * R * .9 / ph.width, 2 * R * .9 / ph.height); x.drawImage(ph, W / 2 - ph.width * sc / 2, cy + R * .95 - ph.height * sc, ph.width * sc, ph.height * sc); }
-  else txt(x, initials(name), W / 2, cy + R * .2, `900 ${Math.round(R * .6)}px Tajawal`, '#ffffff', { shadow:false });
+  else silhouette(x, W / 2, cy + R * .12, R * .78, 'rgba(255,255,255,.88)');
   x.restore();
   const pw = 620, phh = story ? 130 : 116, py = cy + R - phh * .35, px = W / 2 - pw / 2, c = CARD(x, px, py, pw, phh, phh / 2, true), im = await teamImg(team);
   if (im) fit(x, im, px + pw - phh * .55, py + phh / 2, phh * .78);
@@ -1389,7 +1412,7 @@ async function drawNotice(x, W, H){
   // text card
   const font = story ? '700 42px Tajawal' : '700 36px Tajawal', lh = story ? 66 : 56;
   const lines = wrapLines(x, d.ntext != null ? d.ntext : noticeText(), w - 120, font).slice(0, sq ? 4 : 7), ch = 150 + lines.length * lh + 50, cy = Math.min(top + phH, H - ch - (s === 'murtqa' ? 190 : 110));
-  let c; if (s === 'murtqa'){ x.save(); x.shadowColor = 'rgba(0,0,0,.25)'; x.shadowBlur = 30; rr(x, X, cy, w, ch, 50); x.fillStyle = '#ffffff'; x.fill(); x.restore(); c = { ink:'#0f1d33', sub:'#5b6b82' }; } else c = CARD(x, X, cy, w, ch, 50, true);
+  let c; if (s === 'murtqa'){ x.save(); x.shadowColor = 'rgba(0,0,0,.25)'; x.shadowBlur = 30; rr(x, X, cy, w, ch, 50); x.fillStyle = '#ffffff'; x.fill(); x.restore(); c = { ink:'#0f1d33', sub:'#5b6b82' }; } else { x.save(); x.shadowColor = PAL.shadow; x.shadowBlur = 30; rr(x, X, cy, w, ch, 50); x.fillStyle = PAL.light ? '#fbf8f1' : '#0c1a2c'; x.fill(); x.restore(); c = CARD(x, X, cy, w, ch, 50, true); }
   fitTxt(x, d.ntitle || 'اللجنة الرياضية', W / 2, cy + 110, w - 80, story ? 76 : 64, 900, c.ink, { shadow:false });
   lines.forEach((l, i) => txt(x, l, W / 2, cy + 110 + 30 + (i + 1) * lh, font, s === 'murtqa' ? '#2b3a50' : c.ink, { shadow:false }));
   if (s === 'murtqa'){ const lg = await loadImg(A.leagueWhite || A.league); fit(x, lg, W / 2, H - 110, story ? 130 : 96); return; }
@@ -1398,7 +1421,7 @@ async function drawNotice(x, W, H){
 async function drawDuties(x, W, H){
   const d = S.dz, story = H / W > 1.5, sq = H === W;
   BG(x, W, H); await header(x, W, 40, 'مهام المجموعات', '');
-  const n = d.duties.length, rh = story ? 250 : sq ? 160 : 200, y0 = story ? 470 : sq ? 360 : 390, h = rh - (sq ? 26 : 40), w = 780;
+  const n = d.duties.length, top = 350, bot = H - footH(), rh = Math.min(story ? 250 : 210, (bot - top) / Math.max(n, 1)), h = rh - (rh < 180 ? 22 : 40), w = 780, y0 = top + Math.max(0, (bot - top - n * rh) / 2) + (rh - h) / 2;
   for (let i = 0; i < n; i++){
     const [duty, team] = d.duties[i], y = y0 + i * rh, X = i % 2 ? 140 : 160, c = CARD(x, X, y, w, h, 34, false), b = h - 20, logoRight = i % 2 === 1, bx = logoRight ? X + w - b - 10 : X + 10;
     TBOX(x, bx, y + 10, b, b, 26); const im = await teamImg(team); if (im) fit(x, im, bx + b / 2, y + 10 + b / 2, b * .82);
@@ -1409,11 +1432,43 @@ async function drawDuties(x, W, H){
   return footer(x, W, H);
 }
 async function drawVsPlain(x, W, H, v){
-  BG(x, W, H); await header(x, W, 40, v.head || 'المباراة القادمة', '');
-  const d = new Date(v.day + 'T' + (v.time || '00:00')), ok = v.day && !isNaN(d);
-  txt(x, ok ? d.toLocaleDateString(DLOC, { weekday:'long', day:'numeric', month:'long' }) : 'الموعد يُحدد لاحقًا', W / 2, 360, '800 40px Tajawal', PAL.accent, { shadow:false });
-  const end = await matchRows(x, W, [{ t1:v.t1, t2:v.t2, label:'', center: ok && v.time ? timeOf(d) : 'VS' }], 410, H - 260, true);
-  if (v.venue) txt(x, '📍 ' + v.venue, W / 2, end + 20, '800 32px Tajawal', PAL.fg, { shadow:false });
+  const story = H / W > 1.5, sq = H === W, st = ST(), L = PAL.light;
+  BG(x, W, H); await header(x, W, 40, v.head || 'المباراة القادمة', S.tour && S.tour !== 'دوري مرتقى الاحترافي' ? S.tour : '');
+  const [i1, i2] = await Promise.all([teamImg(v.t1), teamImg(v.t2)]), d = new Date(v.day + 'T' + (v.time || '00:00')), ok = v.day && !isNaN(d);
+  const top = 340, bot = H - footH(), box = story ? 290 : sq ? 220 : 270, nameH = story ? 96 : 76, gap = story ? 64 : sq ? 30 : 44, dateH = story ? 160 : sq ? 120 : 136;
+  const cmpOn = v.cmp && !sq, rh = story ? 92 : 66, cmpH = cmpOn ? 3 * rh : 0, venH = v.venue ? (story ? 64 : 50) : 0;
+  const need = box + nameH + gap + dateH + venH + (cmpOn ? gap + cmpH : 0);
+  let y = top + Math.max(0, (bot - top - need) / 2);
+  const mid = y + box / 2, X1 = W * .75, X2 = W * .25;
+  let c1 = (teamInfo(v.t1) || {}).color || '#24e7cf', c2 = (teamInfo(v.t2) || {}).color || '#f5c95c'; if (c1.toLowerCase() === c2.toLowerCase()) c2 = '#f5c95c';
+  [[i1, v.t1, X1, c1], [i2, v.t2, X2, c2]].forEach(([im, n, cx, c]) => {
+    const R = box * .56, hl = x.createRadialGradient(cx, mid, R * .4, cx, mid, R * 1.6); hl.addColorStop(0, mixC(c, '#ffffff', .3, L ? .45 : .4)); hl.addColorStop(1, mixC(c, '#ffffff', .3, 0)); x.fillStyle = hl; x.beginPath(); x.arc(cx, mid, R * 1.6, 0, 7); x.fill();
+    x.save(); x.beginPath(); x.arc(cx, mid, R, 0, 7);
+    if (st === 'murtqa'){ x.shadowColor = 'rgba(0,0,0,.3)'; x.shadowBlur = 30; x.shadowOffsetY = 12; x.fillStyle = '#ffffff'; x.fill(); x.shadowColor = 'transparent'; x.lineWidth = 9; x.strokeStyle = '#22e3c6'; x.stroke(); }
+    else { x.fillStyle = L ? 'rgba(255,255,255,.7)' : 'rgba(255,255,255,.04)'; x.fill(); x.lineWidth = 2.5; x.strokeStyle = PAL.hiLine; x.stroke(); x.beginPath(); x.arc(cx, mid, R + 14, 0, 7); x.lineWidth = 1; x.stroke(); }
+    x.restore();
+    x.save(); x.shadowColor = 'rgba(0,0,0,.25)'; x.shadowBlur = 16; x.shadowOffsetY = 6; if (im) fit(x, im, cx, mid, box * .86); x.restore();
+    if (!im) circleImg(x, null, cx, mid, R * .8, false, initials(String(n).replace(/^ال/, '')));
+    fitTxt(x, n, cx, mid + box / 2 + nameH * .78, W * .4, story ? 60 : 50, 900, PAL.fg, { blur:10 });
+  });
+  const vr = story ? 70 : sq ? 56 : 62, tc = TBOX(x, W / 2 - vr, mid - vr, vr * 2, vr * 2, vr);
+  txt(x, 'VS', W / 2, mid + vr * .36, `700 ${Math.round(vr * .95)}px "Chakra Petch"`, tc, { shadow:false, dir:'ltr' });
+  y += box + nameH + gap;
+  const cells = ok ? [['اليوم', d.toLocaleDateString(DLOC, { weekday:'long' })], ['التاريخ', d.toLocaleDateString(DLOC, { day:'numeric', month:'long' })], ['الوقت', v.time ? timeOf(d) : 'يُحدد لاحقًا']] : [['الموعد', 'يُحدد لاحقًا']];
+  const bx = 85, bw = W - 170, c = CARD(x, bx, y, bw, dateH, 30, true);
+  cells.forEach((q, i) => { const cw = bw / cells.length, X = bx + bw - cw * (i + .5); txt(x, q[0], X, y + dateH * .36, `800 ${story ? 28 : 24}px Tajawal`, c.sub, { shadow:false }); fitTxt(x, q[1], X, y + dateH * .76, cw - 36, story ? 54 : 46, 900, i === 1 || cells.length === 1 ? c.acc : c.ink, { shadow:false }); if (i){ x.fillStyle = PAL.hiLine; x.fillRect(bx + bw - cw * i - 1, y + dateH * .2, 2, dateH * .6); } });
+  y += dateH;
+  if (v.venue){ fitTxt(x, '📍 ' + v.venue, W / 2, y + venH * .78, W - 240, story ? 34 : 28, 800, PAL.fg, { shadow:false }); y += venH; }
+  if (cmpOn){
+    y += gap; const stt = standings(), ps = playerStats(), row = (n) => ({ r: stt.find(q => q.team === n) || { pts:0, gf:0 }, p: ps.filter(q => q.team === n && q.g > 0).sort((a, b) => b.g - a.g)[0] }), a = row(v.t1), b = row(v.t2);
+    const lab = (p) => p ? shortName(p.name) + ' (' + p.g + ')' : '—';
+    [['النقاط', a.r.pts, b.r.pts], ['الأهداف', a.r.gf, b.r.gf], ['الهدّاف', lab(a.p), lab(b.p)]].forEach((q, i) => {
+      const yy = y + i * rh, h = rh - 12, cc = CARD(x, 85, yy, W - 170, h, 16, false), ym = yy + h / 2, z = story ? 32 : 26;
+      txt(x, q[0], W / 2, ym + z * .34, `900 ${z - 2}px Tajawal`, cc.acc, { shadow:false });
+      if (typeof q[1] === 'number'){ const zz = story ? 44 : 36; txt(x, String(q[1]), W - 140, ym + zz * .35, `700 ${zz}px "Chakra Petch"`, cc.ink, { shadow:false }); txt(x, String(q[2]), 140, ym + zz * .35, `700 ${zz}px "Chakra Petch"`, cc.ink, { shadow:false }); }
+      else { fitTxt(x, q[1], W * .74, ym + z * .34, W * .32, z, 800, cc.ink, { shadow:false }); fitTxt(x, q[2], W * .26, ym + z * .34, W * .32, z, 800, cc.ink, { shadow:false }); }
+    });
+  }
   return footer(x, W, H);
 }
 
@@ -1442,56 +1497,59 @@ async function drawBody(c){
     BG(x, W, H, T === 'best' ? 'rgba(245,201,92,' : null);
     await header(x, W, 40, title, p && T === 'best' && p.chosen ? 'اختيار إدارة الدوري' : (S.tour || ''));
     if (!p){ txt(x, 'لا توجد بيانات بعد', W / 2, H / 2, '800 44px Tajawal', PAL.fg); return footer(x, W, H); }
-    const r = Math.min(W * .27, H * (tall > 1.5 ? .2 : .155)), py = 330 + r + (tall > 1.5 ? 120 : 24);
+    const top = 330, avail = H - footH() - top; let chipsOn = true, r = Math.min(W * .27, (avail - 490) / 2);
+    if (r < 150){ chipsOn = false; r = Math.min(W * .27, (avail - 370) / 2); } r = Math.max(r, 90);
+    const py = top + Math.max(0, (avail - 2 * r - (chipsOn ? 490 : 370)) / 2) + r;
     // halo
     const hl = x.createRadialGradient(W / 2, py, r * .6, W / 2, py, r * 1.9); hl.addColorStop(0, 'rgba(245,201,92,.35)'); hl.addColorStop(1, 'rgba(245,201,92,0)'); x.fillStyle = hl; x.beginPath(); x.arc(W / 2, py, r * 1.9, 0, Math.PI * 2); x.fill();
-    circleImg(x, await playerImg(p.name, p.team), W / 2, py, r, true, initials(p.name));
+    circleImg(x, await playerImg(p.name, p.team), W / 2, py, r, true, PERSON);
     const tl = await teamImg(p.team); if (tl){ x.save(); x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 20; fit(x, tl, W / 2 + r * .78, py + r * .72, r * .62); x.restore(); }
-    let y = py + r + 84;
-    txt(x, p.name, W / 2, y, '900 64px Tajawal', PAL.fg, { max:W - 140 }); y += 56;
-    txt(x, p.team || '', W / 2, y, '800 36px Tajawal', PAL.accent); y += (tall > 1.5 ? 200 : 158);
-    if (big != null){ txt(x, String(big), W / 2, y, '700 140px "Chakra Petch"', gold(x, y - 130, y), { blur:40 }); txt(x, unit, W / 2, y + 50, '900 38px Tajawal', PAL.fg); y += 84; }
+    let y = py + r + 80;
+    fitTxt(x, p.name, W / 2, y, W - 140, 64, 900, PAL.fg); y += 52;
+    txt(x, p.team || '', W / 2, y, '800 36px Tajawal', PAL.accent); y += 150;
+    if (big != null){ txt(x, String(big), W / 2, y, '700 130px "Chakra Petch"', gold(x, y - 120, y), { blur:40 }); txt(x, unit, W / 2, y + 48, '900 36px Tajawal', PAL.fg); y += 88; }
     const chips = [['مباريات', p.mp || 0], ['⭐ مميز', p.star || 0], ['🟨', p.y || 0], ['🟥', p.r || 0]];
     const cw = 190, gap = 18, sx = W / 2 + (chips.length * cw + (chips.length - 1) * gap) / 2;
-    if (y + 100 < H - (ST() === 'murtqa' ? 160 : 80)) chips.forEach((ch, i) => { const X = sx - (i + 1) * cw - i * gap; x.fillStyle = PAL.panel; rr(x, X, y, cw, 100, 22); x.fill();
-      txt(x, String(ch[1]), X + cw / 2, y + 52, '700 44px "Chakra Petch"', PAL.fg, { shadow:false }); txt(x, ch[0], X + cw / 2, y + 86, '800 24px Tajawal', PAL.sub, { shadow:false }); });
-    if (T === 'best' && p.note) txt(x, '“' + p.note + '”', W / 2, H - 120, '700 30px Tajawal', PAL.gold, { max:W - 160 });
+    if (chipsOn && y + 100 < H - footH() + 10){ chips.forEach((ch, i) => { const X = sx - (i + 1) * cw - i * gap, c = CARD(x, X, y, cw, 100, 22, false);
+      txt(x, String(ch[1]), X + cw / 2, y + 52, '700 44px "Chakra Petch"', c.ink, { shadow:false }); txt(x, ch[0], X + cw / 2, y + 86, '800 24px Tajawal', c.sub, { shadow:false }); }); y += 100; }
+    if (T === 'best' && p.note && y + 60 < H - footH() + 20) fitTxt(x, '“' + p.note + '”', W / 2, y + 52, W - 160, 30, 700, PAL.gold, { shadow:false });
     return footer(x, W, H);
   }
   if (T === 'top5'){
     BG(x, W, H); await header(x, W, 40, 'ترتيب الهدافين', S.tour || '');
     const list = ps.filter(q => q.g > 0).sort((a, b) => b.g - a.g).slice(0, tall > 1.5 ? 7 : 5);
     if (!list.length){ txt(x, 'لا توجد أهداف مسجلة بعد', W / 2, H / 2, '800 44px Tajawal', PAL.fg); return footer(x, W, H); }
-    const rowH = Math.min(170, (H - 470) / list.length);
+    const top = 340, bot = H - footH(), rowH = Math.min(170, (bot - top) / list.length), y0 = top + Math.max(0, (bot - top - rowH * list.length) / 2);
     for (let i = 0; i < list.length; i++){
-      const p = list[i], y = 340 + i * rowH;
-      x.fillStyle = i === 0 ? PAL.hi : PAL.panel; rr(x, 70, y, W - 140, rowH - 18, 28); x.fill();
-      if (i === 0){ x.strokeStyle = PAL.hiLine; x.lineWidth = 3; rr(x, 70, y, W - 140, rowH - 18, 28); x.stroke(); }
-      const mid = y + (rowH - 18) / 2;
-      txt(x, String(i + 1), W - 120, mid + 22, '700 60px "Chakra Petch"', i === 0 ? gold(x, mid - 30, mid + 30) : PAL.accent, { shadow:false });
-      circleImg(x, await playerImg(p.name, p.team), W - 240, mid, (rowH - 18) * .38, i === 0, initials(p.name));
-      txt(x, p.name, W - 320, mid - 2, '900 40px Tajawal', PAL.fg, { align:'right', max:W - 640, shadow:false });
-      txt(x, p.team, W - 320, mid + 40, '800 26px Tajawal', PAL.sub, { align:'right', shadow:false });
-      const tl = await teamImg(p.team); fit(x, tl, 300, mid, (rowH - 18) * .55);
-      txt(x, String(p.g), 160, mid + 26, '700 72px "Chakra Petch"', i === 0 ? gold(x, mid - 40, mid + 30) : PAL.fg, { shadow:false });
+      const p = list[i], y = y0 + i * rowH, h = rowH - 18, c = CARD(x, 70, y, W - 140, h, 28, i === 0), first = list[0].g === p.g;
+      const rank = list.findIndex(q => q.g === p.g) + 1, mid = y + h / 2, z = Math.min(1, h / 130);
+      txt(x, String(rank), W - 120, mid + 22 * z, `700 ${Math.round(60 * z)}px "Chakra Petch"`, first ? gold(x, mid - 30, mid + 30) : c.acc, { shadow:false });
+      circleImg(x, await playerImg(p.name, p.team), W - 240, mid, h * .38, first, PERSON);
+      const tl = await teamImg(p.team); if (tl) fit(x, tl, W - 330 - h * .2, mid + h * .2, h * .3);
+      fitTxt(x, p.name, W - 320, mid - 4 * z, W - 640, Math.round(40 * z), 900, c.ink, { align:'right', shadow:false });
+      txt(x, p.team, W - 320 - h * .52, mid + 38 * z, `800 ${Math.round(26 * z)}px Tajawal`, c.sub, { align:'right', shadow:false });
+      txt(x, String(p.g), 190, mid + 24 * z, `700 ${Math.round(72 * z)}px "Chakra Petch"`, first ? gold(x, mid - 40, mid + 30) : c.ink, { shadow:false });
+      txt(x, 'هدف', 110, mid + 14 * z, `800 ${Math.round(24 * z)}px Tajawal`, c.sub, { shadow:false });
     }
     return footer(x, W, H);
   }
   if (T === 'team'){
     const n = ($('#d-tm') || {}).value || (S.cfg.order || [])[0]; const t = teamInfo(n) || { players:[] }; const r = teamRecord(n), rk = st.findIndex(q => q.team === n) + 1;
     BG(x, W, H, null);
-    const tl = await teamImg(n); const ly = tall > 1.5 ? 330 : 250;
+    const tl = await teamImg(n), sqr = H === W, ly = tall > 1.5 ? 330 : sqr ? 200 : 250, lsz = sqr ? 230 : 300;
     const hl = x.createRadialGradient(W / 2, ly, 20, W / 2, ly, 260); hl.addColorStop(0, (t.color || '#24e7cf') + '88'); hl.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = hl; x.fillRect(0, 0, W, ly + 300);
-    x.save(); x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 40; x.shadowOffsetY = 20; fit(x, tl, W / 2, ly, 300); x.restore();
-    let y = ly + 210; txt(x, n, W / 2, y, '900 78px Tajawal', gold(x, y - 70, y), { blur:30 }); y += 60;
-    txt(x, `المركز #${rk || '-'} • ${r.pts} نقطة • ف${r.w} ت${r.d} خ${r.l} • ${r.gf}:${r.ga}`, W / 2, y, '800 30px Tajawal', PAL.accent); y += 50;
-    const pl = (t.players || []).slice(0, tall > 1.5 ? 15 : 12), cols = pl.length > 9 ? 4 : 3, cw = (W - 160) / cols, rad = Math.min(62, cw * .26), rh = rad * 2 + 86;
+    x.save(); x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 40; x.shadowOffsetY = 20; if (tl) fit(x, tl, W / 2, ly, lsz); else circleImg(x, null, W / 2, ly, lsz * .45, true, initials(String(n).replace(/^ال/, ''))); x.restore();
+    let y = ly + lsz * .7; txt(x, n, W / 2, y, '900 78px Tajawal', gold(x, y - 70, y), { blur:30 }); y += 56;
+    fitTxt(x, `المركز ${rk || '-'} • ${r.pts} نقطة • فوز ${r.w} • تعادل ${r.d} • خسارة ${r.l} • أهداف ${r.gf}`, W / 2, y, W - 140, 30, 800, PAL.accent); y += 34;
+    const pl = (t.players || []).slice(0, 20), room = H - footH() - y - 20; let cols = 3, cw, rad, rh;
+    for (cols = pl.length > 9 ? 4 : 3; cols <= 6; cols++){ cw = (W - 160) / cols; rad = Math.min(62, cw * .26); rh = rad * 2 + 80; if (Math.ceil(pl.length / cols) * rh <= room) break; }
+    if (cols > 6){ cols = 6; cw = (W - 160) / cols; rh = room / Math.ceil(pl.length / cols); rad = Math.max(24, Math.min(cw * .26, (rh - 70) / 2)); }
     for (let i = 0; i < pl.length; i++){
       const col = i % cols, row = Math.floor(i / cols), X = W - 80 - cw * (col + .5), Y = y + 30 + row * rh + rad;
-      if (Y + rad + 60 > H - 100) break;
-      circleImg(x, await playerImg(pl[i].name, n), X, Y, rad, false, initials(pl[i].name));
-      if (pl[i].num){ x.fillStyle = PAL.gold; x.beginPath(); x.arc(X + rad * .75, Y - rad * .75, 22, 0, Math.PI * 2); x.fill(); txt(x, String(pl[i].num), X + rad * .75, Y - rad * .75 + 9, '700 24px "Chakra Petch"', '#2a1c00', { shadow:false }); }
-      txt(x, pl[i].name.split(/\s+/).slice(0, 2).join(' '), X, Y + rad + 40, '800 26px Tajawal', PAL.fg, { max:cw - 16, shadow:false });
+      if (Y + rad + 50 > H - footH() + 30) break;
+      circleImg(x, await playerImg(pl[i].name, n), X, Y, rad, false, PERSON);
+      if (pl[i].num){ const nr = Math.max(14, rad * .36); x.fillStyle = PAL.gold; x.beginPath(); x.arc(X + rad * .75, Y - rad * .75, nr, 0, Math.PI * 2); x.fill(); txt(x, String(pl[i].num), X + rad * .75, Y - rad * .75 + nr * .4, `700 ${Math.round(nr * 1.1)}px "Chakra Petch"`, '#2a1c00', { shadow:false }); }
+      fitTxt(x, shortName(pl[i].name), X, Y + rad + 38, cw - 12, rad > 40 ? 26 : 22, 800, PAL.fg, { shadow:false });
     }
     return footer(x, W, H);
   }
@@ -1500,7 +1558,7 @@ async function drawBody(c){
     { m = S.matches.find(y => y.id === ($('#d-m') || {}).value) || matchesF()[0]; if (!m){ BG(x, W, H); txt(x, 'لا توجد مباريات', W / 2, H / 2, '800 44px Tajawal', PAL.fg); return; } t1 = m.t1; t2 = m.t2; line1 = dateKey(m.date); line2 = m.tournament || ''; }
     BG(x, W, H, null);
     await header(x, W, 40, m.status === 'finished' ? 'النتيجة النهائية' : 'مباشر الآن', '');
-    const midY = tall > 1.5 ? H * .42 : H * .5, box = Math.min(290, W * .27);
+    const sqr = H === W, midY = tall > 1.5 ? H * .38 : sqr ? H * .44 : H * .43, box = sqr ? W * .21 : Math.min(290, W * .27);
     const [i1, i2] = await Promise.all([teamImg(t1), teamImg(t2)]);
     // diagonal split glow
     const c1 = (teamInfo(t1) || {}).color || '#24e7cf', c2 = (teamInfo(t2) || {}).color || PAL.gold;
@@ -1510,12 +1568,12 @@ async function drawBody(c){
     txt(x, t1, W * .8, midY + box / 2 + 70, '900 52px Tajawal', PAL.fg, { max:W * .34 }); txt(x, t2, W * .2, midY + box / 2 + 70, '900 52px Tajawal', PAL.fg, { max:W * .34 });
     { txt(x, `${m.s2} - ${m.s1}`, W / 2, midY + 50, '700 124px "Chakra Petch"', PAL.fg, { blur:40, dir:'ltr' });
       if (m.pens) txt(x, `ترجيح ${m.pens[0]} - ${m.pens[1]}`, W / 2, midY + 110, '800 32px Tajawal', PAL.gold); }
-    let y = midY + box / 2 + 160;
-    txt(x, line1, W / 2, y, '800 40px Tajawal', PAL.gold); y += 54; if (line2) txt(x, line2, W / 2, y, '700 32px Tajawal', PAL.sub);
-    if (T === 'result'){
-      y += 80; const goals = (m.events || []).filter(e => e.type === 'goal');
-      const col = (team, X) => { let yy = y; goals.filter(e => (e.team === 2 ? 2 : 1) === team).slice(0, 6).forEach(e => { txt(x, `⚽ ${e.player || 'هدف'}${e.min ? '  ' + e.min + "'" : ''}`, X, yy, '800 30px Tajawal', PAL.fg, { max:W * .42, shadow:false }); yy += 46; }); };
-      col(1, W * .74); col(2, W * .26);
+    let y = midY + box / 2 + (sqr ? 135 : 150);
+    txt(x, line1, W / 2, y, '800 40px Tajawal', PAL.gold); y += 50; if (line2 && line2 !== 'دوري مرتقى الاحترافي'){ txt(x, line2, W / 2, y, '700 30px Tajawal', PAL.sub); y += 40; }
+    { y += 30; const g1 = goalNames(m, 1), g2 = goalNames(m, 2), room = H - footH() - y, n = Math.max(g1.length, g2.length);
+      let lh = 46, z = 30; if (n * lh > room){ lh = 38; z = 26; }
+      const col = (list, X) => { let L = list; if (L.length * lh > room) L = wrapLines(x, L.join('، '), W * .4, `800 ${z}px Tajawal`); L.slice(0, Math.max(1, Math.floor(room / lh))).forEach((g, j) => fitTxt(x, (j === 0 || list.length * lh <= room ? '⚽ ' : '') + g, X, y + j * lh + z, W * .44, z, 800, PAL.fg, { shadow:false })); };
+      col(g1, W * .75); col(g2, W * .25);
     }
     return footer(x, W, H);
   }
@@ -1525,7 +1583,7 @@ async function drawBody(c){
     if (!t){ txt(x, 'لا توجد انتقالات بعد', W / 2, H / 2, '800 44px Tajawal', PAL.fg); return footer(x, W, H); }
     const G = S.fmt === 'story' ? { r:230, p:660, n:1000, l:1220, b:210, c:1500, m:1640 } : S.fmt === 'square' ? { r:106, p:436, n:624, l:738, b:120, c:884, m:958 } : { r:170, p:510, n:768, l:932, b:170, c:1130, m:1218 };
     const hl = x.createRadialGradient(W / 2, G.p, G.r * .6, W / 2, G.p, G.r * 1.9); hl.addColorStop(0, 'rgba(245,201,92,.35)'); hl.addColorStop(1, 'rgba(245,201,92,0)'); x.fillStyle = hl; x.beginPath(); x.arc(W / 2, G.p, G.r * 1.9, 0, Math.PI * 2); x.fill();
-    circleImg(x, await playerImg(t.player, t.from), W / 2, G.p, G.r, true, initials(t.player));
+    circleImg(x, await playerImg(t.player, t.from), W / 2, G.p, G.r, true, PERSON);
     txt(x, t.player, W / 2, G.n, '900 64px Tajawal', PAL.fg, { max:W - 140 });
     const side = async (n, X) => { const im = n ? await teamImg(n) : null; if (im){ x.save(); x.shadowColor = PAL.shadow; x.shadowBlur = 24; fit(x, im, X, G.l, G.b); x.restore(); } else circleImg(x, null, X, G.l, G.b / 2, false, n ? initials(n.replace(/^ال/, '')) : '؟'); txt(x, n || NOTEAM, X, G.l + G.b / 2 + 46, '900 36px Tajawal', PAL.fg, { max:W * .34 }); };
     await side(t.from, W * .8); await side(t.to, W * .2);
@@ -1538,22 +1596,19 @@ async function drawBody(c){
   }
   if (T === 'table'){
     BG(x, W, H); await header(x, W, 40, 'جدول الترتيب', S.tour || '');
-    const rows = st.slice(0, 10), top = 330, rowH = Math.min(120, (H - top - 140) / Math.max(rows.length, 1));
-    txt(x, 'لعب', 470, top - 14, '800 24px Tajawal', PAL.sub, { shadow:false }); txt(x, 'ف/ت/خ', 350, top - 14, '800 24px Tajawal', PAL.sub, { shadow:false });
-    txt(x, 'الفارق', 230, top - 14, '800 24px Tajawal', PAL.sub, { shadow:false }); txt(x, 'النقاط', 120, top - 14, '800 24px Tajawal', PAL.sub, { shadow:false });
+    const rows = st.slice(0, 10), top = 400, bot = H - footH() - 50, rowH = Math.min(124, (bot - top) / Math.max(rows.length, 1));
+    const COLS = [['لعب', 560], ['فوز', 480], ['تعادل', 400], ['خسارة', 320], ['الفارق', 225], ['النقاط', 120]];
+    COLS.forEach(([l, X]) => txt(x, l, X, top - 16, '800 21px Tajawal', PAL.sub, { shadow:false }));
     for (let i = 0; i < rows.length; i++){
-      const r = rows[i], y = top + i * rowH;
-      x.fillStyle = i === 0 ? PAL.hi : PAL.panel; rr(x, 60, y, W - 120, rowH - 14, 22); x.fill();
-      const mid = y + (rowH - 14) / 2;
-      txt(x, String(i + 1), W - 100, mid + 16, '700 46px "Chakra Petch"', i === 0 ? gold(x, mid - 24, mid + 24) : PAL.accent, { shadow:false });
-      fit(x, await teamImg(r.team), W - 190, mid, (rowH - 14) * .7);
-      txt(x, r.team, W - 250, mid + 14, '900 38px Tajawal', PAL.fg, { align:'right', max:W - 820, shadow:false });
-      txt(x, String(r.p), 470, mid + 14, '700 36px "Chakra Petch"', PAL.fg, { shadow:false });
-      txt(x, `${r.w}/${r.d}/${r.l}`, 350, mid + 14, '700 34px "Chakra Petch"', PAL.fg, { shadow:false, dir:'ltr' });
-      txt(x, (r.gf - r.ga > 0 ? '+' : '') + (r.gf - r.ga), 230, mid + 14, '700 36px "Chakra Petch"', PAL.fg, { shadow:false, dir:'ltr' });
-      txt(x, String(r.pts), 120, mid + 18, '700 50px "Chakra Petch"', i === 0 ? gold(x, mid - 30, mid + 30) : PAL.accent, { shadow:false });
+      const r = rows[i], y = top + i * rowH, h = rowH - 14, c = CARD(x, 60, y, W - 120, h, 22, i === 0), mid = y + h / 2, z = Math.min(1, h / 96);
+      txt(x, String(i + 1), W - 100, mid + 16 * z, `700 ${Math.round(46 * z)}px "Chakra Petch"`, i === 0 ? gold(x, mid - 24, mid + 24) : c.acc, { shadow:false });
+      const im = await teamImg(r.team); if (im) fit(x, im, W - 190, mid, h * .7);
+      fitTxt(x, r.team, W - 250, mid + 13 * z, W - 250 - 620, Math.round(38 * z), 900, c.ink, { align:'right', shadow:false });
+      [r.p, r.w, r.d, r.l].forEach((v, k) => txt(x, String(v), COLS[k][1], mid + 13 * z, `700 ${Math.round(36 * z)}px "Chakra Petch"`, c.ink, { shadow:false }));
+      txt(x, (r.gf - r.ga > 0 ? '+' : '') + (r.gf - r.ga), 225, mid + 13 * z, `700 ${Math.round(36 * z)}px "Chakra Petch"`, c.ink, { shadow:false, dir:'ltr' });
+      txt(x, String(r.pts), 120, mid + 18 * z, `700 ${Math.round(50 * z)}px "Chakra Petch"`, i === 0 ? gold(x, mid - 24, mid + 24) : c.acc, { shadow:false });
     }
-    const P = pts(); txt(x, `الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l}`, W / 2, H - 110, '700 26px Tajawal', PAL.faint, { shadow:false });
+    const P = pts(); txt(x, `النقاط: الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l}`, W / 2, top + rows.length * rowH + 30, '700 26px Tajawal', PAL.faint, { shadow:false });
     return footer(x, W, H);
   }
 }

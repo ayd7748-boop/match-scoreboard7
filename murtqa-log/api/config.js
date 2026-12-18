@@ -48,6 +48,7 @@ module.exports = L.wrap(async (req, res) => {
       bids: (Array.isArray(a.bids) ? a.bids : []).slice(-60).map(x => ({ team: L.str(x.team, 40), amount: L.num(x.amount, 1e9), t: L.str(x.t, 30) })).filter(x => x.team && x.amount),
     })).filter(a => a.player);
     if (n.vote !== undefined) next.vote = n.vote && n.vote.match ? { match: L.str(n.vote.match, 40), t1: L.str(n.vote.t1, 40), t2: L.str(n.vote.t2, 40), until: L.str(n.vote.until, 30) } : null;
+    if (n.tv !== undefined) next.tv = n.tv ? { off: !!n.tv.off, ticker: L.str(n.tv.ticker, 160), sponsors: (Array.isArray(n.tv.sponsors) ? n.tv.sponsors : []).slice(0, 12).map(x => ({ id: L.str(x && x.id, 40), name: L.str(x && x.name, 40) })).filter(x => x.id) } : null;
     delete next.suspended; delete next.cardWarn;
     if (L.atLeast(role, 'admin')) {
       if (n.eco) { const e = n.eco, o = { on: !!e.on }; for (const k of ['start', 'win', 'draw', 'loss', 'yellow', 'red', 'blue', 'goal', 'clean', 'duty']) o[k] = L.num(e[k], 1e9); next.eco = o; }
