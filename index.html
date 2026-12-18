@@ -4987,6 +4987,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       try{
         const r = await fetch(LOG_BASE + '/api/auth', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ code, site: CFG.id }) });
         const j = await r.json().catch(() => ({}));
+        if (r.ok && j.token && /^team\|/.test(j.role || '')){ msg.textContent = 'هذا رمز حساب فريق — يستخدم في موقع الإحصائيات للمزادات فقط، وما يشغّل المباريات.'; $('m3p-cok').disabled = false; return; }
         if (r.ok && j.token){
           store.set('m3p-auth', { token: j.token, role: j.role, exp: j.exp }); store.set('m3p-okh', await sha256(code));
           m.classList.remove('show'); toast('✓ تم التحقق — ' + ({ admin: 'مسؤول النظام', manager: 'إدارة الدوري', operator: 'مشغّل المباريات' }[j.role] || '')); then(); setTimeout(backfillLog, 1500); return;
@@ -5573,7 +5574,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   addEventListener('message', async (e) => {
     if (!MAIN || !e.data || typeof e.data !== 'object') return;
     try{ if (new URL(LOG_BASE).origin !== e.origin) return; }catch(err){ return; }
-    if (e.data.type === 'murtqa-auth' && e.data.token){
+    if (e.data.type === 'murtqa-auth' && e.data.token && !/^team\|/.test(e.data.role || '')){
       store.set('m3p-auth', { token: e.data.token, role: e.data.role, exp: e.data.exp });
       if (e.data.okh) store.set('m3p-okh', e.data.okh);
       setTimeout(backfillLog, 1000);

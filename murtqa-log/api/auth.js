@@ -6,7 +6,13 @@ module.exports = L.wrap(async (req, res) => {
   if (!(await L.rateLimit(req, 'auth', 12, 600))) return res.status(429).json({ error: 'too-many-attempts' });
   const b = L.body(req);
   const role = await L.roleForCode(b.code);
-  if (!role) return res.status(401).json({ error: 'wrong-code' });
+  if (!role) {
+    const acc = await L.teamForCode(b.code);
+    if (!acc) return res.status(401).json({ error: 'wrong-code' });
+    const tr = 'team|' + acc.site + '|' + acc.team;
+    await L.audit(tr, 'login', 'team account');
+    return res.status(200).json({ role: tr, token: L.sign(tr, 72), exp: Date.now() + 72 * 3600e3 });
+  }
   const hours = role === 'operator' ? 14 : 12;
   await L.audit(role, 'login', b.site ? 'from ' + L.str(b.site, 40) : 'log site');
   return res.status(200).json({ role, token: L.sign(role, hours), exp: Date.now() + hours * 3600e3 });

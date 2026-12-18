@@ -13,7 +13,9 @@ const MERGED = { 'match-scoreboard6':'https://murtqa-juniors.vercel.app', 'match
 // opened on its own (not inside the match link) -> go to the merged link, which shows the same stats + sign-in
 if (FIXED && window.top === window && !/[?&]standalone/.test(location.search)) { location.replace(MERGED[FIXED] + '/'); }
 const LOC = 'ar-SA-u-nu-latn', DLOC = 'ar-SA-u-ca-gregory-nu-latn';
-const ROLE_NAME = { admin:'مسؤول النظام', manager:'إدارة الدوري', operator:'مشغّل المباريات' };
+const ROLE_NAME = { admin:'مسؤول النظام', manager:'إدارة الدوري', operator:'مشغّل المباريات', team:'حساب فريق' };
+// a team account token carries "team|<site>|<team>"
+function setRole(r){ S.team = null; if (typeof r === 'string' && r.startsWith('team|')){ const p = r.split('|'); S.team = { site:p[1], team:p.slice(2).join('|') }; r = 'team'; } S.role = r || null; }
 const RANK = { operator:1, manager:2, admin:3 };
 const A = window.MURTQA_ASSETS || { logos:{}, league:'' };
 const $ = (s, r) => (r || document).querySelector(s);
@@ -286,20 +288,20 @@ function newTransfer(name, team){
 /* ---------------- auth ---------------- */
 function renderAuth(){
   const b = $('#auth-btn');
-  if (S.role){ b.className = 'auth on'; b.innerHTML = `👤 ${ROLE_NAME[S.role]} • خروج`; }
+  if (S.role){ b.className = 'auth on'; b.innerHTML = S.team ? `🛡️ فريق ${esc(S.team.team)} • خروج` : `👤 ${ROLE_NAME[S.role]} • خروج`; }
   else { b.className = 'auth'; b.innerHTML = '🔒 دخول المسؤولين'; }
 }
 async function okHash(s){ try{ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('murtqa|' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }catch(e){ return ''; } }
 function logout(expired){
   try{ if (window.parent !== window) window.parent.postMessage({ type:'murtqa-logout' }, '*'); }catch(e){}
-  S.role = null; S.token = null; ss.set('mlog-tok', null); renderAuth(); renderTabs();
+  setRole(null); S.token = null; ss.set('mlog-tok', null); renderAuth(); renderTabs();
   if (['designs','admin'].includes(S.tab)) S.tab = 'matches';
   if (expired) toast('انتهت الجلسة — سجّل الدخول من جديد');
   if (S.site) load();
 }
 function loginDialog(){
   const sh = sheet2(`<div style="text-align:center"><div style="font-size:2.2rem">🔐</div><h2 style="margin:6px 0 0">دخول المسؤولين</h2>
-    <p class="note" id="lmsg">أدخل الرمز السري (مسؤول النظام أو إدارة الدوري أو مشغّل المباريات)</p>
+    <p class="note" id="lmsg">أدخل الرمز السري (المسؤولين أو حساب الفريق)</p>
     <input id="lcode" class="code-in" type="password" autocomplete="off" inputmode="text">
     <div class="row" style="justify-content:center"><button class="btn gold" id="lok">دخول</button><button class="btn" data-close>إلغاء</button></div></div>`);
   const inp = $('#lcode', sh); setTimeout(() => inp.focus(), 60);
@@ -309,8 +311,8 @@ function loginDialog(){
     try{
       const j = await api('auth', { method:'POST', body:{ code }, noLogout:true });
       try{ if (window.parent !== window) window.parent.postMessage({ type:'murtqa-auth', token:j.token, role:j.role, exp:j.exp, okh: await okHash(code) }, '*'); }catch(e){}
-      S.role = j.role; S.token = j.token; ss.set('mlog-tok', j.token);
-      closeSheet2(); renderAuth(); renderTabs(); toast('✓ مرحبًا — ' + ROLE_NAME[j.role]);
+      setRole(j.role); S.token = j.token; ss.set('mlog-tok', j.token);
+      closeSheet2(); renderAuth(); renderTabs(); toast('✓ مرحبًا — ' + (S.team ? 'فريق ' + S.team.team : ROLE_NAME[S.role]));
       if (S.site) load();
     }catch(e){
       $('#lmsg', sh).textContent = e.status === 429 ? 'محاولات كثيرة — انتظر 10 دقائق.' : e.status === 401 ? 'الرمز غير صحيح.' : 'تعذر الدخول: ' + e.message;
@@ -390,7 +392,7 @@ async function choose(id, tab){
 }
 async function loadCfg(){
   if (!S.site) return;
-  try{ const j = await api('config?site=' + encodeURIComponent(S.site)); S.cfg = j.cfg; S.fixtures = j.fixtures || []; if (j.role && S.token) S.role = j.role; else if (!j.role && S.token) { S.role = null; } renderAuth(); }catch(e){}
+  try{ const j = await api('config?site=' + encodeURIComponent(S.site)); S.cfg = j.cfg; S.fixtures = j.fixtures || []; if (j.role && S.token) setRole(j.role); else if (!j.role && S.token) { setRole(null); } renderAuth(); }catch(e){}
 }
 async function load(){
   if (!S.site) return;
@@ -1408,7 +1410,7 @@ async function drawNotice(x, W, H){
   // photo panel
   x.save(); rr(x, X, top, w, phH + 60, 50); x.clip(); const pg = x.createLinearGradient(0, top, 0, top + phH); pg.addColorStop(0, s === 'calm' ? (PAL.light ? '#24475a' : '#163445') : '#13233f'); pg.addColorStop(1, s === 'calm' ? '#0b1c27' : '#0b1526'); x.fillStyle = pg; x.fillRect(X, top, w, phH + 60);
   const ph = name ? await playerImg(name, team) : null;
-  if (ph){ const sc = Math.max(w * .8 / ph.width, phH * 1.05 / ph.height); x.drawImage(ph, W / 2 - ph.width * sc / 2, top + phH + 10 - ph.height * sc, ph.width * sc, ph.height * sc); }
+  if (ph){ const sc = phH * .98 / ph.height; x.drawImage(ph, W / 2 - ph.width * sc / 2, top + phH + 10 - ph.height * sc, ph.width * sc, ph.height * sc); }
   else { const im = team ? await teamImg(team) : null; if (im) { x.globalAlpha = .9; fit(x, im, W / 2 + 120, top + phH / 2, phH * .6); x.globalAlpha = 1; } }
   x.restore();
   if (d.card !== 'none'){ x.save(); x.translate(ph ? X + 110 : W / 2 - 150, top + phH / 2); x.rotate(-.2); const cw = phH * .26, chh = cw * 1.38, g = x.createLinearGradient(0, -chh / 2, 0, chh / 2); g.addColorStop(0, col[0]); g.addColorStop(1, col[1]); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 30; x.shadowOffsetY = 12; rr(x, -cw / 2, -chh / 2, cw, chh, 14); x.fillStyle = g; x.fill(); x.restore(); }
@@ -1498,7 +1500,7 @@ async function drawBody(c){
     else if (T === 'best'){ p = bestPlayer(); title = 'أفضل لاعب'; big = p && p.g; unit = 'هدف'; }
     else { const v = ($('#d-pl') || {}).value || ''; const [t, ...n] = v.split('|'); const nm = n.join('|'); p = Object.assign({ name:nm, team:t, g:0, star:0, y:0, r:0, mp:0 }, ps.find(q => q.name === nm && q.team === t) || {}); title = 'نجم الفريق'; big = p.g; unit = 'هدف'; }
     BG(x, W, H, T === 'best' ? 'rgba(245,201,92,' : null);
-    await header(x, W, 40, title, p && T === 'best' && p.chosen ? 'اختيار إدارة الدوري' : (S.tour || ''));
+    await header(x, W, 40, title, (S.tour || ''));
     if (!p){ txt(x, 'لا توجد بيانات بعد', W / 2, H / 2, '800 44px Tajawal', PAL.fg); return footer(x, W, H); }
     const top = 330, avail = H - footH() - top; let chipsOn = true, r = Math.min(W * .27, (avail - 490) / 2);
     if (r < 150){ chipsOn = false; r = Math.min(W * .27, (avail - 370) / 2); } r = Math.max(r, 90);
@@ -2167,6 +2169,65 @@ vAdmin = async function(){
   const s = $('#tv-save'); if (!s || $('#push-test')) return;
   s.insertAdjacentHTML('afterend', '<button class="btn" id="push-test">🔔 إرسال تنبيه تجربة</button>');
   $('#push-test').onclick = async () => { try{ const r = await api('push', { method:'POST', body:{ site:S.site, test:true } }); toast(r.subs ? `✓ وصل لـ ${r.sent} من ${r.subs} جهاز` : 'ما فيه أحد مفعّل التنبيهات لهذا الرابط بعد'); }catch(e){ toast('تعذر الإرسال: ' + e.message); } };
+};
+
+/* ---- delete a player (staff) ---- */
+const _openPlayer6 = openPlayer;
+openPlayer = function(name, team){
+  _openPlayer6(name, team);
+  if (!can('manager')) return;
+  const sh = $('#sheet2'), row = sh.querySelector('.row:last-child'); if (!row || $('#op-del', sh)) return;
+  row.insertAdjacentHTML('beforeend', '<button class="btn red" id="op-del">🗑️ حذف اللاعب</button>');
+  $('#op-del', sh).onclick = async () => {
+    if (!(await confirmBox('حذف اللاعب', `حذف <b>${esc(name)}</b> من ${esc(team || NOTEAM)}؟ أهدافه وبطاقاته في المباريات السابقة تبقى في السجل.`, 'حذف'))) return;
+    if (await trySave(c => { const l = team && c.teams[team] ? c.teams[team].players : (c.free = c.free || []), i = (l || []).findIndex(x => x.name === name); if (i < 0){ toast('اللاعب غير موجود'); return false; } l.splice(i, 1); }, `delete player ${name}`, '✓ تم حذف اللاعب')){ closeSheet2(); render(); }
+  };
+};
+
+/* ---- team accounts: admin creates them, a team bids in auctions for itself ---- */
+const _vAdmin6 = vAdmin;
+vAdmin = async function(){
+  await _vAdmin6();
+  if (!can('admin') || $('#ta-box')) return;
+  const anchor = $('#view .card-box'); if (!anchor) return;
+  anchor.insertAdjacentHTML('beforebegin', `<div class="card-box" id="ta-box"><h4>🛡️ حسابات الفرق</h4>
+    <p class="note" style="margin-top:0">كل فريق يدخل برمزه الخاص ويقدر يزاود على اللاعبين في المزادات باسم فريقه بس (ما يقدر يعدل أي شي ثاني). الرمز يظهر مرة وحدة وقت الإنشاء — أعطه لمسؤول الفريق.</p>
+    <div id="ta-list" class="raw" style="margin-bottom:10px">جاري التحميل...</div>
+    <div class="row"><select id="ta-t">${teamNames().filter(n => !(teamInfo(n) || {}).custom).map(n => `<option>${esc(n)}</option>`).join('')}</select><input id="ta-l" placeholder="اسم المسؤول (اختياري)" style="width:170px"><input id="ta-c" placeholder="الرمز (4 خانات أو أكثر)" autocomplete="off" style="width:170px"><button class="btn teal sm" id="ta-g" title="رمز عشوائي">🎲</button><button class="btn gold sm" id="ta-add">➕ إنشاء حساب</button></div></div>`);
+  const load = async () => {
+    try{ const j = await api('admin?what=taccs&site=' + encodeURIComponent(S.site)), L = j.accounts || [];
+      $('#ta-list').innerHTML = L.length ? L.map(a => `<div><span>🛡️ <b>${esc(a.team)}</b>${a.label ? ' — ' + esc(a.label) : ''} <small class="note">${esc(new Date(a.t).toLocaleDateString(DLOC))}</small></span><button class="btn sm red" data-tad="${esc(a.id)}">حذف</button></div>`).join('') : '<div class="note">لا توجد حسابات فرق بعد.</div>';
+      $$('[data-tad]').forEach(b => b.onclick = async () => { if (!(await confirmBox('حذف حساب الفريق', 'يوقف دخول هذا الفريق برمزه. متأكد؟', 'حذف'))) return; try{ await api('admin', { method:'POST', body:{ op:'tacc-del', id:b.dataset.tad } }); toast('✓ تم الحذف'); load(); }catch(e){ toast(e.message); } });
+    }catch(e){ $('#ta-list').textContent = 'تعذر التحميل: ' + e.message; }
+  };
+  load();
+  $('#ta-g').onclick = () => { const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; $('#ta-c').value = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => a[b % a.length]).join(''); };
+  $('#ta-add').onclick = async () => {
+    const team = $('#ta-t').value, code = $('#ta-c').value.trim(), label = $('#ta-l').value.trim();
+    if (code.length < 4){ toast('الرمز لازم 4 خانات أو أكثر'); return; }
+    try{ await api('admin', { method:'POST', body:{ op:'tacc-add', site:S.site, team, code, label } });
+      await textSheet('🛡️ حساب ' + team, [['أرسله لمسؤول الفريق', `حساب فريق ${team} في دوري مرتقى 🛡️\nالرابط: ${location.origin + location.pathname}\nاضغط «دخول المسؤولين» واكتب الرمز: ${code}\nبعدها من تبويب «الانتقالات» تقدر تزاود على اللاعبين في المزادات.`]]);
+      $('#ta-c').value = ''; $('#ta-l').value = ''; load();
+    }catch(e){ toast(e.message === 'code-in-use' ? 'هذا الرمز مستخدم — اختر رمز ثاني' : 'تعذر الإنشاء: ' + e.message); }
+  };
+};
+const _vTransfers6 = vTransfers;
+vTransfers = function(){
+  _vTransfers6();
+  if (S.role !== 'team' || !S.team || S.team.site !== S.site) return;
+  const me = S.team.team, open = auctions().filter(a => a.open), cards = $$('#view .auc.on');
+  $('#view').insertAdjacentHTML('afterbegin', `<div class="card-box" style="text-align:center;margin-bottom:12px">🛡️ أنت داخل بحساب فريق <b>${esc(me)}</b> — رصيدكم <b dir="ltr">${money(balance(me))}</b></div>`);
+  open.forEach((a, i) => { const el = cards[i]; if (!el || a.from === me) return;
+    const top = (a.bids || []).reduce((m, x) => Math.max(m, +x.amount || 0), 0), mine = top && (a.bids || []).slice().sort((x, y) => y.amount - x.amount)[0].team === me;
+    el.insertAdjacentHTML('beforeend', `<div class="row" style="margin-top:8px">${mine ? '<span class="note">✅ عرضكم هو الأعلى الآن</span>' : ''}<input data-tba="${esc(a.id)}" type="number" min="0" step="1000" placeholder="${top ? 'أعلى من ' + money(top) : 'من ' + money(a.min)}" style="width:150px"><button class="btn gold sm" data-tb="${esc(a.id)}">🔨 زاود</button></div>`); });
+  $$('[data-tb]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.tb, amount = Math.round(+$(`[data-tba="${id}"]`).value || 0); if (!amount){ toast('اكتب المبلغ'); return; }
+    if (amount > balance(me)){ toast('رصيدكم لا يكفي'); return; }
+    if (!(await confirmBox('تأكيد المزايدة', `تزاود بـ <b>${money(amount)}</b> باسم فريق ${esc(me)}؟`, 'زاود'))) return;
+    b.disabled = true;
+    try{ const j = await api('bid', { method:'POST', body:{ site:S.site, auction:id, amount } }); S.cfg.auctions = j.auctions; toast('✓ تم تسجيل عرضكم'); render(); }
+    catch(e){ b.disabled = false; const d = e.data || {}; toast(e.message === 'low' ? (d.top ? 'لازم يكون أعلى من ' + money(d.top) : 'أقل عرض ' + money(d.min)) : e.message === 'balance' ? 'رصيدكم لا يكفي' : e.message === 'closed' ? 'المزاد انتهى' : 'تعذر: ' + e.message); }
+  });
 };
 
 /* ---- upcoming matches live inside the matches tab (no separate tab); card warnings only for the staff ---- */

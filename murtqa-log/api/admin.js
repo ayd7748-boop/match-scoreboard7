@@ -10,6 +10,7 @@ module.exports = L.wrap(async (req, res) => {
     const what = req.query.what;
     if (what === 'audit') return res.status(200).json({ audit: ((await L.redis(['LRANGE', 'audit', 0, 199])) || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean) });
     if (what === 'codes') { const c = await L.allCodes(); return res.status(200).json({ set: { admin: !!c.admin, manager: !!c.manager, operator: !!c.operator }, master: !!process.env.DELETE_PIN }); }
+    if (what === 'taccs') return res.status(200).json({ accounts: (await L.teamAccounts()).filter((a) => !req.query.site || a.site === req.query.site).map(({ h, ...a }) => a) });
     if (what === 'trash') return res.status(200).json({ trash: ((await L.redis(['LRANGE', 'trash', 0, 99])) || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean) });
     if (what === 'backup') {
       const out = { v: 2, at: new Date().toISOString(), cfgs: {}, fixtures: await L.getJSON('fixtures', []), matches: {} };
@@ -28,6 +29,21 @@ module.exports = L.wrap(async (req, res) => {
       const set = await L.setCode(b.role, code);
       await L.audit(role, 'set-code', b.role + (code ? '' : ' (cleared)'));
       return res.status(200).json({ ok: true, set });
+    }
+    if (b.op === 'tacc-add') {
+      const site = L.str(b.site, 40), team = L.str(b.team, 40), code = String(b.code || '').trim();
+      if (!L.SITES.includes(site) || !team) return res.status(400).json({ error: 'bad request' });
+      if (code.length < 4) return res.status(400).json({ error: 'code-too-short' });
+      if (await L.codeTaken(code)) return res.status(409).json({ error: 'code-in-use' });
+      const acc = { id: 'k' + Date.now().toString(36), site, team, label: L.str(b.label, 40), t: new Date().toISOString(), h: L.sha((await L.salt()) + '|' + code) };
+      await L.redis(['HSET', 'tacc', acc.id, JSON.stringify(acc)]);
+      await L.audit(role, 'team-account', 'add ' + site + ': ' + team);
+      return res.status(200).json({ ok: true, id: acc.id });
+    }
+    if (b.op === 'tacc-del') {
+      await L.redis(['HDEL', 'tacc', L.str(b.id, 40)]);
+      await L.audit(role, 'team-account', 'delete ' + L.str(b.id, 40));
+      return res.status(200).json({ ok: true });
     }
     if (b.op === 'restore') {
       const d = b.data || {};

@@ -68,6 +68,7 @@ async function setCode(role, code) {
     if (process.env.DELETE_PIN && code === process.env.DELETE_PIN) throw Object.assign(new Error('code-in-use'), { code: 409 });
     const flat = (await redis(['HGETALL', 'sec:codes2'])) || [];
     for (let i = 0; i < flat.length; i += 2) if (flat[i] !== role && flat[i + 1] === h) throw Object.assign(new Error('code-in-use'), { code: 409 });
+    if ((await teamAccounts()).some((a) => a.h === h)) throw Object.assign(new Error('code-in-use'), { code: 409 });
     await redis(['HSET', 'sec:codes2', role, h]);
   } else {
     await redis(['HSET', 'sec:codes2', role, '']);
@@ -77,6 +78,24 @@ async function setCode(role, code) {
   if (legacy[role]) { delete legacy[role]; await setJSON('sec:codes', legacy); }
   return Object.keys(await allCodes());
 }
+/* ---------- team accounts (a team logs in with its own code and can bid in auctions) ---------- */
+async function teamAccounts() {
+  const flat = (await redis(['HGETALL', 'tacc'])) || [], out = [];
+  for (let i = 1; i < flat.length; i += 2) { try { out.push(JSON.parse(flat[i])); } catch (e) {} }
+  return out.sort((a, b) => String(a.t).localeCompare(String(b.t)));
+}
+async function teamForCode(code) {
+  code = String(code || '').trim(); if (!code) return null;
+  const h = sha((await salt()) + '|' + code);
+  return (await teamAccounts()).find((a) => a.h === h) || null;
+}
+async function codeTaken(code) {
+  code = String(code || '').trim();
+  if (process.env.DELETE_PIN && code === process.env.DELETE_PIN) return true;
+  return !!(await roleForCode(code)) || !!(await teamForCode(code));
+}
+// role string of a team token: "team|<site>|<team>"
+const teamOf = (role) => { if (typeof role !== 'string' || !role.startsWith('team|')) return null; const p = role.split('|'); return { site: p[1], team: p.slice(2).join('|') }; };
 function sign(role, hours) {
   const p = Buffer.from(JSON.stringify({ r: role, e: Date.now() + hours * 3600e3 })).toString('base64url');
   return p + '.' + crypto.createHmac('sha256', SECRET).update(p).digest('base64url');
@@ -300,4 +319,4 @@ async function notify(site, payload) {
   } catch (e) { return 0; }
 }
 
-module.exports = { finishedMatches, balances, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
+module.exports = { teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
