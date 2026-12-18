@@ -595,7 +595,7 @@ function editMatch(m){
     if (m.status === 'upcoming'){
       const nf = { id:'f' + Date.now(), site:S.site, date:m.date, noTime:!tm, t1:$('#e-t1', sh).value, t2:$('#e-t2', sh).value, tournament:m.tournament, program:'', venue:'', note:'' };
       if (nf.t1 === nf.t2){ toast('اختر فريقين مختلفين'); return; }
-      closeSheet(); S.tab = 'fixtures'; history.replaceState(null, '', FIXED ? '#fixtures' : '#' + S.site + '/fixtures'); renderTabs(); await saveFixtures(S.fixtures.concat(nf)); return;
+      closeSheet(); S.tab = 'matches'; history.replaceState(null, '', FIXED ? '#matches' : '#' + S.site + '/matches'); renderTabs(); await saveFixtures(S.fixtures.concat(nf)); return;
     }
     m.t1 = t1; m.t2 = t2; m.s1 = +$('#e-s1', sh).value || 0; m.s2 = +$('#e-s2', sh).value || 0;
     m.pens = $('#e-pen', sh).checked ? [+$('#e-p1', sh).value || 0, +$('#e-p2', sh).value || 0] : null;
@@ -2123,6 +2123,21 @@ vAdmin = async function(){
   const s = $('#tv-save'); if (!s || $('#push-test')) return;
   s.insertAdjacentHTML('afterend', '<button class="btn" id="push-test">🔔 إرسال تنبيه تجربة</button>');
   $('#push-test').onclick = async () => { try{ const r = await api('push', { method:'POST', body:{ site:S.site, test:true } }); toast(r.subs ? `✓ وصل لـ ${r.sent} من ${r.subs} جهاز` : 'ما فيه أحد مفعّل التنبيهات لهذا الرابط بعد'); }catch(e){ toast('تعذر الإرسال: ' + e.message); } };
+};
+
+/* ---- upcoming matches live inside the matches tab (no separate tab); card warnings only for the staff ---- */
+TABS.splice(TABS.findIndex(t => t[0] === 'fixtures'), 1);
+const _vMatches5 = vMatches;
+vMatches = function(){
+  const v = $('#view'), box = document.createElement('div');
+  if (!S.filt && !S.q){
+    vFixtures();
+    if (!can('manager')) $$('.sus-box', v).forEach(e => e.remove());
+    const hasUp = v.querySelector('.fx');
+    if (hasUp || can('manager')){ box.className = 'fx-in-m'; while (v.firstChild) box.appendChild(v.firstChild); }
+  }
+  _vMatches5();
+  if (box.firstChild){ v.prepend(box); if (S.matches.length) box.insertAdjacentHTML('beforeend', '<div class="sec-title" style="margin-top:18px"><h2>⚽ النتائج</h2></div>'); }
 };
 
 if (A.league) $('#lg').src = A.league; else $('#lg').remove();
