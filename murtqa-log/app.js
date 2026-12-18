@@ -150,8 +150,7 @@ function ledger(team){
     if (+e.clean && !mine.some(x => ['yellow', 'red', 'blue'].includes(x.type))) L.push({ t:m.date, txt:`🕊️ مكافأة اللعب النظيف (ضد ${op})`, a:+e.clean });
   });
   transfers().forEach(t => { if (!t.price) return;
-    if (t.to === team) L.push({ t:t.t, txt:t.league ? `🔨 ${t.player} من ${t.from || NOTEAM} بالمزاد (للإدارة)` : `🔁 استعارة ${t.player} من ${t.from || NOTEAM}`, a:-t.price });
-    if (t.from === team && !t.league) L.push({ t:t.t, txt:`🔁 انتقال ${t.player} إلى ${t.to}`, a:t.price }); });
+    if (t.to === team) L.push({ t:t.t, txt:`${t.league ? '🔨' : '🔁'} ${t.player} من ${t.from || NOTEAM}${t.league ? ' بالمزاد' : ''} (للإدارة)`, a:-t.price }); });
   ((S.cfg && S.cfg.adj) || []).filter(a => a.team === team).forEach(a => L.push({ t:a.t, txt:`✍️ ${a.note || 'تعديل من الإدارة'}`, a:a.amount, adj:a.id }));
   return L.sort((x, y) => String(x.t).localeCompare(String(y.t)));
 }
@@ -251,7 +250,7 @@ function vTransfers(){
   const a = $('#tr-add'); if (a) a.onclick = () => newTransfer();
   $$('[data-tz]').forEach(b => b.onclick = () => { S.tab = 'designs'; S.tpl = 'transfer'; S.dzTr = b.dataset.tz; renderTabs(); render(); });
   $$('[data-tx]').forEach(b => b.onclick = async () => { const t = transfers().find(x => x.id === b.dataset.tx); if (!t) return;
-    if (!(await confirmBox(trDone(t) ? 'حذف الانتقال' : 'إلغاء الانتقال', `${esc(t.player)} إلى ${esc(t.to)}؟${t.price ? ` يرجع المبلغ (${money(t.price)}) لفريق ${esc(t.to)}${t.from ? ` ويُخصم من ${esc(t.from)}` : ''}.` : ''}`, 'تأكيد'))) return;
+    if (!(await confirmBox(trDone(t) ? 'حذف الانتقال' : 'إلغاء الانتقال', `${esc(t.player)} إلى ${esc(t.to)}؟${t.price ? ` يرجع المبلغ (${money(t.price)}) لفريق ${esc(t.to)} من الإدارة.` : ''}`, 'تأكيد'))) return;
     if (await trySave(c => { c.transfers = (c.transfers || []).filter(x => x.id !== t.id); }, 'cancel transfer ' + t.player, '✓ تم')) render(); });
 }
 function newTransfer(name, team){
@@ -2268,14 +2267,14 @@ const _vBank7 = vBank;
 vBank = function(){
   _vBank7();
   if (!can('manager')) return;
-  const tr = transfers().filter(t => t.league && t.price), kp = ((S.cfg && S.cfg.adj) || []).filter(a => /^🔨/.test(a.note || ''));
+  const tr = transfers().filter(t => t.price), kp = ((S.cfg && S.cfg.adj) || []).filter(a => /^🔨/.test(a.note || ''));
   const sum = tr.reduce((x, t) => x + t.price, 0) + kp.reduce((x, a) => x - a.amount, 0);
-  $('#view .sec-title').insertAdjacentHTML('afterend', `<div class="card-box" style="margin-bottom:12px"><h4>💼 دخل الإدارة من المزادات: <span dir="ltr">${money(sum)}</span></h4><div class="note">${tr.length + kp.length ? [...tr.map(t => `${esc(t.to)} اشترى ${esc(t.player)} بـ ${money(t.price)}`), ...kp.map(a => `${esc(a.team)} احتفظ بلاعبه بـ ${money(-a.amount)}`)].join(' • ') : 'لا يوجد دخل بعد.'}</div></div>`);
+  $('#view .sec-title').insertAdjacentHTML('afterend', `<div class="card-box" style="margin-bottom:12px"><h4>💼 دخل الإدارة من الانتقالات والمزادات: <span dir="ltr">${money(sum)}</span></h4><div class="note">${tr.length + kp.length ? [...tr.map(t => `${esc(t.to)} ${t.league ? 'ربح مزاد' : 'استعار'} ${esc(t.player)} بـ ${money(t.price)}`), ...kp.map(a => `${esc(a.team)} احتفظ بلاعبه بـ ${money(-a.amount)}`)].join(' • ') : 'لا يوجد دخل بعد.'}</div></div>`);
 };
 
 /* ---- lineup board: the team captain places each player in his position (private to the team and management) ---- */
-const FORMS = { 5:['1-2-2', '1-1-2-1', '1-2-1-1'], 6:['1-2-2-1', '1-3-2', '1-2-3'], 7:['1-3-2-1', '1-2-3-1', '1-3-3'], 8:['1-3-3-1', '1-3-2-2'], 9:['1-3-4-1', '1-4-3-1'], 11:['1-4-4-2', '1-4-3-3', '1-3-5-2'] };
-const rowName = (i, n) => i === 0 ? 'حارس' : i === n - 1 ? 'هجوم' : n === 3 ? 'دفاع' : i === 1 ? 'دفاع' : i === n - 2 && n > 4 ? 'وسط متقدم' : 'وسط';
+const LU_N = 8, FORMS8 = ['1-3-3-1', '1-3-2-2', '1-2-3-2', '1-4-2-1', '1-2-4-1', '1-3-1-3'];
+const rowName = (i, n) => i === 0 ? 'حارس' : i === n - 1 ? 'هجوم' : i === 1 ? 'دفاع' : 'وسط';
 const luSlots = (form) => { const rows = String(form).split('-').map(Number), out = []; rows.forEach((k, i) => { for (let j = 0; j < k; j++) out.push({ row:i, rows:rows.length, k, j, pos:rowName(i, rows.length) }); }); return out; };
 TABS.splice(TABS.findIndex(t => t[0] === 'predict') + 1, 0, ['lineup', '🧩 التشكيلة']);
 const luAllowed = () => can('manager') || (S.role === 'team' && S.team && S.team.site === S.site);
@@ -2289,63 +2288,70 @@ function luPlayers(team){
 }
 async function vLineup(){
   const team = S.team && S.role === 'team' ? S.team.team : (S.luTeam && teamInfo(S.luTeam) ? S.luTeam : teamNames()[0]);
-  const v = $('#view'); v.innerHTML = '<div class="empty">جاري التحميل...</div>';
-  let lu = null; try{ lu = (await api('lineup?site=' + encodeURIComponent(S.site) + '&team=' + encodeURIComponent(team))).lineup; }catch(e){}
-  if (S.tab !== 'lineup') return;
-  const st = S.lu && S.lu.team === team ? S.lu : (S.lu = Object.assign({ team, n:7, form:'1-3-2-1', slots:[], cap:'', note:'', fixture:'' }, lu || {}, { team }));
-  if (lu && !S.luN) st.n = luSlots(st.form).length; S.luN = 1;
-  if (!FORMS[st.n]) st.n = 7; if (!FORMS[st.n].includes(st.form)) st.form = FORMS[st.n][0];
-  const SL = luSlots(st.form), ps = luPlayers(team), played = new Set(S.matches.map(m => m.fixture).filter(Boolean));
+  const v = $('#view'); if (!(S.lu && S.lu.team === team)) v.innerHTML = '<div class="empty">جاري التحميل...</div>';
+  let lu = null; if (!(S.lu && S.lu.team === team)){ try{ lu = (await api('lineup?site=' + encodeURIComponent(S.site) + '&team=' + encodeURIComponent(team))).lineup; }catch(e){} if (S.tab !== 'lineup') return;
+    const half = (h) => ({ form:FORMS8.includes((h || {}).form) ? h.form : FORMS8[0], slots:((h || {}).slots || []).slice(0, LU_N) });
+    S.lu = { team, h1:half(lu && lu.h1), h2:half(lu && lu.h2), cap:(lu && lu.cap) || '', note:(lu && lu.note) || '', fixture:(lu && lu.fixture) || '', t:lu && lu.t }; S.luH = 1; }
+  const st = S.lu, H = S.luH === 2 ? 2 : 1, cur = st['h' + H], SL = luSlots(cur.form), ps = luPlayers(team), played = new Set(S.matches.map(m => m.fixture).filter(Boolean));
   const fx = S.fixtures.filter(f => (!f.site || f.site === S.site) && (f.t1 === team || f.t2 === team) && !played.has(f.id) && fxEnd(f) > Date.now()).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const opt = (sel) => '<option value="">—</option>' + ps.map(p => `<option ${p === sel ? 'selected' : ''}>${esc(p)}</option>`).join('');
   v.innerHTML = `<div class="sec-title"><h2>🧩 تشكيلة ${esc(team)}</h2><span class="note">🔒 تشوفها ${S.role === 'team' ? 'أنتم والإدارة' : 'الإدارة والفريق'} فقط</span></div>
     <div class="bar">${can('manager') ? `<select id="lu-team">${teamNames().filter(n => !(teamInfo(n) || {}).custom).map(n => `<option ${n === team ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
-      <select id="lu-n">${Object.keys(FORMS).map(k => `<option value="${k}" ${+k === +st.n ? 'selected' : ''}>${k} لاعبين</option>`).join('')}</select>
-      <select id="lu-f">${FORMS[st.n].map(f => `<option ${f === st.form ? 'selected' : ''}>${f}</option>`).join('')}</select>
       <select id="lu-m"><option value="">المباراة القادمة</option>${fx.map(f => `<option value="${esc(f.id)}" ${st.fixture === f.id ? 'selected' : ''}>${esc(f.t1)} × ${esc(f.t2)} — ${esc(dateKey(f.date))}</option>`).join('')}</select></div>
-    <div class="lu-pitch">${SL.map((q, i) => `<div class="lu-slot" style="left:${(q.j + 1) / (q.k + 1) * 100}%;top:${(1 - (q.row + .5) / q.rows) * 100}%"><small>${q.pos}</small><select data-sl="${i}">${opt(st.slots[i])}</select></div>`).join('')}</div>
-    <div class="grid2" style="margin-top:10px"><div class="fld"><label>©️ القائد</label><select id="lu-cap">${opt(st.cap)}</select></div><div class="fld"><label>🪑 الاحتياط</label><div class="note" id="lu-bench"></div></div></div>
+    <div class="pills" style="display:flex;gap:8px;justify-content:center;margin:6px 0"><button class="pill ${H === 1 ? 'on' : ''}" data-lh="1">1️⃣ الشوط الأول</button><button class="pill ${H === 2 ? 'on' : ''}" data-lh="2">2️⃣ الشوط الثاني</button></div>
+    <div class="row" style="justify-content:center"><label class="note">الخطة (${LU_N} لاعبين)</label><select id="lu-f">${FORMS8.map(f => `<option ${f === cur.form ? 'selected' : ''}>${f}</option>`).join('')}</select>${H === 2 ? '<button class="btn sm" id="lu-cp">📋 نفس الشوط الأول</button>' : ''}</div>
+    <div class="lu-pitch">${SL.map((q, i) => `<div class="lu-slot" style="left:${(q.j + 1) / (q.k + 1) * 100}%;top:${(1 - (q.row + .5) / q.rows) * 100}%"><small>${q.pos}</small><select data-sl="${i}">${opt(cur.slots[i])}</select></div>`).join('')}</div>
+    <div class="grid2" style="margin-top:10px"><div class="fld"><label>©️ القائد</label><select id="lu-cap">${opt(st.cap)}</select></div><div class="fld"><label>🪑 الاحتياط في الشوط ${H === 1 ? 'الأول' : 'الثاني'}</label><div class="note" id="lu-bench"></div></div></div>
     <div class="fld"><label>📝 ملاحظات الخطة</label><textarea id="lu-note" rows="3" placeholder="مثال: الضغط العالي أول 5 دقائق...">${esc(st.note || '')}</textarea></div>
-    <div class="row" style="margin-top:10px"><button class="btn gold" id="lu-save">💾 حفظ التشكيلة</button><button class="btn teal" id="lu-dz">🎨 تصميم التشكيلة</button>${lu && lu.t ? `<span class="note">آخر حفظ: ${esc(new Date(lu.t).toLocaleString(DLOC))}</span>` : ''}</div>
+    <div class="row" style="margin-top:10px"><button class="btn gold" id="lu-save">💾 حفظ التشكيلتين</button><select id="lu-dh"><option value="0">تصميم الشوطين</option><option value="1">تصميم الشوط الأول</option><option value="2">تصميم الشوط الثاني</option></select><button class="btn teal" id="lu-dz">🎨 تصميم التشكيلة</button>${st.t ? `<span class="note">آخر حفظ: ${esc(new Date(st.t).toLocaleString('ar-SA'))}</span>` : ''}</div>
     <div id="lu-out" style="margin-top:12px"></div>`;
-  const sync = () => { st.slots = SL.map((_, i) => $(`[data-sl="${i}"]`).value); st.cap = $('#lu-cap').value; st.note = $('#lu-note').value; st.fixture = $('#lu-m').value;
-    const used = new Set(st.slots.filter(Boolean)); $('#lu-bench').textContent = ps.filter(p => !used.has(p)).join('، ') || '—';
+  const sync = () => { cur.slots = SL.map((_, i) => $(`[data-sl="${i}"]`).value); st.cap = $('#lu-cap').value; st.note = $('#lu-note').value; st.fixture = $('#lu-m').value;
+    const used = new Set(cur.slots.filter(Boolean)); $('#lu-bench').textContent = ps.filter(p => !used.has(p)).join('، ') || '—';
     $$('.lu-slot select').forEach(s => [...s.options].forEach(o => { o.disabled = !!o.value && o.value !== s.value && used.has(o.value); })); };
   $$('.lu-slot select, #lu-cap, #lu-note, #lu-m').forEach(e => e.onchange = e.oninput = sync); sync();
-  const lt = $('#lu-team'); if (lt) lt.onchange = () => { S.luTeam = lt.value; S.lu = null; S.luN = 0; vLineup(); };
-  $('#lu-n').onchange = () => { sync(); st.n = +$('#lu-n').value; st.form = FORMS[st.n][0]; vLineup(); };
-  $('#lu-f').onchange = () => { sync(); st.form = $('#lu-f').value; vLineup(); };
-  $('#lu-save').onclick = async () => { sync(); try{ await api('lineup', { method:'POST', body:{ site:S.site, team, lineup:{ form:st.form, slots:st.slots, cap:st.cap, note:st.note, fixture:st.fixture } } }); toast('✓ تم حفظ التشكيلة'); }catch(e){ toast('تعذر الحفظ: ' + e.message); } };
-  $('#lu-dz').onclick = async () => { sync(); const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; await drawLineup(c.getContext('2d'), 1080, 1350, team, st, SL);
+  const lt = $('#lu-team'); if (lt) lt.onchange = () => { S.luTeam = lt.value; S.lu = null; vLineup(); };
+  $$('[data-lh]').forEach(b => b.onclick = () => { sync(); S.luH = +b.dataset.lh; vLineup(); });
+  $('#lu-f').onchange = () => { sync(); cur.form = $('#lu-f').value; vLineup(); };
+  const cp = $('#lu-cp'); if (cp) cp.onclick = () => { st.h2 = { form:st.h1.form, slots:st.h1.slots.slice() }; vLineup(); };
+  $('#lu-save').onclick = async () => { sync(); const miss = ['h1', 'h2'].filter(h => st[h].slots.filter(Boolean).length < LU_N).map(h => h === 'h1' ? 'الأول' : 'الثاني');
+    try{ const j = await api('lineup', { method:'POST', body:{ site:S.site, team, lineup:{ h1:st.h1, h2:st.h2, cap:st.cap, note:st.note, fixture:st.fixture } } }); st.t = j.lineup && j.lineup.t; toast(miss.length ? `✓ حُفظت — باقي مراكز فاضية في الشوط ${miss.join(' و')}` : '✓ تم حفظ التشكيلتين'); }catch(e){ toast('تعذر الحفظ: ' + e.message); } };
+  $('#lu-dz').onclick = async () => { sync(); const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; await drawLineup(c.getContext('2d'), 1080, 1350, team, st, +$('#lu-dh').value);
     const out = $('#lu-out'); out.innerHTML = ''; c.style.cssText = 'width:100%;max-width:420px;border-radius:18px;display:block;margin:0 auto'; out.appendChild(c);
     out.insertAdjacentHTML('beforeend', '<div class="row" style="justify-content:center;margin-top:8px"><button class="btn gold" id="lu-sh">📤 مشاركة / تنزيل</button></div>');
     $('#lu-sh').onclick = async () => { const blob = await new Promise(r => c.toBlob(r, 'image/png')), f = new File([blob], 'murtqa-lineup.png', { type:'image/png' });
       try{ if (navigator.canShare && navigator.canShare({ files:[f] })){ await navigator.share({ files:[f], title:'تشكيلة ' + team }); return; } }catch(e){ return; }
       const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }; };
 }
-async function drawLineup(x, W, H, team, st, SL){
+async function drawPitch(x, X, Y, w, h, team, half, cap, label){
+  const SL = luSlots(half.form);
+  if (label){ x.save(); rr(x, X + w / 2 - 130, Y - 62, 260, 50, 25); x.fillStyle = PAL.accent; x.fill(); x.restore(); txt(x, label, X + w / 2, Y - 27, '900 30px Tajawal', PAL.light ? '#ffffff' : '#062a2a', { shadow:false }); }
+  x.save(); rr(x, X, Y, w, h, 30); x.clip();
+  const g = x.createLinearGradient(0, Y, 0, Y + h); g.addColorStop(0, '#1f8f5a'); g.addColorStop(1, '#156b43'); x.fillStyle = g; x.fillRect(X, Y, w, h);
+  for (let i = 1; i < 8; i += 2){ x.fillStyle = 'rgba(255,255,255,.05)'; x.fillRect(X, Y + i * h / 8, w, h / 8); }
+  x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 4; x.strokeRect(X + 12, Y + 12, w - 24, h - 24);
+  x.beginPath(); x.moveTo(X + 12, Y + h / 2); x.lineTo(X + w - 12, Y + h / 2); x.stroke(); x.beginPath(); x.arc(X + w / 2, Y + h / 2, w * .13, 0, 7); x.stroke();
+  x.strokeRect(X + w * .28, Y + 12, w * .44, h * .1); x.strokeRect(X + w * .28, Y + h - 12 - h * .1, w * .44, h * .1);
+  x.restore();
+  const tl = await teamImg(team); if (tl){ x.globalAlpha = .12; fit(x, tl, X + w / 2, Y + h / 2, w * .45); x.globalAlpha = 1; }
+  const rows = SL[0] ? SL[0].rows : 4, r = Math.min(62, h / rows * .24, w / 4 * .3), small = w < 600;
+  for (let i = 0; i < SL.length; i++){
+    const q = SL[i], name = half.slots[i], cx = X + 16 + (w - 32) * (q.k === 2 ? (q.j ? .72 : .28) : (q.j + .5) / q.k), cy = Y + h * (1 - (q.row + .5) / q.rows) - r * .3;
+    circleImg(x, name ? await playerImg(name, team) : null, cx, cy, r, true, PERSON);
+    x.save(); x.lineWidth = small ? 4 : 5; x.strokeStyle = '#ffffff'; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); x.restore();
+    if (name && name === cap){ const cr = small ? 15 : 20; x.fillStyle = '#f5c95c'; x.beginPath(); x.arc(cx + r * .75, cy - r * .75, cr, 0, 7); x.fill(); txt(x, 'C', cx + r * .75, cy - r * .75 + cr * .45, `900 ${cr * 1.2}px Tajawal`, '#2a1c00', { shadow:false }); }
+    const label2 = name ? shortName(name) : q.pos, tw = Math.min(210, (w - 32) / Math.max(q.k, 2) - 8), th = small ? 36 : 46;
+    let z = small ? 22 : 28; x.font = `900 ${z}px Tajawal`; while (x.measureText(label2).width > tw - 12 && z > 11){ z--; x.font = `900 ${z}px Tajawal`; }
+    x.save(); rr(x, cx - tw / 2, cy + r + 6, tw, th, th / 2); x.fillStyle = 'rgba(6,20,32,.78)'; x.fill(); x.restore();
+    txt(x, label2, cx, cy + r + 6 + th / 2 + z * .36, `900 ${z}px Tajawal`, name ? '#ffffff' : 'rgba(255,255,255,.6)', { shadow:false });
+  }
+}
+async function drawLineup(x, W, H, team, st, which){
   PAL = palFor(); try{ await document.fonts.load('900 40px Tajawal'); }catch(e){}
   BG(x, W, H); const f = st.fixture && S.fixtures.find(q => q.id === st.fixture);
   await header(x, W, 40, 'تشكيلة ' + team, f ? `${f.t1} × ${f.t2} • ${dayLabel(dateOnly(f.date))}` : (S.tour || ''));
-  const X = 90, Y = 330, w = W - 180, h = H - footH() - 40 - Y;
-  x.save(); rr(x, X, Y, w, h, 34); x.clip();
-  const g = x.createLinearGradient(0, Y, 0, Y + h); g.addColorStop(0, '#1f8f5a'); g.addColorStop(1, '#156b43'); x.fillStyle = g; x.fillRect(X, Y, w, h);
-  for (let i = 0; i < 8; i++){ if (i % 2) { x.fillStyle = 'rgba(255,255,255,.05)'; x.fillRect(X, Y + i * h / 8, w, h / 8); } }
-  x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 4; x.strokeRect(X + 14, Y + 14, w - 28, h - 28);
-  x.beginPath(); x.moveTo(X + 14, Y + h / 2); x.lineTo(X + w - 14, Y + h / 2); x.stroke(); x.beginPath(); x.arc(W / 2, Y + h / 2, 80, 0, 7); x.stroke();
-  x.strokeRect(W / 2 - 170, Y + 14, 340, 120); x.strokeRect(W / 2 - 170, Y + h - 134, 340, 120);
-  x.restore();
-  const tl = await teamImg(team); if (tl){ x.globalAlpha = .12; fit(x, tl, W / 2, Y + h / 2, 300); x.globalAlpha = 1; }
-  const r = Math.min(62, h / (SL[0] ? SL[0].rows : 4) * .26);
-  for (let i = 0; i < SL.length; i++){
-    const q = SL[i], name = st.slots[i], cx = X + w * (q.j + 1) / (q.k + 1), cy = Y + h * (1 - (q.row + .5) / q.rows) - 12;
-    circleImg(x, name ? await playerImg(name, team) : null, cx, cy, r, true, PERSON);
-    x.save(); x.lineWidth = 5; x.strokeStyle = '#ffffff'; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); x.restore();
-    if (name && name === st.cap){ x.fillStyle = '#f5c95c'; x.beginPath(); x.arc(cx + r * .75, cy - r * .75, 20, 0, 7); x.fill(); txt(x, 'C', cx + r * .75, cy - r * .75 + 9, '900 24px Tajawal', '#2a1c00', { shadow:false }); }
-    const label = name ? shortName(name) : q.pos, tw = 210, th = 46;
-    x.save(); rr(x, cx - tw / 2, cy + r + 8, tw, th, 23); x.fillStyle = 'rgba(6,20,32,.78)'; x.fill(); x.restore();
-    fitTxt(x, label, cx, cy + r + 8 + th * .7, tw - 20, 28, 900, name ? '#ffffff' : 'rgba(255,255,255,.6)', { shadow:false });
-  }
+  const top = which ? 330 : 400, bottom = H - footH() - 40;
+  if (which) await drawPitch(x, 90, top, W - 180, bottom - top, team, st['h' + which], st.cap, which === 1 ? 'الشوط الأول' : 'الشوط الثاني');
+  else { const w = (W - 150) / 2; await drawPitch(x, W - 50 - w, top, w, bottom - top, team, st.h1, st.cap, 'الشوط الأول'); await drawPitch(x, 50, top, w, bottom - top, team, st.h2, st.cap, 'الشوط الثاني'); }
   return footer(x, W, H);
 }
 

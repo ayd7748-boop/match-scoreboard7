@@ -259,7 +259,7 @@ function balances(cfg, ms) {
     if (+e.goal && gl) add(t, +e.goal * gl);
     if (+e.clean && !mine.some((x) => ['yellow', 'red', 'blue'].includes(x.type))) add(t, +e.clean);
   }));
-  (cfg.transfers || []).forEach((t) => { if (!t.price) return; add(t.to, -t.price); if (!t.league) add(t.from, +t.price); });
+  (cfg.transfers || []).forEach((t) => { if (!t.price) return; add(t.to, -t.price); });
   (cfg.adj || []).forEach((a) => add(a.team, a.amount));
   return B;
 }
