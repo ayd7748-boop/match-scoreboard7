@@ -124,6 +124,8 @@ async function saveCfg(mut, note){
   S.cfg = (await api('config', { method:'PUT', body:{ site:S.site, cfg, note } })).cfg; return true;
 }
 async function trySave(mut, note, ok){ try{ const r = await saveCfg(mut, note); if (r) toast(ok || '✓ تم الحفظ'); return r; }catch(e){ toast('تعذر الحفظ: ' + e.message); return false; } }
+const POSITIONS = ['حارس', 'قلب دفاع', 'ظهير أيمن', 'ظهير أيسر', 'وسط دفاعي (محور)', 'وسط', 'وسط هجومي (صانع ألعاب)', 'جناح أيمن', 'جناح أيسر', 'مهاجم'];
+const posSelect = (val, attr) => `<select ${attr}><option value="">المركز</option>${POSITIONS.map(p => `<option ${p === val ? 'selected' : ''}>${p}</option>`).join('')}${val && !POSITIONS.includes(val) ? `<option selected>${esc(val)}</option>` : ''}</select>`;
 function priceOf(name, team){ const p = findPlayer(name, team); if (!p) return 0; if (p.price) return p.price; if (p.from){ const q = ((teamInfo(p.from) || {}).players || []).find(x => x.name === name); return (q && q.price) || 0; } return 0; }
 
 /* the match a transfer is for: its scheduled match, or the first match the new team finishes after it */
@@ -213,7 +215,7 @@ function addPlayer(){
   const sh = sheet2(`<h2 style="margin:0 0 12px">➕ لاعب جديد</h2>
     <div class="row" style="margin-bottom:10px"><span id="np-ph" style="cursor:pointer"><span class="av" style="width:64px;height:64px">📷</span></span><div class="fld" style="flex:1"><label>اسم اللاعب</label><input id="np-n"></div></div>
     <div class="grid2"><div class="fld"><label>الفريق</label><select id="np-t">${teamNames().map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}<option value="">${NOTEAM}</option></select></div><div class="fld"><label>الرقم</label><input id="np-no" type="number" min="0" max="99"></div></div>
-    <div class="grid2" style="margin-top:8px"><div class="fld"><label>المركز (اختياري)</label><input id="np-p"></div><div class="fld"><label>السعر</label><input id="np-c" type="number" min="0" step="1000" placeholder="0"></div></div>
+    <div class="grid2" style="margin-top:8px"><div class="fld"><label>المركز (اختياري)</label>${posSelect('', 'id="np-p"')}</div><div class="fld"><label>السعر</label><input id="np-c" type="number" min="0" step="1000" placeholder="0"></div></div>
     <div class="row" style="margin-top:14px"><button class="btn gold" id="np-ok">💾 حفظ</button><button class="btn" data-close>إلغاء</button></div>`);
   $('#np-ph', sh).onclick = async () => { const id = await pickImage(400); if (id){ photo = id; $('#np-ph', sh).innerHTML = `<img class="av" style="width:64px;height:64px" src="${photoURL(id)}">`; } };
   $('#np-n', sh).focus();
@@ -727,7 +729,7 @@ function editFree(){
       const d = document.createElement('div'); d.className = 'prow';
       d.innerHTML = `${p.photo ? `<img class="av" src="${photoURL(p.photo)}" title="تغيير الصورة">` : `<span class="av" title="رفع صورة">📷</span>`}
         <input data-k="name" value="${esc(p.name)}" placeholder="الاسم"><input data-k="num" type="number" min="0" max="99" value="${p.num || ''}" placeholder="الرقم">
-        <input data-k="pos" value="${esc(p.pos || '')}" placeholder="المركز (اختياري)"><input data-k="price" type="number" min="0" step="1000" value="${p.price || ''}" placeholder="السعر">
+        ${posSelect(p.pos || '', 'data-k="pos"')}<input data-k="price" type="number" min="0" step="1000" value="${p.price || ''}" placeholder="السعر">
         ${p.photo ? '<button class="btn sm" data-a="rmph">بدون صورة</button>' : '<span></span>'}<button class="x" data-a="del">🗑</button>`;
       d.querySelectorAll('[data-k]').forEach(x => x.oninput = () => { p[x.dataset.k] = ['num','price'].includes(x.dataset.k) ? +x.value : x.value; });
       d.querySelector('.av').onclick = async () => { const id = await pickImage(400); if (id){ p.photo = id; draw(); } };
@@ -765,7 +767,7 @@ function editTeam(n){
       const d = document.createElement('div'); d.className = 'prow';
       d.innerHTML = `${p.photo ? `<img class="av" src="${photoURL(p.photo)}" title="تغيير الصورة">` : `<span class="av" title="رفع صورة">📷</span>`}
         <input data-k="name" value="${esc(p.name)}" placeholder="اسم اللاعب"><input data-k="num" type="number" min="0" max="99" value="${p.num || ''}" placeholder="الرقم">
-        <input data-k="pos" value="${esc(p.pos || '')}" placeholder="المركز (اختياري)"><input data-k="price" type="number" min="0" step="1000" value="${p.price || ''}" placeholder="السعر">
+        ${posSelect(p.pos || '', 'data-k="pos"')}<input data-k="price" type="number" min="0" step="1000" value="${p.price || ''}" placeholder="السعر">
         ${p.photo ? '<button class="btn sm" data-a="rmph">بدون صورة</button>' : '<span></span>'}<button class="x" data-a="del">🗑</button>`;
       d.querySelectorAll('[data-k]').forEach(x => x.oninput = () => { p[x.dataset.k] = ['num','price'].includes(x.dataset.k) ? +x.value : x.value; });
       d.querySelector('.av').onclick = async () => { const id = await pickImage(400); if (id){ p.photo = id; draw(); } };
@@ -2365,6 +2367,7 @@ vMatches = function(){
     if (!can('manager')) $$('.sus-box', v).forEach(e => e.remove());
     const hasUp = v.querySelector('.fx');
     if (hasUp || can('manager')){ box.className = 'fx-in-m'; while (v.firstChild) box.appendChild(v.firstChild); }
+    else { box.className = 'fx-in-m'; box.innerHTML = '<div class="sec-title"><h2>📅 المباريات القادمة</h2></div><div class="card-box" style="text-align:center;margin-bottom:6px">⏳ لم تُعلن مباريات الجولة القادمة بعد — تابعونا</div>'; }
   }
   _vMatches5();
   if (box.firstChild){ v.prepend(box); if (S.matches.length) box.insertAdjacentHTML('beforeend', '<div class="sec-title" style="margin-top:18px"><h2>⚽ النتائج</h2></div>'); }
