@@ -302,9 +302,51 @@ async function pushOne(v, sub, payload) {
   return r.status;
 }
 // send to everyone following this site; drops dead subscriptions; never takes longer than ~5 s
-async function notify(site, payload) {
+async function notify(site, payload) { return notifyKey('push:' + site, payload); }
+// alerts only for a team account's phones / for management's phones
+async function notifyTeams(site, teams, payload) { let n = 0; for (const t of [...new Set(teams.filter(Boolean))]) n += await notifyKey(`tpush:${site}:${t}`, payload); return n; }
+async function notifyStaff(site, payload) { return notifyKey('spush:' + site, payload); }
+const aucParties = (a) => a.by ? [a.by, a.from] : [a.from, ...(a.bids || []).map((x) => x.team)];
+const fmt = (n) => Math.round(+n || 0).toLocaleString('en-US');
+// light "cron": runs at most once a minute per link while people use the site
+// - one hour left on an auction -> alert both teams
+// - deadline passed on an auto auction -> award it to the highest bid (money to league management)
+// - Tuesday with no upcoming matches -> remind management
+async function tick(site) {
+  if (!SITES.includes(site)) return;
+  const ok = await redis(['SET', 'tick:' + site, '1', 'NX', 'EX', '60']); if (!ok) return;
+  const now = Date.now(), cfg = await getJSON('cfg:' + site, null);
+  if (cfg && Array.isArray(cfg.auctions)) {
+    let changed = false; const fx = await getJSON('fixtures', []), url = '/#' + site + '/transfers';
+    for (const a of cfg.auctions) {
+      if (!a.open || !a.until) continue;
+      const end = Date.parse(a.until);
+      if (!a.warned && end > now && end - now <= 3600e3) { a.warned = true; changed = true; await notifyTeams(site, aucParties(a), { title: '⏰ باقي أقل من ساعة', body: `مزاد ${a.player} يخلص قريب — آخر فرصة للمزايدة`, url }); }
+      if (a.auto && end <= now) {
+        const top = (a.bids || []).slice().sort((x, y) => y.amount - x.amount)[0];
+        a.open = false; changed = true;
+        if (top) {
+          a.winner = top.team; a.price = top.amount; a.kept = top.team === a.from;
+          if (a.kept) (cfg.adj = cfg.adj || []).push({ id: 'j' + now, t: new Date(now).toISOString(), team: a.from, amount: -top.amount, note: `🔨 احتفاظ بـ ${a.player} في المزاد` });
+          else { const f = fx.find((q) => q.id === a.fixture); (cfg.transfers = cfg.transfers || []).push({ id: 't' + now, t: new Date(now).toISOString(), player: a.player, from: a.from, to: top.team, price: top.amount, fixture: f && (f.t1 === top.team || f.t2 === top.team) ? a.fixture : '', league: true }); }
+          await notifyTeams(site, aucParties(a), { title: '🏁 انتهى المزاد', body: a.kept ? `${a.player} بقي مع ${a.from} بـ ${fmt(top.amount)}` : `${a.player} رسى على ${top.team} بـ ${fmt(top.amount)}`, url });
+        } else { a.winner = ''; a.price = 0; await notifyTeams(site, aucParties(a), { title: '🔨 انتهى المزاد بدون عروض', body: `مزاد ${a.player} انتهى ولا أحد زاود`, url }); }
+        await audit('auto', 'auction-auto ' + a.player, site);
+      }
+    }
+    if (changed) await setJSON('cfg:' + site, cfg);
+  }
+  const r = new Date(now + 3 * 3600e3);
+  if (r.getUTCDay() === 2 && r.getUTCHours() >= 12) {
+    const up = (await getJSON('fixtures', [])).some((f) => f && (!f.site || f.site === site) && Date.parse(f.date) > now);
+    if (!up && (await finishedMatches(site)).length && await redis(['SET', `remind:${site}:${Math.floor(now / 6048e5)}`, '1', 'NX', 'EX', String(8 * 86400)]))
+      await notifyStaff(site, { title: '📅 مباريات الخميس', body: 'ما انضافت مباريات الخميس الجاي — جهّزها من تبويب المباريات', url: '/#' + site + '/matches' });
+  }
+}
+async function notifyKey(hash, payload) {
   try {
-    const flat = (await redis(['HGETALL', 'push:' + site])) || [];
+    const site = hash;
+    const flat = (await redis(['HGETALL', hash])) || [];
     if (!flat.length) return 0;
     const v = await vapid(); let ok = 0;
     const jobs = [];
@@ -312,11 +354,11 @@ async function notify(site, payload) {
       let sub = null; try { sub = JSON.parse(flat[i + 1]); } catch (e) {}
       if (!sub || !sub.endpoint) continue;
       const k = flat[i];
-      jobs.push(pushOne(v, sub, payload).then((st) => { if (st === 404 || st === 410) return redis(['HDEL', 'push:' + site, k]); if (st < 300) ok++; }).catch(() => {}));
+      jobs.push(pushOne(v, sub, payload).then((st) => { if (st === 404 || st === 410) return redis(['HDEL', hash, k]); if (st < 300) ok++; }).catch(() => {}));
     }
     await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 5000))]);
     return ok;
   } catch (e) { return 0; }
 }
 
-module.exports = { teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
+module.exports = { notifyTeams, notifyStaff, aucParties, tick, teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };

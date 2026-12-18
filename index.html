@@ -4225,6 +4225,16 @@ body>#m3p-spons,#m3p-spons{position:fixed!important;z-index:10011!important;left
 /* TV: half-time board + vote QR */
 body>#m3p-hb,#m3p-hb{position:fixed!important;z-index:2147483500!important;inset:0;display:none;align-items:center;justify-content:center;padding:4vh 3vw 9vh;background:radial-gradient(ellipse at center,rgba(9,30,52,.96),rgba(2,8,16,.98));direction:rtl;box-sizing:border-box}
 #m3p-hb.show{display:flex}
+body>#m3p-lu,#m3p-lu{position:fixed!important;z-index:2147483501!important;inset:0;display:none;align-items:center;justify-content:center;padding:4vh 3vw 9vh;background:radial-gradient(ellipse at center,rgba(9,30,52,.96),rgba(2,8,16,.98));direction:rtl;box-sizing:border-box}
+#m3p-lu.show{display:flex}#m3p-lu .wrap{width:100%;max-width:1400px}
+#m3p-lu h1{margin:0 0 2.4vh;text-align:center;font:900 clamp(28px,4vw,64px) Tajawal,sans-serif;background:linear-gradient(180deg,#fff1c2,#f5c95c 55%,#b8862a);-webkit-background-clip:text;background-clip:text;color:transparent}
+#m3p-lu .cols,#m3p-hb .lus{display:grid;grid-template-columns:1fr 1fr;gap:2vw}#m3p-hb .lus{margin-top:2vh}
+#m3p-lu .box,#m3p-hb .lus .box{background:rgba(255,255,255,.05);border:1px solid rgba(245,201,92,.35);border-radius:22px;padding:1.4vw}
+#m3p-lu h2,#m3p-hb .lus h2{display:flex;align-items:center;gap:10px;margin:0 0 1vh;font:900 clamp(18px,2vw,32px) Tajawal,sans-serif;color:#5ff2de}
+#m3p-lu h2 img,#m3p-hb .lus h2 img{width:2.6vw;height:2.6vw;min-width:30px;min-height:30px;object-fit:contain}
+.m3p-lr2{display:flex;justify-content:space-between;gap:8px;padding:3px 4px;font-size:.9em}.m3p-lr2 small{opacity:.7}
+.m3p-lr{display:flex;justify-content:space-between;gap:10px;padding:.7vh .6vw;border-radius:10px;font:800 clamp(14px,1.45vw,24px) Tajawal,sans-serif;color:#fff}.m3p-lr:nth-child(odd){background:rgba(255,255,255,.04)}.m3p-lr small{color:#f5c95c;font-weight:800}
+#m3p-hb .lus .m3p-lr{font-size:clamp(12px,1.15vw,19px);padding:.4vh .5vw}
 #m3p-hb .wrap{width:100%;max-width:1500px}
 #m3p-hb h1{margin:0 0 2.4vh;text-align:center;font:900 clamp(28px,4vw,64px) Tajawal,sans-serif;background:linear-gradient(180deg,#fff1c2,#f5c95c 55%,#b8862a);-webkit-background-clip:text;background-clip:text;color:transparent}
 #m3p-hb .cols{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:2vw}
@@ -5671,8 +5681,9 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     b.innerHTML = (sus.length ? `<h3>⛔ موقوفون — لا يلعبون هذه المباراة</h3>` + sus.map(x => `<div class="pl"><span>${esc(x.name)} <small>${esc(x.team)}</small></span><small>${esc(x.why || '')}</small></div>`).join('') : '')
       + (warn.length ? `<h3>🟨 عليهم إنذار — ${NY > 1 ? 'أي إنذار جديد قد يوقفهم المباراة الجاية' : 'انتبه'}</h3>` + warn.map(x => `<div class="pl"><span>${esc(x.name)} <small>${esc(x.team)}</small></span><small>${x.warn} من ${NY}</small></div>`).join('') : '')
       + ((sus.length || warn.length) ? `<p class="m3p-muted">الموقوفون محذوفون من قائمة اللاعبين تلقائيًا.</p>` : '')
-      + attHTML();
+      + attHTML() + '<div id="m3p-pre-lu"></div>';
     attBind(b);
+    fetchLU().then(j => { const box = b.querySelector('#m3p-pre-lu'); if (j && box) box.innerHTML = `<h3>🧩 تشكيلة الشوط الأول (من القادة)</h3><div class="m3p-atts">${[G.t1, G.t2].map(n => `<div class="m3p-att"><h4>${esc(n)}</h4>${luRows(j.lineups[n], 1).replace(/m3p-lr/g, 'm3p-lr2')}</div>`).join('')}</div>`; });
   }
   /* attendance: who actually came (all ticked by default, untick the absent) */
   function attHTML(){
@@ -5750,6 +5761,24 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     g._a = setTimeout(() => g.classList.add('show'), 2200); g._b = setTimeout(() => g.classList.remove('show'), 9500);
   }
   function hideGoalCard(e){ const g = $('m3p-gc'); if (g){ clearTimeout(g._a); g.classList.remove('show'); } if (e && e.player && TV.live && TV.live[e.player]) TV.live[e.player]--; }
+  /* lineups saved by the team captains (public 10 min before kick-off; staff any time) */
+  async function fetchLU(){
+    try{ const h = authTok() ? { authorization: 'Bearer ' + authTok() } : {};
+      const r = await fetch(LOG_BASE + '/api/lineup?site=' + encodeURIComponent(CFG.id || '') + '&t1=' + encodeURIComponent(G.t1) + '&t2=' + encodeURIComponent(G.t2), { headers: h, cache: 'no-store' });
+      if (!r.ok) return null; const j = await r.json(); return j && j.lineups && (j.lineups[G.t1] || j.lineups[G.t2]) ? j : null; }catch(e){ return null; }
+  }
+  function luRows(lu, half){
+    const h = lu && lu['h' + half]; if (!h || !(h.slots || []).some(Boolean)) return '<div class="m3p-lr">لم تُحدد</div>';
+    const rows = String(h.form || '').split('-').map(Number), def = []; rows.forEach((k, i) => { for (let j = 0; j < k; j++) def.push(i === 0 ? 'حارس' : i === rows.length - 1 ? 'هجوم' : i === 1 ? 'دفاع' : 'وسط'); });
+    return h.slots.map((p, i) => p ? `<div class="m3p-lr"><span>${esc(p)}${p === lu.cap ? ' ©' : ''}</span><small>${esc(String((h.pos || [])[i] || def[i] || '').replace(/\s*\(.*\)/, ''))}</small></div>` : '').join('');
+  }
+  function luBoxes(j, half){ const im = (n) => logo(n) ? `<img src="${logo(n)}" alt="">` : ''; return [G.t1, G.t2].map(n => `<div class="box"><h2>${im(n)}${esc(n)}</h2>${luRows(j.lineups[n], half)}</div>`).join(''); }
+  async function showLineupTV(half){
+    const j = await fetchLU(); if (!j) return;
+    let b = $('m3p-lu'); if (!b){ b = document.createElement('div'); b.id = 'm3p-lu'; document.body.appendChild(b); b.addEventListener('click', () => b.classList.remove('show')); }
+    b.innerHTML = `<div class="wrap"><h1>🧩 التشكيلة — ${half === 2 ? 'الشوط الثاني' : 'الشوط الأول'}</h1><div class="cols">${luBoxes(j, half)}</div></div>`;
+    b.classList.add('show'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('show'), 35e3);
+  }
   async function tvData(force){
     if (!force && TV.data && Date.now() - TV.t < 90e3) return TV.data;
     try{
@@ -5808,6 +5837,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       <div class="box"><h2>📅 القادمة</h2>${d.up.map(f => `<div class="r" style="flex-wrap:wrap">${im(f.t1)}<span>${esc(f.t1)} × ${esc(f.t2)}</span>${im(f.t2)}<small style="width:100%;opacity:.7;font-size:.8em">${esc(fxWhen(f))}</small></div>`).join('') || '<div class="r">لا توجد مواعيد</div>'}</div>
     </div></div>`;
     h.classList.add('show'); clearTimeout(h._t); h._t = setTimeout(() => h.classList.remove('show'), 4 * 60e3);
+    const lj = await fetchLU(); if (lj) h.querySelector('.wrap').insertAdjacentHTML('beforeend', `<div class="lus">${luBoxes(lj, 2)}</div>`);
   }
   function hideHalfBoard(){ const h = $('m3p-hb'); if (h) h.classList.remove('show'); }
   function loadQR(){ return window.qrcode ? Promise.resolve(true) : new Promise(r => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js'; sc.onload = () => r(true); sc.onerror = () => r(false); document.head.appendChild(sc); }); }
@@ -5829,6 +5859,8 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   function tvAfter(d){
     if (!BOARD) return;
     if (d.type === 'PRO_HALF') setTimeout(halfBoard, 10000);
+    if (d.type === 'PRO_STATE' && d.half === 1 && !d.full && G.t1 && G.t2 && TV.luKey !== G.t1 + '|' + G.t2){ TV.luKey = G.t1 + '|' + G.t2; setTimeout(() => showLineupTV(1), 3000); }
+    if (d.type === 'PRO_STATE' && d.half === 2){ const lb = $('m3p-lu'); if (lb) lb.classList.remove('show'); }
     else if (d.type === 'PRO_STATE' && d.half === 2) hideHalfBoard();
     else if (d.type === 'PRO_FULL'){ hideHalfBoard(); TV.t = 0; TV.live = {}; voteWatch(); }
     if (d.type === 'PRO_STATE' && !d.full){ const q = $('m3p-qr'); if (q && boardFull === false) q.classList.remove('show'); }

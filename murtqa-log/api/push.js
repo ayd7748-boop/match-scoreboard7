@@ -12,7 +12,7 @@ module.exports = L.wrap(async (req, res) => {
   if (req.method === 'GET') return res.status(200).json({ key: (await L.vapid()).pub });
   if (req.method === 'DELETE') {
     const site = L.str(req.query.site, 40);
-    if (L.SITES.includes(site)) await L.redis(['HDEL', 'push:' + site, idOf(req.query.endpoint)]);
+    if (L.SITES.includes(site)) { const id = idOf(req.query.endpoint), me = L.teamOf(role); await L.redis(['HDEL', 'push:' + site, id]); await L.redis(['HDEL', 'spush:' + site, id]); if (me && me.site === site) await L.redis(['HDEL', `tpush:${site}:${me.team}`, id]); }
     return res.status(200).json({ ok: true });
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'method' });
@@ -32,5 +32,8 @@ module.exports = L.wrap(async (req, res) => {
   if (!sub || !/^https:\/\//.test(sub.endpoint) || !sub.keys.p256dh || !sub.keys.auth) return res.status(400).json({ error: 'sub' });
   if (!(await L.rateLimit(req, 'push', 30, 86400))) return res.status(429).json({ error: 'too-many' });
   await L.redis(['HSET', 'push:' + site, idOf(sub.endpoint), JSON.stringify(sub)]);
+  const me = L.teamOf(role);
+  if (me && me.site === site) await L.redis(['HSET', `tpush:${site}:${me.team}`, idOf(sub.endpoint), JSON.stringify(sub)]);
+  if (L.atLeast(role, 'manager')) await L.redis(['HSET', 'spush:' + site, idOf(sub.endpoint), JSON.stringify(sub)]);
   return res.status(200).json({ ok: true });
 });

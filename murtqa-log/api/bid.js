@@ -28,6 +28,7 @@ module.exports = L.wrap(async (req, res) => {
     }
     if (cfg.auctions.filter((a) => a.req && a.by === me.team).length >= 3) return res.status(409).json({ error: 'too-many-requests' });
     cfg.auctions.push({ id: 'u' + Date.now().toString(36), t: new Date().toISOString(), player, from, fixture: '', min: 0, open: false, req: true, by: me.team, until: '', winner: '', price: 0, bids: [] });
+    await L.notifyStaff(site, { title: '📨 طلب مزاد جديد', body: `${me.team} يطلب مزاد على ${player} (${from})`, url: '/#' + site + '/transfers' });
     return save('auction-request ' + player);
   }
   const a = cfg.auctions.find((x) => x.id === L.str(b.auction, 30));
@@ -45,5 +46,6 @@ module.exports = L.wrap(async (req, res) => {
   if (bal != null && amount > bal) return res.status(409).json({ error: 'balance', balance: bal });
   (a.bids = a.bids || []).push({ team: me.team, amount, t: new Date().toISOString() });
   a.bids = a.bids.slice(-60);
+  await L.notifyTeams(site, L.aucParties(a).filter((t) => t !== me.team), { title: '🔨 عرض جديد', body: `${me.team} زاود على ${a.player} بـ ${Math.round(amount).toLocaleString('en-US')}`, url: '/#' + site + '/transfers' });
   return save(`bid ${a.player} ${amount}`);
 });

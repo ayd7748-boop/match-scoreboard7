@@ -355,3 +355,5 @@ html.light .vres,html.light .auc{background:rgba(16,60,70,.045)}
 .lu-slot .lu-pos{background:rgba(6,20,32,.8);color:#fff;border:0;font-weight:800;font-size:.68rem;padding:2px 4px;width:auto;max-width:100%}
 .lu-slot small{background:rgba(6,20,32,.75);color:#fff;border-radius:8px;padding:1px 8px;font-weight:800;font-size:.7rem}
 .lu-slot select{width:100%;font-size:.78rem;padding:5px 6px;border-radius:10px;text-align:center}
+.lu-ro .lu-pitch,.lu-ro select,.lu-ro textarea,.lu-ro #lu-save,.lu-ro #lu-cp,.lu-ro #lu-rs{pointer-events:none;opacity:.6}
+.lu-ro #lu-dh,.lu-ro #lu-dz{pointer-events:auto;opacity:1}

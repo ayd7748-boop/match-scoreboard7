@@ -5,7 +5,9 @@ module.exports = L.wrap(async (req, res) => {
   const b = L.body(req);
   const role = L.roleOf(req, b);
   if (req.method === 'GET') {
-    const site = L.str(req.query.site, 40), cfg = await L.getCfg(site);
+    const site = L.str(req.query.site, 40);
+    try { await L.tick(site); } catch (e) {}
+    const cfg = await L.getCfg(site);
     if (L.SITES.includes(site)) { try { const s = await L.suspensions(site, cfg); cfg.suspended = s.filter((x) => x.left); cfg.cardWarn = s.filter((x) => x.warn); } catch (e) {} try { cfg.balances = cfg.eco && cfg.eco.on ? L.balances(cfg, await L.finishedMatches(site)) : null; } catch (e) {} }
     const fixtures = (await L.getJSON('fixtures', [])).filter(f => f && f.id).map(f => Object.assign(f, { tournament: L.renameLeague(f.tournament) }));
     if (!L.atLeast(role, 'manager')) { const me = L.teamOf(role); cfg.auctions = me && me.site === site ? (cfg.auctions || []).filter((a) => !a.by || a.by === me.team || a.from === me.team) : []; }
@@ -46,7 +48,7 @@ module.exports = L.wrap(async (req, res) => {
     if (Array.isArray(n.auctions)) next.auctions = n.auctions.slice(-100).map(a => ({
       id: L.str(a.id || ('u' + Date.now()), 30), t: L.str(a.t, 30) || new Date().toISOString(), player: L.str(a.player, 60).trim(), from: L.str(a.from, 40), fixture: L.str(a.fixture, 30),
       min: L.num(a.min, 1e9), open: !!a.open, winner: L.str(a.winner, 40), price: L.num(a.price, 1e9),
-      by: L.str(a.by, 40), until: L.str(a.until, 30), req: !!a.req && !a.open, kept: !!a.kept,
+      by: L.str(a.by, 40), until: L.str(a.until, 30), req: !!a.req && !a.open, kept: !!a.kept, auto: !!a.auto, warned: !!a.warned,
       bids: (Array.isArray(a.bids) ? a.bids : []).slice(-60).map(x => ({ team: L.str(x.team, 40), amount: L.num(x.amount, 1e9), t: L.str(x.t, 30) })).filter(x => x.team && x.amount),
     })).filter(a => a.player);
     if (n.vote !== undefined) next.vote = n.vote && n.vote.match ? { match: L.str(n.vote.match, 40), t1: L.str(n.vote.t1, 40), t2: L.str(n.vote.t2, 40), until: L.str(n.vote.until, 30) } : null;
@@ -59,6 +61,16 @@ module.exports = L.wrap(async (req, res) => {
       if (typeof n.showPhotos === 'boolean') next.showPhotos = n.showPhotos;
     }
     await L.setJSON('cfg:' + b.site, next);
+    try {   // tell the two teams when management opens / awards their auction
+      const was = new Map((cur.auctions || []).map((a) => [a.id, a])), url = '/#' + b.site + '/transfers', fmt = (n) => Math.round(+n || 0).toLocaleString('en-US');
+      for (const a of next.auctions || []) {
+        const o = was.get(a.id);
+        if (a.open && (!o || !o.open)) await L.notifyTeams(b.site, L.aucParties(a), { title: '🔨 فُتح مزاد', body: `مزاد على ${a.player}${a.until ? ' — ينتهي ' + new Date(a.until).toLocaleString('ar-SA-u-nu-latn', { timeZone: 'Asia/Riyadh', weekday: 'long', hour: 'numeric', minute: '2-digit' }) : ''}`, url });
+        else if (!a.open && o && o.open && a.winner) await L.notifyTeams(b.site, L.aucParties(a), { title: '🏁 تمت الترسية', body: a.kept ? `${a.player} بقي مع ${a.from} بـ ${fmt(a.price)}` : `${a.player} رسى على ${a.winner} بـ ${fmt(a.price)}`, url });
+        else if (o && o.req && !a.req && !a.open) {}
+      }
+      for (const o of cur.auctions || []) if (o.req && !(next.auctions || []).some((a) => a.id === o.id)) await L.notifyTeams(b.site, [o.by], { title: '❌ رُفض طلب المزاد', body: `طلبكم على ${o.player} ما تمت الموافقة عليه`, url });
+    } catch (e) {}
     await L.audit(role, 'edit-config', b.site + ': ' + (b.note || 'teams/players'));
     return res.status(200).json({ ok: true, cfg: next });
   }
