@@ -6,7 +6,7 @@ module.exports = L.wrap(async (req, res) => {
   const role = L.roleOf(req, b);
   if (req.method === 'GET') {
     const site = L.str(req.query.site, 40), cfg = await L.getCfg(site);
-    if (L.SITES.includes(site)) { try { const s = await L.suspensions(site, cfg); cfg.suspended = s.filter((x) => x.left); cfg.cardWarn = s.filter((x) => x.warn); } catch (e) {} }
+    if (L.SITES.includes(site)) { try { const s = await L.suspensions(site, cfg); cfg.suspended = s.filter((x) => x.left); cfg.cardWarn = s.filter((x) => x.warn); } catch (e) {} try { cfg.balances = cfg.eco && cfg.eco.on ? L.balances(cfg, await L.finishedMatches(site)) : null; } catch (e) {} }
     const fixtures = (await L.getJSON('fixtures', [])).filter(f => f && f.id).map(f => Object.assign(f, { tournament: L.renameLeague(f.tournament) }));
     if (!cfg.showPhotos && !L.atLeast(role, 'manager')) {
       for (const t of Object.values(cfg.teams)) (t.players || []).forEach(p => { delete p.photo; });
@@ -49,7 +49,7 @@ module.exports = L.wrap(async (req, res) => {
     })).filter(a => a.player);
     if (n.vote !== undefined) next.vote = n.vote && n.vote.match ? { match: L.str(n.vote.match, 40), t1: L.str(n.vote.t1, 40), t2: L.str(n.vote.t2, 40), until: L.str(n.vote.until, 30) } : null;
     if (n.tv !== undefined) next.tv = n.tv ? { off: !!n.tv.off, ticker: L.str(n.tv.ticker, 160), sponsors: (Array.isArray(n.tv.sponsors) ? n.tv.sponsors : []).slice(0, 12).map(x => ({ id: L.str(x && x.id, 40), name: L.str(x && x.name, 40) })).filter(x => x.id) } : null;
-    delete next.suspended; delete next.cardWarn;
+    delete next.suspended; delete next.cardWarn; delete next.balances;
     if (L.atLeast(role, 'admin')) {
       if (n.eco) { const e = n.eco, o = { on: !!e.on }; for (const k of ['start', 'win', 'draw', 'loss', 'yellow', 'red', 'blue', 'goal', 'clean', 'duty']) o[k] = L.num(e[k], 1e9); next.eco = o; }
       if (n.game) next.game = { half: Math.max(1, L.num(n.game.half, 90)), cards: !!n.game.cards, blue: !!n.game.blue, var: !!n.game.var, pens: !!n.game.pens, suspY: L.num(n.game.suspY, 9), suspR: L.num(n.game.suspR, 9) };

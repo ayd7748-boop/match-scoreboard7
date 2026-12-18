@@ -188,6 +188,7 @@ function cleanMatch(m) {
     pens: Array.isArray(m.pens) && m.pens.length === 2 ? [num(m.pens[0]), num(m.pens[1])] : null,
     events: ev, log: Array.isArray(m.log) ? m.log.slice(-500).map((l) => str(l, 240)) : [],
     edited: !!m.edited, manual: !!m.manual, fixture: str(m.fixture, 30),
+    present: m.present && typeof m.present === 'object' ? { t1: (Array.isArray(m.present.t1) ? m.present.t1 : []).slice(0, 40).map((x) => str(x, 60)), t2: (Array.isArray(m.present.t2) ? m.present.t2 : []).slice(0, 40).map((x) => str(x, 60)) } : null,
   };
 }
 
@@ -220,4 +221,83 @@ async function suspensions(site, cfg) {
   return Object.keys(pend).filter((p) => pend[p] > 0).map((p) => ({ name: p, team: home[p] || '', left: pend[p], why: why[p] || '' }))
     .concat(Object.keys(y).filter((p) => y[p] > 0 && !(pend[p] > 0)).map((p) => ({ name: p, team: home[p] || '', warn: y[p] })));
 }
-module.exports = { suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
+
+// ---- finished matches + team balances (same rules as the log app's ledger) ----
+async function finishedMatches(site) {
+  const flat = (await redis(['HGETALL', 'm:' + site])) || [], ms = [];
+  for (let i = 1; i < flat.length; i += 2) { try { const m = JSON.parse(flat[i]); if (m.status === 'finished') ms.push(m); } catch (e) {} }
+  return ms;
+}
+function balances(cfg, ms) {
+  const e = cfg.eco || {}, B = {}, add = (n, a) => { if (n in B) B[n] += +a || 0; };
+  (cfg.order || Object.keys(cfg.teams || {})).forEach((n) => { B[n] = +e.start || 0; });
+  ms.forEach((m) => [1, 2].forEach((me) => {
+    const t = me === 1 ? m.t1 : m.t2, a = me === 1 ? m.s1 : m.s2, b = me === 1 ? m.s2 : m.s1;
+    add(t, a > b ? +e.win : a < b ? -e.loss : +e.draw);
+    const mine = (m.events || []).filter((x) => (x.team === 2 ? 2 : 1) === me);
+    ['yellow', 'red', 'blue'].forEach((k) => mine.filter((x) => x.type === k).forEach(() => { if (+e[k]) add(t, -e[k]); }));
+    const gl = mine.filter((x) => x.type === 'goal').reduce((s, x) => s + (x.pts > 1 ? x.pts : 1), 0);
+    if (+e.goal && gl) add(t, +e.goal * gl);
+    if (+e.clean && !mine.some((x) => ['yellow', 'red', 'blue'].includes(x.type))) add(t, +e.clean);
+  }));
+  (cfg.transfers || []).forEach((t) => { if (!t.price) return; add(t.to, -t.price); add(t.from, +t.price); });
+  (cfg.adj || []).forEach((a) => add(a.team, a.amount));
+  return B;
+}
+
+// ---- web push (VAPID + aes128gcm, RFC 8291/8292) ----
+const b64u = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s) => Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+async function vapid() {
+  let v = await getJSON('vapid', null);
+  if (!v) {
+    const ec = crypto.createECDH('prime256v1'); ec.generateKeys();
+    const nv = { pub: b64u(ec.getPublicKey()), priv: b64u(ec.getPrivateKey()) };
+    await redis(['SET', 'vapid', JSON.stringify(nv), 'NX']);
+    v = await getJSON('vapid', nv);
+  }
+  return v;
+}
+const hmac = (key, data) => crypto.createHmac('sha256', key).update(data).digest();
+function encryptPush(sub, payload) {
+  const ua = unb64u(sub.keys.p256dh), auth = unb64u(sub.keys.auth);
+  const ec = crypto.createECDH('prime256v1'); ec.generateKeys();
+  const as = ec.getPublicKey(), shared = ec.computeSecret(ua), salt = crypto.randomBytes(16);
+  const ikm = hmac(hmac(auth, shared), Buffer.concat([Buffer.from('WebPush: info\0'), ua, as, Buffer.from([1])]));
+  const prk = hmac(salt, ikm);
+  const cek = hmac(prk, Buffer.from('Content-Encoding: aes128gcm\0\x01', 'binary')).subarray(0, 16);
+  const nonce = hmac(prk, Buffer.from('Content-Encoding: nonce\0\x01', 'binary')).subarray(0, 12);
+  const c = crypto.createCipheriv('aes-128-gcm', cek, nonce);
+  const body = Buffer.concat([c.update(Buffer.concat([Buffer.from(payload, 'utf8'), Buffer.from([2])])), c.final(), c.getAuthTag()]);
+  const head = Buffer.alloc(21); salt.copy(head, 0); head.writeUInt32BE(4096, 16); head[20] = 65;
+  return Buffer.concat([head, as, body]);
+}
+function vapidAuth(v, endpoint) {
+  const pub = unb64u(v.pub), key = crypto.createPrivateKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', d: v.priv, x: b64u(pub.subarray(1, 33)), y: b64u(pub.subarray(33)) } });
+  const data = b64u(JSON.stringify({ typ: 'JWT', alg: 'ES256' })) + '.' + b64u(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'https://murtqa-log.vercel.app' }));
+  const sig = crypto.sign('sha256', Buffer.from(data), { key, dsaEncoding: 'ieee-p1363' });
+  return `vapid t=${data}.${b64u(sig)}, k=${v.pub}`;
+}
+async function pushOne(v, sub, payload) {
+  const r = await fetch(sub.endpoint, { method: 'POST', headers: { TTL: '7200', Urgency: 'high', 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', Authorization: vapidAuth(v, sub.endpoint) }, body: encryptPush(sub, JSON.stringify(payload)) });
+  return r.status;
+}
+// send to everyone following this site; drops dead subscriptions; never takes longer than ~5 s
+async function notify(site, payload) {
+  try {
+    const flat = (await redis(['HGETALL', 'push:' + site])) || [];
+    if (!flat.length) return 0;
+    const v = await vapid(); let ok = 0;
+    const jobs = [];
+    for (let i = 0; i < flat.length; i += 2) {
+      let sub = null; try { sub = JSON.parse(flat[i + 1]); } catch (e) {}
+      if (!sub || !sub.endpoint) continue;
+      const k = flat[i];
+      jobs.push(pushOne(v, sub, payload).then((st) => { if (st === 404 || st === 410) return redis(['HDEL', 'push:' + site, k]); if (st < 300) ok++; }).catch(() => {}));
+    }
+    await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 5000))]);
+    return ok;
+  } catch (e) { return 0; }
+}
+
+module.exports = { finishedMatches, balances, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };

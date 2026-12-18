@@ -47,6 +47,14 @@ module.exports = L.wrap(async (req, res) => {
     const raw = JSON.stringify(m);
     if (raw.length > 250000) return res.status(413).json({ error: 'too large' });
     await L.redis(['HSET', key, m.id, raw]);
+    if (!admin) {   // phone notifications for people following this link
+      const vs = `${m.t1} ${m.s1} - ${m.s2} ${m.t2}`, url = '/#' + b.site + '/matches';
+      let n = null;
+      if (m.status === 'finished' && (!p || p.status !== 'finished')) n = { title: '🏁 انتهت المباراة', body: vs, url };
+      else if (m.status === 'live' && p && m.s1 + m.s2 > (p.s1 || 0) + (p.s2 || 0)) { const g = (m.events || []).filter((e) => e.type === 'goal').pop(); n = { title: '⚽ هدف' + (g && g.teamName ? ' لـ ' + g.teamName : '') + '!', body: (g && g.player ? g.player + ' — ' : '') + vs, url }; }
+      else if (m.status === 'live' && !p) n = { title: '🟢 بدأت المباراة', body: `${m.t1} × ${m.t2}`, url };
+      if (n) { n.tag = m.id; await L.notify(b.site, n); }
+    }
     if (admin) await L.audit(role, p ? 'edit-match' : 'add-match', `${b.site}: ${m.t1} ${m.s1}-${m.s2} ${m.t2}`);
     return res.status(200).json({ ok: true, id: m.id });
   }

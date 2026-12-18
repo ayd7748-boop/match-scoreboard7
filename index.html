@@ -4200,6 +4200,7 @@ body>#m3p-net,#m3p-net{position:fixed!important;z-index:10006!important;top:10px
 body>#m3p-net.show,#m3p-net.show{display:block}
 body>#m3p-warn,#m3p-warn{position:fixed!important;z-index:10007!important;top:18%;left:50%;transform:translate(-50%,-20px);opacity:0;pointer-events:none;padding:14px 30px;border-radius:20px;background:linear-gradient(135deg,#f5c95c,#d99a22);color:#2a1c00;font:900 clamp(20px,3vw,40px) Tajawal,sans-serif;box-shadow:0 14px 40px rgba(0,0,0,.45);transition:.4s}
 body>#m3p-warn.show,#m3p-warn.show{opacity:1;transform:translate(-50%,0)}
+.m3p-atts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.m3p-att h4{margin:0 0 6px;font:900 .95rem Tajawal,sans-serif}.m3p-att h4 small{opacity:.7}.m3p-att label{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.05);margin-bottom:4px;font-weight:700;cursor:pointer}.m3p-att input{width:18px;height:18px;accent-color:#16c7b0}
 .m3p-pre h3{margin:14px 0 8px;font:900 1.05rem Tajawal,sans-serif}
 .m3p-pre .pl{display:flex;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.06);margin-bottom:6px;font-weight:800}
 .m3p-pre .pl small{opacity:.7;font-weight:700}
@@ -5046,7 +5047,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   function logRecord(status){
     let lines = []; try{ lines = logEntries.slice(-500); }catch(e){}
     return { id: S.id, date: new Date(+String(S.id).slice(1) || Date.now()).toISOString(), status, tournament: G.fullTitle, program: G.prog,
-      t1: G.t1, t2: G.t2, s1: G.s1, s2: G.s2, half: S.half, pens: S.pens && penWinner(S.pens) ? penScore(S.pens) : null, events: S.events, log: lines, fixture: S.fixture || '' };
+      t1: G.t1, t2: G.t2, s1: G.s1, s2: G.s2, half: S.half, pens: S.pens && penWinner(S.pens) ? penScore(S.pens) : null, events: S.events, log: lines, fixture: S.fixture || '', present: S.present || null };
   }
   function worthLogging(){ return !!S.fixture || G.s1 + G.s2 > 0 || S.events.length > 0 || (S.el[0] || 0) + (S.el[1] || 0) >= 20 || S.full; }
   function postLog(match, beacon){
@@ -5132,9 +5133,10 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       </div>
       <select id="m3p-tour" style="max-width:220px"><option value="">كل البطولات</option>${tours.map(t => `<option ${t === leagueFilter ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
     if (leagueTab === 'table'){
-      const st = standings(ms);
-      html += `<table class="m3p-table"><thead><tr><th>#</th><th style="text-align:right">الفريق</th><th>لعب</th><th>فوز</th><th>تعادل</th><th>خسارة</th><th>له</th><th>عليه</th><th>الفارق</th><th>النقاط</th></tr></thead><tbody>
-        ${st.map((r, i) => `<tr class="${i === 0 && r.p ? 'top' : ''}"><td>${i === 0 && r.p ? '🏆' : i + 1}</td><td class="team"><img src="${logo(r.team)}" alt="">${esc(r.team)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}</td><td>${r.ga}</td><td>${r.gf - r.ga > 0 ? '+' : ''}${r.gf - r.ga}</td><td class="pts">${r.pts}</td></tr>`).join('')}
+      const st = standings(ms), BL = remoteCfg && remoteCfg.balances && !leagueFilter ? remoteCfg.balances : null, fm = (n) => Math.round(+n || 0).toLocaleString('en-US');
+      if (BL) st.sort((x, y) => (BL[y.team] || 0) - (BL[x.team] || 0) || y.pts - x.pts);
+      html += `${BL ? '<p class="m3p-muted" style="margin-top:0">💰 الترتيب حسب الرصيد — أعلى رصيد هو بطل الدوري</p>' : ''}<table class="m3p-table"><thead><tr><th>#</th><th style="text-align:right">الفريق</th><th>لعب</th><th>فوز</th><th>تعادل</th><th>خسارة</th><th>له</th><th>عليه</th><th>الفارق</th><th>النقاط</th>${BL ? '<th>💰 الرصيد</th>' : ''}</tr></thead><tbody>
+        ${st.map((r, i) => `<tr class="${i === 0 && r.p ? 'top' : ''}"><td>${i === 0 && r.p ? '🏆' : i + 1}</td><td class="team"><img src="${logo(r.team)}" alt="">${esc(r.team)}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}</td><td>${r.ga}</td><td>${r.gf - r.ga > 0 ? '+' : ''}${r.gf - r.ga}</td><td class="pts">${r.pts}</td>${BL ? `<td dir="ltr">${fm(BL[r.team])}</td>` : ''}</tr>`).join('')}
       </tbody></table>${ms.length ? '' : '<div class="m3p-empty">تُضاف المباريات هنا تلقائيًا عند صافرة النهاية.</div>'}`;
     } else if (leagueTab === 'players'){
       const ps = playerStats(ms);
@@ -5494,7 +5496,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     if (!MAIN || $('m3p-dock')) return;
     const d = document.createElement('div'); d.id = 'm3p-dock';
     const items = [
-      ['league', '🏆', 'الدوري'], ['players', '📊', 'الإحصائيات'], ['report', '📄', 'التقرير'], ['clock', '⏱️', 'الوقت'], ['undo', '↩️', 'تراجع'], ['pens', '🥅', 'ركلات الترجيح'],
+      ['league', '🏆', 'الدوري'], ['players', '📊', 'الإحصائيات'], ['report', '📄', 'التقرير'], ['clock', '⏱️', 'الوقت'], ['undo', '↩️', 'تراجع'], ['att', '✅', 'الحضور'], ['pens', '🥅', 'ركلات الترجيح'],
       ['end', '🏁', 'إنهاء المباراة'], ['screen', '📺', 'شاشة بجهاز آخر'], ['sound', soundOn ? '🔊' : '🔇', 'الصوت'], ['keys', '⌨️', 'الاختصارات'], ['install', '📲', 'تثبيت كتطبيق']
     ];
     d.innerHTML = items.map(([k, i, l]) => `<button id="m3p-d-${k}" data-k="${k}" title="${l}" ${k === 'install' && standalone ? 'hidden' : ''}><span class="ico">${i}</span><span class="lbl">${l}</span></button>`).join('');
@@ -5507,6 +5509,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       else if (k === 'report'){ if (!G.started){ toast('ابدأ مباراة أولًا، أو افتح تقرير مباراة سابقة من الدوري ← المباريات'); return; } openReport(); }
       else if (k === 'clock') openClock();
       else if (k === 'undo') undoLast();
+      else if (k === 'att') preMatch(true);
       else if (k === 'pens'){ if (!G.started){ toast('ابدأ مباراة أولًا'); return; } openPens(); }
       else if (k === 'end'){ if (!G.started){ toast('لا توجد مباراة جارية'); return; }
         if (S.full){ showFullOver(fullData()); return; }
@@ -5658,15 +5661,32 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     try{ addLog(`↩️ تراجع عن: ${nm} لـ [${e.teamName}]${e.player ? ' — ' + e.player : ''} (${G.s1} - ${G.s2})`); }catch(x){}
     try{ broadcastState(); }catch(x){} save(); pushLog(true); send({ type: 'PRO_UNDO', e }); toast('✓ تم التراجع');
   }
-  function preMatch(){
-    if (!G.started || S.full || S.preShown) return;
+  function preMatch(force){
+    if (!G.started || (!force && (S.full || S.preShown))) return;
     const c = remoteCfg || {}, mine = (x) => x.team === G.t1 || x.team === G.t2;
     const sus = (c.suspended || []).filter(mine), warn = (c.cardWarn || []).filter(mine), NY = +((c.game || {}).suspY) || 2;
-    S.preShown = true; if (!sus.length && !warn.length) return;
-    const b = modal('m3p-pre', '📋 قبل بداية المباراة'); b.classList.add('m3p-pre');
+    S.preShown = true;
+    const b = modal('m3p-pre', force ? '✅ حضور اللاعبين' : '📋 قبل بداية المباراة'); b.classList.add('m3p-pre');
     b.innerHTML = (sus.length ? `<h3>⛔ موقوفون — لا يلعبون هذه المباراة</h3>` + sus.map(x => `<div class="pl"><span>${esc(x.name)} <small>${esc(x.team)}</small></span><small>${esc(x.why || '')}</small></div>`).join('') : '')
       + (warn.length ? `<h3>🟨 عليهم إنذار — ${NY > 1 ? 'أي إنذار جديد قد يوقفهم المباراة الجاية' : 'انتبه'}</h3>` + warn.map(x => `<div class="pl"><span>${esc(x.name)} <small>${esc(x.team)}</small></span><small>${x.warn} من ${NY}</small></div>`).join('') : '')
-      + `<p class="m3p-muted" style="margin-bottom:0">الموقوفون محذوفون من قائمة اللاعبين تلقائيًا.</p>`;
+      + ((sus.length || warn.length) ? `<p class="m3p-muted">الموقوفون محذوفون من قائمة اللاعبين تلقائيًا.</p>` : '')
+      + attHTML();
+    attBind(b);
+  }
+  /* attendance: who actually came (all ticked by default, untick the absent) */
+  function attHTML(){
+    const col = (k, n) => { const ps = (teamPlayersData[n] || []).filter(Boolean); if (!ps.length) return '';
+      const on = S.present && S.present[k] ? new Set(S.present[k]) : null;
+      return `<div class="m3p-att"><h4>${esc(n)} <small data-cnt="${k}"></small></h4>${ps.map(p => `<label><input type="checkbox" data-att="${k}" value="${esc(p)}" ${!on || on.has(p) ? 'checked' : ''}><span>${esc(p)}</span></label>`).join('')}</div>`; };
+    const a = col('t1', G.t1) + col('t2', G.t2);
+    return a ? `<h3>✅ حضور اللاعبين — شيل علامة الغايب</h3><div class="m3p-atts">${a}</div><button class="m3p-btn" id="m3p-att-ok" style="width:100%;margin-top:10px">💾 حفظ الحضور</button>` : '';
+  }
+  function attBind(b){
+    const cnt = () => ['t1', 't2'].forEach(k => { const all = b.querySelectorAll(`[data-att="${k}"]`), c = b.querySelector(`[data-cnt="${k}"]`); if (c) c.textContent = `(${[...all].filter(x => x.checked).length} من ${all.length})`; });
+    const keep = () => { S.present = { t1: [...b.querySelectorAll('[data-att="t1"]:checked')].map(x => x.value), t2: [...b.querySelectorAll('[data-att="t2"]:checked')].map(x => x.value) }; save(); };
+    b.querySelectorAll('[data-att]').forEach(x => x.onchange = () => { cnt(); keep(); });
+    cnt(); if (b.querySelector('[data-att]') && !S.present) keep();
+    const ok = b.querySelector('#m3p-att-ok'); if (ok) ok.onclick = () => { keep(); pushLog(true); b.closest('.m3p-modal').classList.remove('show'); try{ toast('✓ تم حفظ الحضور'); }catch(e){} };
   }
   function openKeys(){
     const b = modal('m3p-keys-m', '⌨️ اختصارات الكيبورد');
@@ -5738,7 +5758,8 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
       names.forEach(row);
       ms.forEach(m => { const a = row(m.t1), b = row(m.t2); a.p++; b.p++; a.gf += m.s1; a.ga += m.s2; b.gf += m.s2; b.ga += m.s1;
         if (m.s1 > m.s2){ a.w++; b.l++; a.pts += P.w; b.pts += P.l; } else if (m.s2 > m.s1){ b.w++; a.l++; b.pts += P.w; a.pts += P.l; } else { a.d++; b.d++; a.pts += P.d; b.pts += P.d; } });
-      const st = Object.values(T).filter(r => names.includes(r.team)).sort((x, y) => y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf);
+      const B = c.balances || null; Object.values(T).forEach(r => { r.bal = B && B[r.team] != null ? B[r.team] : null; });
+      const st = Object.values(T).filter(r => names.includes(r.team)).sort((x, y) => (B ? (y.bal || 0) - (x.bal || 0) : 0) || y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf);
       const SC = {}; ms.forEach(m => (m.events || []).forEach(e => { if (e.type === 'goal' && e.player){ const k = e.player + '|' + e.teamName; (SC[k] = SC[k] || { name: e.player, team: e.teamName, g: 0 }).g++; } }));
       const sc = Object.values(SC).sort((a, b) => b.g - a.g);
       const now = Date.now(), up = (store.get('m3p-fx', []) || []).filter(f => new Date(f.date).getTime() > now - 3 * 3600e3).sort((a, b) => String(a.date).localeCompare(String(b.date))).filter(f => !(f.t1 === G.t1 && f.t2 === G.t2) || new Date(f.date).getTime() > now + 3600e3).slice(0, 4);
@@ -5750,7 +5771,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
   async function tickerItems(){
     const d = await tvData(), c = tvCfg(), out = [];
     const tx = ((c.tv || {}).ticker || '').trim(); if (tx) out.push(['📣 إعلان', tx]);
-    if (d && d.st.length) out.push(['🏆 الترتيب', d.st.slice(0, 6).map((r, i) => `${i + 1}. ${r.team} (${r.pts})`).join('   •   ')]);
+    if (d && d.st.length) out.push(['🏆 الترتيب', d.st.slice(0, 6).map((r, i) => `${i + 1}. ${r.team} (${r.bal != null ? Math.round(r.bal).toLocaleString('en-US') : r.pts})`).join('   •   ')]);
     if (d && d.sc.length) out.push(['⚽ الهدافون', d.sc.slice(0, 5).map(p => `${shortN(p.name)} — ${p.g}`).join('   •   ')]);
     if (d && d.up.length) out.push(['📅 القادمة', d.up.map(f => `${f.t1} × ${f.t2} ${fxWhen(f)}`).join('   •   ')]);
     const susp = (c.suspended || []); if (susp.length) out.push(['⛔ موقوفون', susp.map(x => `${shortN(x.name)} (${x.team})`).join('   •   ')]);
@@ -5778,7 +5799,7 @@ body.m3p-lobby-on #m3p-dock,body.m3p-lobby-on #remote-pairing-panel{display:none
     let h = $('m3p-hb'); if (!h){ h = document.createElement('div'); h.id = 'm3p-hb'; document.body.appendChild(h); h.addEventListener('click', () => h.classList.remove('show')); }
     const im = (n) => logo(n) ? `<img src="${logo(n)}" alt="">` : '';
     h.innerHTML = `<div class="wrap"><h1>بين الشوطين</h1><div class="cols">
-      <div class="box"><h2>🏆 الترتيب</h2>${d.st.slice(0, 8).map((r, i) => `<div class="r"><span class="i">${i + 1}</span>${im(r.team)}<span>${esc(r.team)}</span><span class="g">${r.pts}</span></div>`).join('') || '<div class="r">لا توجد نتائج بعد</div>'}</div>
+      <div class="box"><h2>🏆 الترتيب</h2>${d.st.slice(0, 8).map((r, i) => `<div class="r"><span class="i">${i + 1}</span>${im(r.team)}<span>${esc(r.team)}</span><span class="g">${r.bal != null ? Math.round(r.bal).toLocaleString('en-US') : r.pts}</span></div>`).join('') || '<div class="r">لا توجد نتائج بعد</div>'}</div>
       <div class="box"><h2>⚽ الهدافون</h2>${d.sc.slice(0, 6).map((p, i) => `<div class="r"><span class="i">${i + 1}</span>${im(p.team)}<span>${esc(shortN(p.name))}</span><span class="g">${p.g}</span></div>`).join('') || '<div class="r">لا توجد أهداف بعد</div>'}</div>
       <div class="box"><h2>📅 القادمة</h2>${d.up.map(f => `<div class="r" style="flex-wrap:wrap">${im(f.t1)}<span>${esc(f.t1)} × ${esc(f.t2)}</span>${im(f.t2)}<small style="width:100%;opacity:.7;font-size:.8em">${esc(fxWhen(f))}</small></div>`).join('') || '<div class="r">لا توجد مواعيد</div>'}</div>
     </div></div>`;

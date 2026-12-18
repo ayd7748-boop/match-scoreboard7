@@ -334,3 +334,14 @@ html.light .neg{color:#c62828!important}
 .auc .av{width:48px;height:48px}.auc-top{text-align:center;font-size:.8rem;color:var(--muted);line-height:1.5}.auc-top b{font-size:1.25rem;color:var(--gold)}
 .card-box.ready{border-color:rgba(245,201,92,.45)}
 html.light .vres,html.light .auc{background:rgba(16,60,70,.045)}
+/* round 4: predictions + notifications */
+.pr{margin-bottom:12px}
+.pr-row{display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:10px}
+.pr-row input{flex:0 0 58px;width:58px!important;min-width:0;padding:0;height:58px;text-align:center;font:700 1.7rem "Chakra Petch",sans-serif;border-radius:14px}
+.pr-t{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;text-align:center}
+.pr-t .lg,.pr-t .badge{width:52px;height:52px}
+.pr-t b{font-size:.95rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.pr-bar{display:flex;height:9px;border-radius:9px;overflow:hidden;margin:12px 0 6px;background:rgba(255,255,255,.08)}
+.pr-bar i:nth-child(1){background:#16c7b0}.pr-bar i:nth-child(2){background:#9aa3b2}.pr-bar i:nth-child(3){background:#f5c95c}
+#push-btn.on{border-color:rgba(61,220,132,.5);color:#3ddc84;background:rgba(61,220,132,.08)}
+@media (max-width:600px){#push-btn{padding:6px 9px;font-size:.75rem}}

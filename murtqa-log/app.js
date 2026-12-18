@@ -82,7 +82,8 @@ function standings(){
     else if (m.s2 > m.s1){ b.w++; a.l++; b.pts += P.w; a.pts += P.l; b.form.push('W'); a.form.push('L'); }
     else { a.d++; b.d++; a.pts += P.d; b.pts += P.d; a.form.push('D'); b.form.push('D'); }
   });
-  return Object.values(T).sort((x, y) => y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || x.team.localeCompare(y.team, 'ar'));
+  const on = S.cfg && eco().on; Object.values(T).forEach(r => { r.bal = on ? balance(r.team) : 0; });
+  return Object.values(T).sort((x, y) => (on ? y.bal - x.bal : 0) || y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || x.team.localeCompare(y.team, 'ar'));
 }
 function playerStats(){
   const P = {};
@@ -607,11 +608,11 @@ function editMatch(m){
 /* ---------------- standings ---------------- */
 function vTable(){
   const st = standings(), P = pts();
-  let html = `<div class="sec-title"><h2>🏆 جدول الترتيب</h2><span class="note">الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l} — ثم فارق الأهداف ثم الأهداف المسجلة</span></div>
-    <div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th style="text-align:right">الفريق</th><th>لعب</th><th>فوز</th><th>تعادل</th><th>خسارة</th><th>له</th><th>عليه</th><th>الفارق</th><th>آخر النتائج</th><th>النقاط</th></tr></thead><tbody>`;
+  let html = `<div class="sec-title"><h2>🏆 جدول الترتيب</h2><span class="note">${eco().on ? '💰 الترتيب حسب الرصيد — صاحب أعلى رصيد هو بطل الدوري • عند التساوي: النقاط ثم فارق الأهداف' : `الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l} — ثم فارق الأهداف ثم الأهداف المسجلة`}</span></div>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th style="text-align:right">الفريق</th><th>لعب</th><th>فوز</th><th>تعادل</th><th>خسارة</th><th>له</th><th>عليه</th><th>الفارق</th><th>آخر النتائج</th><th>النقاط</th>${eco().on ? '<th>💰 الرصيد</th>' : ''}</tr></thead><tbody>`;
   st.forEach((r, i) => {
     html += `<tr class="click ${i === 0 && r.p ? 'top' : ''}" data-team="${esc(r.team)}"><td>${i === 0 && r.p ? '🏆' : i + 1}</td><td class="nm"><div>${logo(r.team)}${esc(r.team)}</div></td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}</td><td>${r.ga}</td><td>${r.gf - r.ga > 0 ? '+' : ''}${r.gf - r.ga}</td>
-      <td><span class="form">${r.form.slice(-5).reverse().map(f => `<b class="${f}">${f === 'W' ? 'ف' : f === 'D' ? 'ت' : 'خ'}</b>`).join('')}</span></td><td class="pts">${r.pts}</td></tr>`;
+      <td><span class="form">${r.form.slice(-5).reverse().map(f => `<b class="${f}">${f === 'W' ? 'ف' : f === 'D' ? 'ت' : 'خ'}</b>`).join('')}</span></td>${eco().on ? `<td>${r.pts}</td><td class="pts" dir="ltr">${money(r.bal)}</td>` : `<td class="pts">${r.pts}</td>`}</tr>`;
   });
   html += '</tbody></table></div>';
   if (!finished().length) html += '<div class="empty">تُحسب النقاط تلقائيًا من المباريات المنتهية.</div>';
@@ -1150,7 +1151,7 @@ async function drawVs(x, W, H){
   if (G.cmp && v.cmp){
     const st = standings(), ps = playerStats(), row = (n) => { const r = st.find(q => q.team === n) || { pts:0, w:0, gf:0 }, p = ps.filter(q => q.team === n && q.g > 0).sort((a, b) => b.g - a.g)[0]; return { r, p }; }, a = row(v.t1), b = row(v.t2);
     const short = (p) => p ? shortName(p.name) + ' (' + p.g + ')' : '—';
-    const rows = [['النقاط', a.r.pts, b.r.pts], ['الأهداف', a.r.gf, b.r.gf], ['الهدّاف', short(a.p), short(b.p)]], rh = story ? 92 : 60, y0 = G.cmp + (v.venue && !story ? 6 : 0);
+    const rows = [eco().on ? ['الرصيد', money(a.r.bal), money(b.r.bal)] : ['النقاط', a.r.pts, b.r.pts], ['الأهداف', a.r.gf, b.r.gf], ['الهدّاف', short(a.p), short(b.p)]], rh = story ? 92 : 60, y0 = G.cmp + (v.venue && !story ? 6 : 0);
     rows.forEach((q, i) => { const y = y0 + i * rh, h = rh - 12, n = typeof q[1] === 'number'; x.fillStyle = L ? 'rgba(255,255,255,.75)' : 'rgba(6,20,36,.72)'; rr(x, 85, y, W - 170, h, 16); x.fill();
       if (n){ const mx = Math.max(q[1], q[2], 1), bar = W * .24; [[W / 2 + 120, q[1] / mx, c1, 1], [W / 2 - 120, q[2] / mx, c2, -1]].forEach(([s, k, c, d2]) => { x.fillStyle = PAL.panel; rr(x, d2 > 0 ? s : s - bar, y + h / 2 - 5, bar, 10, 5); x.fill(); if (k > 0){ x.fillStyle = c; const w = Math.max(12, bar * k); rr(x, d2 > 0 ? s : s - w, y + h / 2 - 5, w, 10, 5); x.fill(); } }); }
       const z = story ? 34 : 26, ym = y + h / 2 + z * .34; txt(x, q[0], W / 2, ym, `900 ${z - 2}px Tajawal`, L ? '#9a6d12' : '#f5c95c', { shadow:false });
@@ -1462,7 +1463,7 @@ async function drawVsPlain(x, W, H, v){
   if (cmpOn){
     y += gap; const stt = standings(), ps = playerStats(), row = (n) => ({ r: stt.find(q => q.team === n) || { pts:0, gf:0 }, p: ps.filter(q => q.team === n && q.g > 0).sort((a, b) => b.g - a.g)[0] }), a = row(v.t1), b = row(v.t2);
     const lab = (p) => p ? shortName(p.name) + ' (' + p.g + ')' : '—';
-    [['النقاط', a.r.pts, b.r.pts], ['الأهداف', a.r.gf, b.r.gf], ['الهدّاف', lab(a.p), lab(b.p)]].forEach((q, i) => {
+    [eco().on ? ['الرصيد', money(a.r.bal), money(b.r.bal)] : ['النقاط', a.r.pts, b.r.pts], ['الأهداف', a.r.gf, b.r.gf], ['الهدّاف', lab(a.p), lab(b.p)]].forEach((q, i) => {
       const yy = y + i * rh, h = rh - 12, cc = CARD(x, 85, yy, W - 170, h, 16, false), ym = yy + h / 2, z = story ? 32 : 26;
       txt(x, q[0], W / 2, ym + z * .34, `900 ${z - 2}px Tajawal`, cc.acc, { shadow:false });
       if (typeof q[1] === 'number'){ const zz = story ? 44 : 36; txt(x, String(q[1]), W - 140, ym + zz * .35, `700 ${zz}px "Chakra Petch"`, cc.ink, { shadow:false }); txt(x, String(q[2]), 140, ym + zz * .35, `700 ${zz}px "Chakra Petch"`, cc.ink, { shadow:false }); }
@@ -1594,21 +1595,24 @@ async function drawBody(c){
     txt(x, trWhen(t), W / 2, G.m, '800 32px Tajawal', PAL.accent, { max:W - 140 });
     return footer(x, W, H);
   }
+  if (T === 'leader') return drawLeader(x, W, H);
+  if (T === 'awards') return drawAwards(x, W, H);
   if (T === 'table'){
     BG(x, W, H); await header(x, W, 40, 'جدول الترتيب', S.tour || '');
     const rows = st.slice(0, 10), top = 400, bot = H - footH() - 50, rowH = Math.min(124, (bot - top) / Math.max(rows.length, 1));
-    const COLS = [['لعب', 560], ['فوز', 480], ['تعادل', 400], ['خسارة', 320], ['الفارق', 225], ['النقاط', 120]];
+    const on = eco().on, COLS = on ? [['لعب', 590], ['فوز', 520], ['تعادل', 450], ['خسارة', 380], ['النقاط', 305], ['الرصيد', 150]] : [['لعب', 560], ['فوز', 480], ['تعادل', 400], ['خسارة', 320], ['الفارق', 225], ['النقاط', 120]];
     COLS.forEach(([l, X]) => txt(x, l, X, top - 16, '800 21px Tajawal', PAL.sub, { shadow:false }));
     for (let i = 0; i < rows.length; i++){
       const r = rows[i], y = top + i * rowH, h = rowH - 14, c = CARD(x, 60, y, W - 120, h, 22, i === 0), mid = y + h / 2, z = Math.min(1, h / 96);
       txt(x, String(i + 1), W - 100, mid + 16 * z, `700 ${Math.round(46 * z)}px "Chakra Petch"`, i === 0 ? gold(x, mid - 24, mid + 24) : c.acc, { shadow:false });
       const im = await teamImg(r.team); if (im) fit(x, im, W - 190, mid, h * .7);
-      fitTxt(x, r.team, W - 250, mid + 13 * z, W - 250 - 620, Math.round(38 * z), 900, c.ink, { align:'right', shadow:false });
+      fitTxt(x, r.team, W - 250, mid + 13 * z, W - 250 - (on ? 650 : 620), Math.round(38 * z), 900, c.ink, { align:'right', shadow:false });
       [r.p, r.w, r.d, r.l].forEach((v, k) => txt(x, String(v), COLS[k][1], mid + 13 * z, `700 ${Math.round(36 * z)}px "Chakra Petch"`, c.ink, { shadow:false }));
+      if (on){ txt(x, String(r.pts), 305, mid + 13 * z, `700 ${Math.round(36 * z)}px "Chakra Petch"`, c.ink, { shadow:false }); txt(x, money(r.bal), 150, mid + 15 * z, `700 ${Math.round(38 * z)}px "Chakra Petch"`, i === 0 ? gold(x, mid - 24, mid + 24) : c.acc, { shadow:false, dir:'ltr' }); continue; }
       txt(x, (r.gf - r.ga > 0 ? '+' : '') + (r.gf - r.ga), 225, mid + 13 * z, `700 ${Math.round(36 * z)}px "Chakra Petch"`, c.ink, { shadow:false, dir:'ltr' });
       txt(x, String(r.pts), 120, mid + 18 * z, `700 ${Math.round(50 * z)}px "Chakra Petch"`, i === 0 ? gold(x, mid - 24, mid + 24) : c.acc, { shadow:false });
     }
-    const P = pts(); txt(x, `النقاط: الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l}`, W / 2, top + rows.length * rowH + 30, '700 26px Tajawal', PAL.faint, { shadow:false });
+    const P = pts(); txt(x, on ? 'الترتيب حسب الرصيد — أعلى رصيد هو بطل الدوري' : `النقاط: الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l}`, W / 2, top + rows.length * rowH + 30, '700 26px Tajawal', PAL.faint, { shadow:false });
     return footer(x, W, H);
   }
 }
@@ -1903,6 +1907,221 @@ async function makeVideo(){
 // number boxes always show English digits
 new MutationObserver(() => $$('input[type=number]').forEach(i => { const v = i.value; i.type = 'text'; i.inputMode = 'numeric'; i.dataset.digits = '1'; i.autocomplete = 'off'; i.dir = 'ltr'; i.style.textAlign = 'right'; i.value = v; })).observe(document.body, { childList:true, subtree:true });
 document.addEventListener('input', (e) => { const i = e.target; if (!i.dataset || !i.dataset.digits) return; const v = i.value.replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).replace(/\D/g, ''); if (v !== i.value) i.value = v; }, true);
+/* ================= round 4: leader by balance, season awards, predictions, team/player pages, reminders, post text, push ================= */
+const GW = (n) => n === 1 ? 'هدف واحد' : n === 2 ? 'هدفان' : n + (n <= 10 ? ' أهداف' : ' هدفًا');
+const PRV = (r) => eco().on ? money(r.bal) : r.pts + ' نقطة';
+function fairPlay(){
+  const T = {}; standings().filter(r => r.p).forEach(r => { T[r.team] = { team:r.team, cards:0, w:0, p:r.p }; });
+  finished().forEach(m => (m.events || []).forEach(e => { if (!['yellow', 'red', 'blue'].includes(e.type)) return; const t = e.team === 2 ? m.t2 : m.t1; if (T[t]){ T[t].cards++; T[t].w += e.type === 'red' ? 3 : e.type === 'blue' ? 2 : 1; } }));
+  return Object.values(T).sort((a, b) => a.w / a.p - b.w / b.p || b.p - a.p);
+}
+async function drawLeader(x, W, H){
+  const st = standings(), story = H / W > 1.5, sq = H === W, on = eco().on;
+  BG(x, W, H); await header(x, W, 40, 'متصدر الدوري', on ? 'الأعلى رصيدًا' : 'الأكثر نقاطًا');
+  if (!st.length || !st.some(r => r.p)){ txt(x, 'لا توجد نتائج بعد', W / 2, H / 2, '800 44px Tajawal', PAL.fg); return footer(x, W, H); }
+  const L = st[0], rest = st.slice(1, sq ? 4 : 6), val = (r) => on ? r.bal : r.pts, logoS = sq ? 150 : story ? 380 : 260, top = 330, bot = H - footH() - 10, head = logoS + 60 + 96 + 52 + 30;
+  const rowH = Math.min(sq ? 78 : story ? 120 : 96, (bot - top - head) / Math.max(1, rest.length)), need = head + rest.length * rowH;
+  let y = top + Math.max(0, (bot - top - need) / 2);
+  const cy = y + logoS / 2, hl = x.createRadialGradient(W / 2, cy, logoS * .2, W / 2, cy, logoS);
+  hl.addColorStop(0, 'rgba(245,201,92,.38)'); hl.addColorStop(1, 'rgba(245,201,92,0)'); x.fillStyle = hl; x.beginPath(); x.arc(W / 2, cy, logoS, 0, 7); x.fill();
+  const im = await teamImg(L.team); x.save(); x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 40; x.shadowOffsetY = 16; if (im) fit(x, im, W / 2, cy, logoS); else circleImg(x, null, W / 2, cy, logoS * .45, true, initials(L.team.replace(/^ال/, ''))); x.restore();
+  y += logoS + 60; fitTxt(x, L.team, W / 2, y, W - 200, story ? 84 : 70, 900, PAL.fg, { blur:20 });
+  y += 96; txt(x, on ? money(L.bal) : String(L.pts), W / 2, y, `700 ${story ? 104 : 86}px "Chakra Petch"`, gold(x, y - 80, y), { blur:30, dir:'ltr' });
+  if (!on) txt(x, 'نقطة', W / 2 + 160, y, '900 36px Tajawal', PAL.fg, { shadow:false });
+  y += 52; const nx = rest[0], gap = nx ? val(L) - val(nx) : 0;
+  if (nx) txt(x, gap > 0 ? `يتقدم بفارق ${on ? money(gap) : gap + ' نقطة'} عن ${nx.team}` : `متساوٍ مع ${nx.team}`, W / 2, y, `800 ${sq ? 28 : 32}px Tajawal`, PAL.accent, { shadow:false });
+  y += 30;
+  for (let i = 0; i < rest.length; i++){
+    const r = rest[i], yy = y + i * rowH, h = rowH - 14, c = CARD(x, 120, yy, W - 240, h, 22, false), mid = yy + h / 2, z = Math.min(1, h / 90);
+    txt(x, String(i + 2), W - 160, mid + 14 * z, `700 ${Math.round(40 * z)}px "Chakra Petch"`, c.acc, { shadow:false });
+    const ti = await teamImg(r.team); if (ti) fit(x, ti, W - 235, mid, h * .72);
+    fitTxt(x, r.team, W - 290, mid + 12 * z, 360, Math.round(34 * z), 900, c.ink, { align:'right', shadow:false });
+    txt(x, on ? money(r.bal) : r.pts + ' ن', 230, mid + 13 * z, `700 ${Math.round(36 * z)}px "Chakra Petch"`, c.ink, { shadow:false, dir:'ltr' });
+  }
+  return footer(x, W, H);
+}
+async function drawAwards(x, W, H){
+  const st = standings(), ps = playerStats(), on = eco().on, story = H / W > 1.5;
+  BG(x, W, H); await header(x, W, 40, 'جوائز الموسم', 'حتى الآن');
+  const champ = st[0] && st[0].p ? st[0] : null, scorer = ps.filter(p => p.g > 0).sort((a, b) => b.g - a.g)[0], best = bestPlayer(), fair = fairPlay()[0];
+  const items = [
+    ['🏆 البطل', champ && champ.team, champ && PRV(champ), champ && { team:champ.team }],
+    ['⚽ الهداف', scorer && shortName(scorer.name), scorer && GW(scorer.g), scorer && { p:scorer }],
+    ['👑 أفضل لاعب', best && shortName(best.name), best && (best.team || ''), best && { p:best }],
+    ['🕊️ اللعب النظيف', fair && fair.team, fair && (fair.cards ? fair.cards + (fair.cards > 2 ? ' بطاقات' : ' بطاقة') : 'بدون بطاقات'), fair && { team:fair.team }]];
+  const top = 340, bot = H - footH() - 25, gap = 30, cw = (W - 160 - gap) / 2, ch = Math.min(story ? 560 : 420, (bot - top - gap) / 2), y0 = top + Math.max(0, (bot - top - 2 * ch - gap) / 2);
+  for (let i = 0; i < 4; i++){
+    const [k, name, v, who] = items[i], col = i % 2, X = W - 80 - cw * (col + 1) - gap * col, Y = y0 + (i >> 1) * (ch + gap), c = CARD(x, X, Y, cw, ch, 30, i === 0), cx = X + cw / 2, r = ch * .19, iy = Y + ch * .41;
+    txt(x, k, cx, Y + ch * .15, `900 ${Math.round(ch * .075)}px Tajawal`, c.acc, { shadow:false });
+    if (who && who.team){ const im = await teamImg(who.team); if (im) fit(x, im, cx, iy, r * 2.2); else circleImg(x, null, cx, iy, r, true, initials(who.team.replace(/^ال/, ''))); }
+    else if (who && who.p) circleImg(x, await playerImg(who.p.name, who.p.team), cx, iy, r, true, PERSON);
+    fitTxt(x, name || '—', cx, Y + ch * .76, cw - 40, Math.round(ch * .1), 900, c.ink, { shadow:false });
+    txt(x, v || 'لا توجد بيانات بعد', cx, Y + ch * .9, `800 ${Math.round(ch * .062)}px Tajawal`, c.sub, { shadow:false, dir: on && i === 0 ? 'ltr' : 'rtl' });
+  }
+  return footer(x, W, H);
+}
+TPL.splice(0, 0, ['leader', '🥇', 'متصدر الدوري', 'الأعلى رصيدًا والفارق عن الباقين'], ['awards', '🏅', 'جوائز الموسم', 'البطل والهداف وأفضل لاعب واللعب النظيف']);
+
+/* stats tab: leader + fair play awards */
+const _vStats4 = vStats;
+vStats = function(){
+  _vStats4();
+  const aw = $('.awards'); if (!aw) return;
+  const L = standings()[0], f = fairPlay()[0], card = (k, team, v) => `<div class="award">${team ? logo(team) : '<span class="av">—</span>'}<div class="tx"><div class="k">${k}</div><div class="v">${team ? esc(team) : '—'}</div><div class="s">${esc(v)}</div></div></div>`;
+  aw.insertAdjacentHTML('afterbegin', card(eco().on ? '🥇 المتصدر (الأعلى رصيدًا)' : '🥇 المتصدر', L && L.p ? L.team : '', L && L.p ? PRV(L) : 'لا توجد نتائج بعد') + card('🕊️ اللعب النظيف', f ? f.team : '', f ? (f.cards ? f.cards + ' بطاقة في ' + f.p + ' مباريات' : 'بدون بطاقات') : 'لا توجد نتائج بعد'));
+};
+
+/* team page: balance, last money moves, share link */
+const _openTeam4 = openTeam;
+openTeam = function(n){
+  _openTeam4(n);
+  const sh = $('#sheet'), info = sh.querySelector('.info');
+  if (eco().on && info){
+    const L = ledger(n).slice(-6).reverse(), rk = standings().findIndex(x => x.team === n) + 1;
+    info.insertAdjacentHTML('afterend', `<div class="card-box" style="margin:10px 0"><h4>💰 الرصيد ${money(balance(n))} — المركز ${rk}${rk === 1 ? ' 🥇' : ''}</h4><div class="raw">${L.map(q => `<div><span>${esc(q.txt)}</span><span dir="ltr" style="color:${q.a < 0 ? '#ef5350' : '#3ddc84'}">${q.a > 0 ? '+' : ''}${money(q.a)}</span></div>`).join('')}</div></div>`);
+  }
+  const acts = sh.querySelector('.acts'); if (acts && !$('#tm-share', sh)){ acts.insertAdjacentHTML('beforeend', '<button class="btn teal" id="tm-share">🔗 رابط الفريق</button>'); $('#tm-share', sh).onclick = () => shareLink((FIXED ? '#team/' : '#' + S.site + '/team/') + encodeURIComponent(n), n); }
+};
+
+/* player page: attendance + transfers */
+function attendance(name, team){
+  const ms = finished().filter(m => (m.t1 === team || m.t2 === team) && m.present); if (!ms.length) return null;
+  return { of: ms.length, in: ms.filter(m => (m.present[m.t1 === team ? 't1' : 't2'] || []).includes(name)).length };
+}
+const _openPlayer4 = openPlayer;
+openPlayer = function(name, team){
+  _openPlayer4(name, team);
+  const sh = $('#sheet2'), info = sh.querySelector('.info'); if (!info) return;
+  const at = attendance(name, team), trs = transfers().filter(t => t.player === name);
+  info.insertAdjacentHTML('afterend', `${at ? `<div class="note" style="text-align:center;margin:8px 0">✅ حضر ${at.in} من ${at.of} ${at.of > 2 ? 'مباريات' : 'مباراة'} لفريقه</div>` : ''}${trs.length ? `<div class="raw" style="text-align:right;margin-bottom:10px">${trs.map(t => `<div><span>🔁 ${esc(t.from || NOTEAM)} ← ${esc(t.to)} • ${t.price ? money(t.price) : 'مجانًا'}</span><span>${esc(trWhen(t))}</span></div>`).join('')}</div>` : ''}`);
+};
+
+/* ---- predictions ---- */
+TABS.splice(TABS.findIndex(t => t[0] === 'fixtures') + 1, 0, ['predict', '🔮 التوقعات']);
+const _render4 = render;
+render = function(){ if (S.site && S.tab === 'predict') return vPredict(); return _render4(); };
+async function vPredict(){
+  const v = $('#view'); if (!v.querySelector('.pred')) v.innerHTML = '<div class="empty">جاري التحميل...</div>';
+  let j; try{ j = await api('predict?site=' + encodeURIComponent(S.site) + '&dev=' + devId()); }catch(e){ v.innerHTML = '<div class="empty">تعذر تحميل التوقعات</div>'; return; }
+  if (S.tab !== 'predict') return;
+  let nm = ''; try{ nm = localStorage.getItem('mlog-pname') || ''; }catch(e){}
+  const when = (d) => { const x = new Date(d); return isNaN(x) ? '' : x.toLocaleDateString(DLOC, { weekday:'long', day:'numeric', month:'long' }) + ' • ' + timeOf(d); };
+  let html = `<div class="pred"><div class="sec-title"><h2>🔮 توقعات الجمهور</h2><span class="note">النتيجة بالضبط = 3 نقاط • الفائز أو التعادل صح = نقطة • التوقع يقفل مع بداية المباراة</span></div>
+    <div class="fld" style="max-width:360px;margin-bottom:12px"><label>اسمك (يظهر في الترتيب)</label><input id="pr-name" maxlength="30" value="${esc(nm)}" placeholder="مثال: أبو فهد"></div>`;
+  html += j.upcoming.length ? j.upcoming.map(u => { const m = j.mine[u.id] || {}, pc = (k) => u.n ? Math.round(k / u.n * 100) : 0;
+    return `<div class="card-box pr" data-fx="${esc(u.id)}"><div class="note" style="text-align:center;margin-bottom:8px">📅 ${esc(when(u.date))}</div>
+      <div class="pr-row"><div class="pr-t">${logo(u.t1)}<b>${esc(u.t1)}</b></div><input data-s="1" inputmode="numeric" maxlength="2" value="${m.s1 != null ? m.s1 : ''}" data-digits="1"><span>-</span><input data-s="2" inputmode="numeric" maxlength="2" value="${m.s2 != null ? m.s2 : ''}" data-digits="1"><div class="pr-t">${logo(u.t2)}<b>${esc(u.t2)}</b></div></div>
+      <div class="row" style="justify-content:center;margin-top:10px"><button class="btn gold sm" data-save>${j.mine[u.id] ? '✏️ تعديل توقعي' : '💾 حفظ توقعي'}</button></div>
+      ${u.n ? `<div class="pr-bar"><i style="width:${pc(u.w1)}%"></i><i style="width:${pc(u.d)}%"></i><i style="width:${pc(u.w2)}%"></i></div><div class="note" style="text-align:center">فوز ${esc(u.t1)} ${pc(u.w1)}% • تعادل ${pc(u.d)}% • فوز ${esc(u.t2)} ${pc(u.w2)}% — ${u.n} توقع</div>` : '<div class="note" style="text-align:center;margin-top:6px">كن أول من يتوقع!</div>'}</div>`; }).join('') : '<div class="empty">لا توجد مباريات قادمة مفتوحة للتوقع الآن.</div>';
+  html += `<div class="sec-title" style="margin-top:18px"><h2>🏆 ترتيب المتوقعين</h2></div>` + (j.board.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th style="text-align:right">الاسم</th><th>توقعات</th><th>بالضبط</th><th>النقاط</th></tr></thead><tbody>${j.board.map((b, i) => `<tr class="${b.me ? 'top' : ''}"><td>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</td><td class="nm">${esc(b.name)}${b.me ? ' (أنت)' : ''}</td><td>${b.n}</td><td>${b.exact}</td><td class="pts">${b.pts}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">يظهر الترتيب بعد أول مباراة فيها توقعات.</div>');
+  v.innerHTML = html + '</div>';
+  $$('.pr [data-save]').forEach(b => b.onclick = async () => {
+    const box = b.closest('.pr'), name = $('#pr-name').value.trim(), s1 = box.querySelector('[data-s="1"]').value, s2 = box.querySelector('[data-s="2"]').value;
+    if (name.length < 2){ toast('اكتب اسمك أولًا'); $('#pr-name').focus(); return; }
+    if (s1 === '' || s2 === ''){ toast('اكتب النتيجة المتوقعة للفريقين'); return; }
+    try{ localStorage.setItem('mlog-pname', name); }catch(e){}
+    b.disabled = true;
+    try{ await api('predict', { method:'POST', body:{ site:S.site, fixture:box.dataset.fx, dev:devId(), name, s1:+s1, s2:+s2 } }); toast('✓ تم حفظ توقعك'); vPredict(); }
+    catch(e){ b.disabled = false; toast(e.message === 'closed' ? 'انتهى وقت التوقع لهذه المباراة' : e.message === 'too-many' ? 'محاولات كثيرة — جرّب بعدين' : 'تعذر الحفظ: ' + e.message); }
+  });
+}
+
+/* ---- ready texts: duty reminders + the post of the day ---- */
+function textSheet(title, items){
+  const sh = sheet(`<div class="sh-top"><h2 style="margin:0">${title}</h2><button class="x" data-close>✕</button></div>
+    ${items.map((it, i) => `<div class="card-box"><h4>${esc(it[0])}</h4><textarea rows="${Math.min(14, it[1].split('\n').length + 1)}" style="width:100%" data-tx="${i}">${esc(it[1])}</textarea>
+      <div class="row" style="margin-top:8px"><button class="btn teal sm" data-cp="${i}">📋 نسخ</button><a class="btn sm" data-wa="${i}" target="_blank" rel="noopener">💬 واتساب</a></div></div>`).join('') || '<div class="empty">لا يوجد شيء الآن.</div>'}
+    <div class="acts"><span></span><button class="btn" data-close>إغلاق</button></div>`);
+  const val = (i) => $(`[data-tx="${i}"]`, sh).value;
+  $$('[data-cp]', sh).forEach(b => b.onclick = async () => { try{ await navigator.clipboard.writeText(val(+b.dataset.cp)); toast('✓ تم النسخ'); }catch(e){ $(`[data-tx="${b.dataset.cp}"]`, sh).select(); document.execCommand('copy'); toast('✓ تم النسخ'); } });
+  $$('[data-wa]', sh).forEach(a => a.onclick = () => { a.href = 'https://wa.me/?text=' + encodeURIComponent(val(+a.dataset.wa)); });
+}
+function dutyMessages(){
+  const today = dateOnly(new Date()), fd = fxDays().find(k => k >= today); if (!fd) return [];
+  const names = teamNames(), out = [], seen = new Set();
+  siteFx().filter(f => dateOnly(f.date) === fd).forEach(f => {
+    const mm = /المهام:\s*(.+)$/.exec(f.note || ''); if (!mm) return;
+    mm[1].split(/[،,]/).map(s => s.trim()).filter(Boolean).forEach(part => {
+      const team = names.find(n => part.includes(n)); if (!team || seen.has(team)) return; seen.add(team);
+      const duty = part.replace(team, '').trim(), my = siteFx().find(g => dateOnly(g.date) === fd && (g.t1 === team || g.t2 === team));
+      out.push([`🧹 مجموعة ${team} — ${duty}`, `السلام عليكم مجموعة ${team} 👋\nتذكير: مهمتكم يوم ${dayLabel(fd)} هي *${duty}* 🧹\n${my ? `ومباراتكم: ${my.t1} × ${my.t2}${my.noTime ? '' : ' الساعة ' + timeOf(my.date)}\n` : ''}بالتوفيق 🤝\n— دوري مرتقى الاحترافي`]);
+    });
+  });
+  return out;
+}
+function postText(){
+  const rd = resDays()[0], today = dateOnly(new Date()), fd = fxDays().find(k => k >= today), L = [];
+  L.push('🏟️ *دوري مرتقى الاحترافي*');
+  if (rd){
+    L.push('', `📋 نتائج ${dayLabel(rd)}:`);
+    finished().filter(m => dateOnly(m.date) === rd).sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach(m => {
+      L.push(`⚽ ${m.t1} ${m.s1} - ${m.s2} ${m.t2}`);
+      const g = [...goalNames(m, 1), ...goalNames(m, 2)]; if (g.length) L.push('   الأهداف: ' + g.join('، '));
+    });
+  }
+  const st = standings().filter(r => r.p);
+  if (st.length){ L.push('', eco().on ? '💰 ترتيب الأرصدة:' : '🏆 الترتيب:'); st.forEach((r, i) => L.push(`${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'} ${r.team} — ${PRV(r)}`)); }
+  const b = S.cfg.best; if (b && b.name) L.push('', `🌟 ${b.note || 'رجل المباريات'}: ${b.name}${b.team ? ' (' + b.team + ')' : ''}`);
+  const sc = playerStats().filter(p => p.g > 0).sort((a, c) => c.g - a.g)[0]; if (sc) L.push(`⚽ الهداف: ${sc.name} — ${GW(sc.g)}`);
+  if (suspList().length) L.push('', '⛔ موقوفون الجولة الجاية: ' + suspList().map(x => x.name).join('، '));
+  if (fd){ L.push('', `📅 الجولة القادمة ${dayLabel(fd)}:`); siteFx().filter(f => dateOnly(f.date) === fd).forEach(f => L.push(`• ${f.t1} × ${f.t2}${f.noTime ? '' : ' — ' + timeOf(f.date)}`)); }
+  return L.join('\n');
+}
+const _vFixtures4 = vFixtures;
+vFixtures = function(){
+  _vFixtures4();
+  if (!can('manager')) return;
+  const t = $('#view .sec-title') || $('#view'); t.insertAdjacentHTML('afterend', '<div class="row" style="margin:6px 0 12px"><button class="btn teal sm" id="duty-msg">📲 رسائل تذكير المهام</button></div>');
+  $('#duty-msg').onclick = () => textSheet('📲 رسائل تذكير المهام', dutyMessages());
+};
+const _vDesigns4 = vDesigns;
+vDesigns = function(){
+  _vDesigns4();
+  const box = $('.card-box.ready') || $('.dz-side'); if (!box || $('#post-tx')) return;
+  box.insertAdjacentHTML(box.classList.contains('ready') ? 'beforeend' : 'afterbegin', '<div class="row" style="margin-top:8px;gap:6px"><button class="btn teal sm" id="post-tx">📝 نص المنشور</button><button class="btn sm" id="duty-tx">📲 رسائل المهام</button></div>');
+  $('#post-tx').onclick = () => textSheet('📝 نص منشور الجولة', [['واتساب / انستقرام', postText()]]);
+  $('#duty-tx').onclick = () => textSheet('📲 رسائل تذكير المهام', dutyMessages());
+};
+
+/* ---- phone notifications ---- */
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushKey = () => { try{ return localStorage.getItem('mlog-push') || ''; }catch(e){ return ''; } };
+function renderPush(){
+  let b = $('#push-btn'); if (!pushOK()){ if (b) b.remove(); return; }
+  if (!b){ $('#auth-btn').insertAdjacentHTML('beforebegin', '<button class="auth" id="push-btn" type="button"></button>'); b = $('#push-btn'); b.onclick = togglePush; }
+  const on = S.site && pushKey() === S.site; b.hidden = !S.site; b.textContent = on ? '🔔 التنبيهات مفعلة' : '🔕 فعّل التنبيهات'; b.classList.toggle('on', !!on);
+}
+const u8 = (s) => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+async function togglePush(){
+  if (!S.site){ toast('اختر الرابط أولًا'); return; }
+  const b = $('#push-btn'); b.disabled = true;
+  try{
+    const reg = await navigator.serviceWorker.register('/push-sw.js'); await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (pushKey() === S.site){
+      if (sub){ await fetch('/api/push?site=' + encodeURIComponent(S.site) + '&endpoint=' + encodeURIComponent(sub.endpoint), { method:'DELETE' }).catch(() => {}); await sub.unsubscribe(); }
+      try{ localStorage.removeItem('mlog-push'); }catch(e){} toast('🔕 تم إيقاف التنبيهات');
+    } else {
+      if ((await Notification.requestPermission()) !== 'granted'){ toast('لازم تسمح بالإشعارات من إعدادات المتصفح'); return; }
+      if (!sub){ const k = (await api('push')).key; sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:u8(k) }); }
+      if (pushKey() && pushKey() !== S.site) await fetch('/api/push?site=' + encodeURIComponent(pushKey()) + '&endpoint=' + encodeURIComponent(sub.endpoint), { method:'DELETE' }).catch(() => {});
+      await api('push', { method:'POST', body:{ site:S.site, sub:sub.toJSON() } });
+      try{ localStorage.setItem('mlog-push', S.site); }catch(e){}
+      toast('🔔 تمام! يجيك تنبيه مع بداية كل مباراة وكل هدف والنتيجة النهائية', 4500);
+    }
+  }catch(e){ toast(/iphone|ipad/i.test(navigator.userAgent) ? 'على الآيفون: أضف الموقع للشاشة الرئيسية أولًا (مشاركة ← إضافة إلى الشاشة الرئيسية) ثم فعّل التنبيهات منه' : 'تعذر تفعيل التنبيهات: ' + e.message, 6000); }
+  finally{ b.disabled = false; renderPush(); }
+}
+const _renderTabs4 = renderTabs;
+renderTabs = function(){ _renderTabs4(); renderPush(); };
+const _vAdmin4 = vAdmin;
+vAdmin = async function(){
+  await _vAdmin4();
+  const s = $('#tv-save'); if (!s || $('#push-test')) return;
+  s.insertAdjacentHTML('afterend', '<button class="btn" id="push-test">🔔 إرسال تنبيه تجربة</button>');
+  $('#push-test').onclick = async () => { try{ const r = await api('push', { method:'POST', body:{ site:S.site, test:true } }); toast(r.subs ? `✓ وصل لـ ${r.sent} من ${r.subs} جهاز` : 'ما فيه أحد مفعّل التنبيهات لهذا الرابط بعد'); }catch(e){ toast('تعذر الإرسال: ' + e.message); } };
+};
+
 if (A.league) $('#lg').src = A.league; else $('#lg').remove();
 renderSites(); renderAuth();
 (async () => {
@@ -1919,6 +2138,7 @@ renderSites(); renderAuth();
     if (h[0] === 'matches' && h[1]) openMatch(h[1]);
     if (h[0] === 'player' && h[2]) openPlayer(h[2], h[1]);
     if (h[0] === 'vote') openVote();
+    if (h[0] === 'team' && h[1]) openTeam(h[1]);
     return;
   }
   if (SITES.some(s => s.id === h[0])){
@@ -1927,6 +2147,7 @@ renderSites(); renderAuth();
     if (h[1] === 'matches' && h[2]) openMatch(h[2]);
     if (h[1] === 'player' && h[3]) openPlayer(h[3], h[2]);
     if (h[1] === 'vote') openVote();
+    if (h[1] === 'team' && h[2]) openTeam(h[2]);
   }
 })();
 setInterval(() => { if (document.hidden || $('#ov').classList.contains('show') || $('#ov2').classList.contains('show') || ['designs','admin'].includes(S.tab) || ($('#ov3') && $('#ov3').classList.contains('show')) || (document.activeElement && document.activeElement.matches('#view input'))) return; if (S.site) load(); }, 20000);
