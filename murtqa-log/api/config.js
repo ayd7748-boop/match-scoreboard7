@@ -8,6 +8,7 @@ module.exports = L.wrap(async (req, res) => {
     const site = L.str(req.query.site, 40), cfg = await L.getCfg(site);
     if (L.SITES.includes(site)) { try { const s = await L.suspensions(site, cfg); cfg.suspended = s.filter((x) => x.left); cfg.cardWarn = s.filter((x) => x.warn); } catch (e) {} try { cfg.balances = cfg.eco && cfg.eco.on ? L.balances(cfg, await L.finishedMatches(site)) : null; } catch (e) {} }
     const fixtures = (await L.getJSON('fixtures', [])).filter(f => f && f.id).map(f => Object.assign(f, { tournament: L.renameLeague(f.tournament) }));
+    if (!L.atLeast(role, 'manager')) { const me = L.teamOf(role); cfg.auctions = me && me.site === site ? (cfg.auctions || []).filter((a) => !a.by || a.by === me.team || a.from === me.team) : []; }
     if (!cfg.showPhotos && !L.atLeast(role, 'manager')) {
       for (const t of Object.values(cfg.teams)) (t.players || []).forEach(p => { delete p.photo; });
       (cfg.free || []).forEach(p => { delete p.photo; });
@@ -45,6 +46,7 @@ module.exports = L.wrap(async (req, res) => {
     if (Array.isArray(n.auctions)) next.auctions = n.auctions.slice(-100).map(a => ({
       id: L.str(a.id || ('u' + Date.now()), 30), t: L.str(a.t, 30) || new Date().toISOString(), player: L.str(a.player, 60).trim(), from: L.str(a.from, 40), fixture: L.str(a.fixture, 30),
       min: L.num(a.min, 1e9), open: !!a.open, winner: L.str(a.winner, 40), price: L.num(a.price, 1e9),
+      by: L.str(a.by, 40), until: L.str(a.until, 30), req: !!a.req && !a.open, kept: !!a.kept,
       bids: (Array.isArray(a.bids) ? a.bids : []).slice(-60).map(x => ({ team: L.str(x.team, 40), amount: L.num(x.amount, 1e9), t: L.str(x.t, 30) })).filter(x => x.team && x.amount),
     })).filter(a => a.player);
     if (n.vote !== undefined) next.vote = n.vote && n.vote.match ? { match: L.str(n.vote.match, 40), t1: L.str(n.vote.t1, 40), t2: L.str(n.vote.t2, 40), until: L.str(n.vote.until, 30) } : null;

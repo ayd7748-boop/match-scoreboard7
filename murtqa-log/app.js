@@ -1762,45 +1762,95 @@ openMatch = function(id){
     if (await trySave(c => { c.best = { name:w, team:t, note:'رجل المباراة — تصويت الجمهور' }; }, 'best from vote ' + w, `✓ ${w} رجل المباريات`)) render(); };
 };
 
-/* ---- auctions: teams bid for a player for one match ---- */
+/* ---- auctions: a team asks for a player of another team → management approves with a deadline →
+        only the asking team and the player's team bid; only management and those two teams see it ---- */
 const auctions = () => (S.cfg && S.cfg.auctions) || [];
+const aucEnd = (a) => a.until ? Date.parse(a.until) : 0;
+const aucLive = (a) => a.open && (!a.until || aucEnd(a) > Date.now());
+const aucTop = (a) => (a.bids || []).slice().sort((x, y) => y.amount - x.amount)[0];
+const aucTeams = (a) => a.by ? [a.by, a.from] : teamNames().filter(n => n !== a.from && !(teamInfo(n) || {}).custom);
+const aucLeft = (a) => { const d = aucEnd(a) - Date.now(); if (d <= 0) return ''; const D = Math.floor(d / 864e5), h = Math.floor(d % 864e5 / 36e5), m = Math.floor(d % 36e5 / 6e4); return (D ? D + ' يوم ' : '') + (h ? h + ' س ' : '') + m + ' د'; };
+const DUR = [[1, 'ساعة'], [3, '3 ساعات'], [6, '6 ساعات'], [12, '12 ساعة'], [24, 'يوم'], [48, 'يومين'], [72, '3 أيام']];
+const fxOpts = (from, sel) => { const played = new Set(S.matches.map(m => m.fixture).filter(Boolean));
+  return S.fixtures.filter(f => (!f.site || f.site === S.site) && !played.has(f.id) && fxEnd(f) > Date.now() && f.t1 !== from && f.t2 !== from).sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    .reduce((h, f) => h + `<option value="${esc(f.id)}" ${sel === f.id ? 'selected' : ''}>${esc(f.t1)} × ${esc(f.t2)} — ${esc(dateKey(f.date))}</option>`, '<option value="">المباراة القادمة للفائز</option>'); };
 const _vTransfers = vTransfers;
 vTransfers = function(){
   _vTransfers();
-  const open = auctions().filter(a => a.open), done = auctions().filter(a => !a.open && a.winner).slice(-4).reverse();
-  const top = (a) => (a.bids || []).slice().sort((x, y) => y.amount - x.amount)[0];
-  const card = (a) => { const t = top(a); return `<div class="auc ${a.open ? 'on' : ''}"><div class="row" style="justify-content:space-between"><div class="row">${avatar(a.player, a.from)}<div><b>${esc(a.player)}</b><div class="note">من ${esc(a.from || NOTEAM)} • ${esc(fxText(a.fixture))}</div></div></div>
-      <div class="auc-top">${a.open ? (t ? `أعلى عرض<br><b>${money(t.amount)}</b><br><small>${esc(t.team)}</small>` : `يبدأ من<br><b>${money(a.min)}</b>`) : `🏁 ${esc(a.winner)}<br><b>${money(a.price)}</b>`}</div></div>
-      ${(a.bids || []).length ? `<div class="note" style="margin-top:6px">${a.bids.slice().reverse().slice(0, 6).map(b => `${esc(b.team)}: ${money(b.amount)}`).join(' • ')}</div>` : ''}
-      ${a.open && can('manager') ? `<div class="row" style="margin-top:8px"><select data-ab="${esc(a.id)}">${teamNames().filter(n => n !== a.from).map(n => `<option>${esc(n)}</option>`).join('')}</select><input data-aa="${esc(a.id)}" type="number" min="0" step="1000" placeholder="المبلغ" style="width:120px"><button class="btn teal sm" data-abid="${esc(a.id)}">➕ عرض</button><button class="btn gold sm" data-awin="${esc(a.id)}">✅ ترسية</button><button class="btn red sm" data-ax="${esc(a.id)}">🗑</button></div>` : ''}</div>`; };
-  $('#view').insertAdjacentHTML('afterbegin', `<div class="sec-title"><h2>🔨 المزادات</h2>${can('manager') ? '<button class="btn gold sm" id="au-add">➕ مزاد جديد</button>' : ''}</div>
-    ${open.length ? open.map(card).join('') : '<div class="note" style="margin-bottom:10px">لا يوجد مزاد مفتوح. الفرق تتنافس على لاعب لمباراة واحدة، والأعلى سعرًا ياخذه.</div>'}${done.map(card).join('')}`);
-  const ad = $('#au-add'); if (ad) ad.onclick = newAuction;
-  $$('[data-abid]').forEach(b => b.onclick = async () => { const id = b.dataset.abid, a = auctions().find(x => x.id === id), team = $(`[data-ab="${id}"]`).value, amount = Math.round(+$(`[data-aa="${id}"]`).value || 0), t = top(a);
-    if (amount < (t ? t.amount + 1 : a.min)){ toast(t ? 'العرض لازم يكون أعلى من ' + money(t.amount) : 'أقل عرض ' + money(a.min)); return; }
-    if (amount > balance(team)){ toast('رصيد ' + team + ' لا يكفي'); return; }
+  const staff = can('manager'), me = S.role === 'team' && S.team && S.team.site === S.site ? S.team.team : '';
+  if (!staff && !me) return;                                   // the public never sees auctions
+  const L = auctions(), reqs = L.filter(a => a.req), open = L.filter(a => a.open), done = L.filter(a => !a.open && !a.req && a.winner).slice(-6).reverse();
+  const card = (a) => { const t = aucTop(a), live = aucLive(a), mineTop = t && t.team === me, canBid = me && a.open && live && aucTeams(a).includes(me);
+    return `<div class="auc ${a.open ? 'on' : ''}" data-au="${esc(a.id)}"><div class="row" style="justify-content:space-between"><div class="row">${avatar(a.player, a.from)}<div><b>${esc(a.player)}</b>
+        <div class="note">من ${esc(a.from || NOTEAM)}${a.by ? ` • طلب ${esc(a.by)}` : ''}${a.open || a.winner ? ' • ' + esc(fxText(a.fixture)) : ''}</div></div></div>
+      <div class="auc-top">${a.req ? '⏳<br><small>بانتظار موافقة الإدارة</small>' : a.open ? (t ? `أعلى عرض<br><b>${money(t.amount)}</b><br><small>${esc(t.team)}</small>` : `يبدأ من<br><b>${money(a.min)}</b>`) : `🏁 ${esc(a.winner)}<br><b>${money(a.price)}</b>${a.kept ? '<br><small>بقي مع فريقه</small>' : ''}`}</div></div>
+      ${a.open ? `<div class="note" style="margin-top:6px">${live ? (a.until ? `⏰ ينتهي بعد ${aucLeft(a)}` : '⏰ بدون وقت محدد') : '⏰ انتهى الوقت — بانتظار ترسية الإدارة'}${a.by ? ` • المزايدة بين ${esc(a.by)} و${esc(a.from)} فقط` : ''}</div>` : ''}
+      ${(a.bids || []).length ? `<div class="note" style="margin-top:4px">${a.bids.slice().reverse().slice(0, 8).map(b => `${esc(b.team)}: ${money(b.amount)}`).join(' • ')}</div>` : ''}
+      ${a.req && staff ? `<div class="row" style="margin-top:8px"><select data-ar-m="${esc(a.id)}" style="max-width:240px">${fxOpts(a.from, '')}</select><input data-ar-min="${esc(a.id)}" type="number" min="0" step="1000" value="${priceOf(a.player, a.from) || ''}" placeholder="أقل سعر" style="width:120px"><select data-ar-d="${esc(a.id)}">${DUR.map(([h, l]) => `<option value="${h}" ${h === 24 ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn teal sm" data-ar-ok="${esc(a.id)}">✅ موافقة وفتح</button><button class="btn sm red" data-ax="${esc(a.id)}">❌ رفض</button></div>` : ''}
+      ${a.req && me === a.by ? `<div class="row" style="margin-top:8px"><button class="btn sm" data-arc="${esc(a.id)}">↩️ إلغاء طلبي</button></div>` : ''}
+      ${a.open && staff ? `<div class="row" style="margin-top:8px"><select data-ab="${esc(a.id)}">${aucTeams(a).map(n => `<option>${esc(n)}</option>`).join('')}</select><input data-aa="${esc(a.id)}" type="number" min="0" step="1000" placeholder="المبلغ" style="width:120px"><button class="btn teal sm" data-abid="${esc(a.id)}">➕ عرض</button><button class="btn gold sm" data-awin="${esc(a.id)}">🏁 ترسية</button><button class="btn sm" data-ax="${esc(a.id)}">✖ إلغاء</button></div>` : ''}
+      ${canBid ? `<div class="row" style="margin-top:8px">${mineTop ? '<span class="note">✅ عرضكم هو الأعلى الآن</span>' : ''}<input data-tba="${esc(a.id)}" type="number" min="0" step="1000" placeholder="${t ? 'أعلى من ' + money(t.amount) : 'من ' + money(a.min)}" style="width:150px"><button class="btn gold sm" data-tb="${esc(a.id)}">🔨 زاود</button></div>` : ''}</div>`; };
+  $('#view').insertAdjacentHTML('afterbegin', `${me ? `<div class="card-box" style="text-align:center;margin-bottom:12px">🛡️ أنت داخل بحساب فريق <b>${esc(me)}</b> — رصيدكم <b dir="ltr">${money(balance(me))}</b><div class="row" style="justify-content:center;margin-top:8px"><button class="btn gold sm" id="au-req">🔨 اطلب مزاد على لاعب</button></div></div>` : ''}
+    <div class="sec-title"><h2>🔨 المزادات</h2>${staff ? '<button class="btn gold sm" id="au-add">➕ مزاد جديد</button>' : ''}</div>
+    ${reqs.length ? `<h4 style="margin:4px 0 8px">📨 طلبات بانتظار الموافقة (${reqs.length})</h4>${reqs.map(card).join('')}` : ''}
+    ${open.length ? open.map(card).join('') : `<div class="note" style="margin-bottom:10px">لا يوجد مزاد مفتوح. ${me ? 'اختر لاعب من فريق ثاني واطلب مزاد عليه — بعد موافقة الإدارة تتزاودون أنتم وفريقه فقط.' : 'المزادات تظهر للإدارة والفريقين المعنيين فقط.'}</div>`}${done.map(card).join('')}`);
+  const ad = $('#au-add'); if (ad) ad.onclick = () => newAuction();
+  const rq = $('#au-req'); if (rq) rq.onclick = requestAuction;
+  const bidOk = async (a, team, amount) => { const t = aucTop(a);
+    if (amount < (t ? t.amount + 1 : a.min)){ toast(t ? 'العرض لازم يكون أعلى من ' + money(t.amount) : 'أقل عرض ' + money(a.min)); return false; }
+    if (amount > balance(team)){ toast('رصيد ' + team + ' لا يكفي'); return false; } return true; };
+  $$('[data-abid]').forEach(b => b.onclick = async () => { const id = b.dataset.abid, a = auctions().find(x => x.id === id), team = $(`[data-ab="${id}"]`).value, amount = Math.round(+$(`[data-aa="${id}"]`).value || 0);
+    if (!(await bidOk(a, team, amount))) return;
     if (await trySave(c => { const x = (c.auctions || []).find(q => q.id === id); if (!x || !x.open) return false; (x.bids = x.bids || []).push({ team, amount, t:new Date().toISOString() }); }, `bid ${team} ${amount} on ${a.player}`, '✓ تم تسجيل العرض')) render(); });
-  $$('[data-awin]').forEach(b => b.onclick = async () => { const a = auctions().find(x => x.id === b.dataset.awin), t = top(a); if (!t){ toast('لا توجد عروض'); return; }
-    if (!(await confirmBox('ترسية المزاد', `${esc(a.player)} يلعب مع <b>${esc(t.team)}</b> في ${esc((S.fixtures.find(q => q.id === a.fixture) || {}).t1 === t.team || (S.fixtures.find(q => q.id === a.fixture) || {}).t2 === t.team ? fxText(a.fixture) : 'مباراته القادمة')} مقابل ${money(t.amount)}؟`, 'ترسية'))) return;
-    if (await trySave(c => { const x = (c.auctions || []).find(q => q.id === a.id); if (!x || !x.open) return false; x.open = false; x.winner = t.team; x.price = t.amount;
-      const f = S.fixtures.find(q => q.id === a.fixture), fx = f && (f.t1 === t.team || f.t2 === t.team) ? a.fixture : '';
-      (c.transfers = c.transfers || []).push({ id:'t' + Date.now(), t:new Date().toISOString(), player:a.player, from:a.from, to:t.team, price:t.amount, fixture:fx }); }, `auction ${a.player} > ${t.team} ${t.amount}`, '✓ تمت الترسية')) render(); });
-  $$('[data-ax]').forEach(b => b.onclick = async () => { if (!(await confirmBox('إلغاء المزاد', 'إلغاء هذا المزاد؟', 'إلغاء المزاد'))) return; if (await trySave(c => { c.auctions = (c.auctions || []).filter(q => q.id !== b.dataset.ax); }, 'cancel auction', '✓ تم')) render(); });
+  $$('[data-ar-ok]').forEach(b => b.onclick = async () => { const id = b.dataset.arOk, a = auctions().find(x => x.id === id), hrs = +$(`[data-ar-d="${id}"]`).value || 24, min = Math.max(0, Math.round(+$(`[data-ar-min="${id}"]`).value || 0)), fx = $(`[data-ar-m="${id}"]`).value;
+    if (await trySave(c => { const x = (c.auctions || []).find(q => q.id === id); if (!x || !x.req) return false; x.req = false; x.open = true; x.min = min; x.fixture = fx; x.until = new Date(Date.now() + hrs * 36e5).toISOString(); x.t = new Date().toISOString(); }, `approve auction ${a.player}`, `✓ فُتح المزاد لمدة ${DUR.find(d => d[0] === hrs)[1]}`)) render(); });
+  $$('[data-arc]').forEach(b => b.onclick = async () => { try{ const j = await api('bid', { method:'POST', body:{ site:S.site, op:'cancel', auction:b.dataset.arc } }); S.cfg.auctions = j.auctions; toast('✓ تم إلغاء الطلب'); render(); }catch(e){ toast('تعذر: ' + e.message); } });
+  $$('[data-awin]').forEach(b => b.onclick = async () => { const a = auctions().find(x => x.id === b.dataset.awin), t = aucTop(a); if (!t){ toast('لا توجد عروض'); return; }
+    const keep = t.team === a.from;
+    if (!(await confirmBox('ترسية المزاد', keep ? `${esc(a.player)} يبقى مع فريقه <b>${esc(a.from)}</b> ويُخصم ${money(t.amount)} من رصيد ${esc(a.from)}؟` : `${esc(a.player)} يلعب مع <b>${esc(t.team)}</b> في ${esc(fxText(a.fixture))} مقابل ${money(t.amount)}؟`, 'ترسية'))) return;
+    if (await trySave(c => { const x = (c.auctions || []).find(q => q.id === a.id); if (!x || !x.open) return false; x.open = false; x.winner = t.team; x.price = t.amount; x.kept = keep;
+      if (keep) (c.adj = c.adj || []).push({ id:'j' + Date.now(), t:new Date().toISOString(), team:a.from, amount:-t.amount, note:`🔨 احتفاظ بـ ${a.player} في المزاد` });
+      else { const f = S.fixtures.find(q => q.id === a.fixture), fx = f && (f.t1 === t.team || f.t2 === t.team) ? a.fixture : '';
+        (c.transfers = c.transfers || []).push({ id:'t' + Date.now(), t:new Date().toISOString(), player:a.player, from:a.from, to:t.team, price:t.amount, fixture:fx }); } }, `auction ${a.player} > ${t.team} ${t.amount}`, '✓ تمت الترسية')) render(); });
+  $$('[data-ax]').forEach(b => b.onclick = async () => { const rq = (auctions().find(x => x.id === b.dataset.ax) || {}).req; if (!(await confirmBox(rq ? 'رفض الطلب' : 'إلغاء المزاد', rq ? 'رفض طلب المزاد هذا؟' : 'إلغاء هذا المزاد؟', rq ? 'رفض' : 'إلغاء المزاد'))) return; if (await trySave(c => { c.auctions = (c.auctions || []).filter(q => q.id !== b.dataset.ax); }, rq ? 'reject auction request' : 'cancel auction', '✓ تم')) render(); });
+  $$('[data-tb]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.tb, a = auctions().find(x => x.id === id), amount = Math.round(+$(`[data-tba="${id}"]`).value || 0); if (!amount){ toast('اكتب المبلغ'); return; }
+    if (!(await bidOk(a, me, amount))) return;
+    if (!(await confirmBox('تأكيد المزايدة', `تزاود بـ <b>${money(amount)}</b> باسم فريق ${esc(me)}؟${a.from === me ? '<br><small>لو رسى عليكم يبقى اللاعب معكم ويُخصم المبلغ من رصيدكم.</small>' : ''}`, 'زاود'))) return;
+    b.disabled = true;
+    try{ const j = await api('bid', { method:'POST', body:{ site:S.site, auction:id, amount } }); S.cfg.auctions = j.auctions; toast('✓ تم تسجيل عرضكم'); render(); }
+    catch(e){ b.disabled = false; const d = e.data || {}; toast(e.message === 'low' ? (d.top ? 'لازم يكون أعلى من ' + money(d.top) : 'أقل عرض ' + money(d.min)) : e.message === 'balance' ? 'رصيدكم لا يكفي' : e.message === 'ended' ? 'انتهى وقت المزاد' : e.message === 'closed' ? 'المزاد مقفل' : 'تعذر: ' + e.message); }
+  });
 };
+function requestAuction(){
+  const me = S.team.team, teams = teamNames().filter(n => n !== me && !(teamInfo(n) || {}).custom);
+  const sh = sheet(`<div class="sh-top"><h2 style="margin:0">🔨 طلب مزاد على لاعب</h2><button class="x" data-close>✕</button></div>
+    <p class="note" style="margin-top:0">اختر لاعب من فريق ثاني. الإدارة توافق وتحدد وقت المزاد، وبعدها تتزاودون أنتم وفريق اللاعب فقط — لو رسى عليكم يلعب معكم مباراة واحدة.</p>
+    <div class="grid2"><div class="fld"><label>الفريق</label><select id="rq-f">${teams.map(n => `<option>${esc(n)}</option>`).join('')}</select></div><div class="fld"><label>اللاعب</label><select id="rq-p"></select></div></div>
+    <div class="acts"><button class="btn gold" id="rq-ok">📨 إرسال الطلب</button><button class="btn" data-close>إلغاء</button></div>`);
+  const F = $('#rq-f', sh), P = $('#rq-p', sh), busy = new Set(auctions().filter(a => a.open || a.req).map(a => a.player));
+  const fill = () => { P.innerHTML = ((teamInfo(F.value) || {}).players || []).map(p => `<option value="${esc(p.name)}" ${busy.has(p.name) ? 'disabled' : ''}>${esc(p.name)}${busy.has(p.name) ? ' (عليه مزاد)' : ''}${priceOf(p.name, F.value) ? ' — ' + money(priceOf(p.name, F.value)) : ''}</option>`).join(''); };
+  F.onchange = fill; fill();
+  $('#rq-ok', sh).onclick = async () => { if (!P.value){ toast('اختر اللاعب'); return; }
+    try{ const j = await api('bid', { method:'POST', body:{ site:S.site, op:'request', player:P.value, from:F.value } }); S.cfg.auctions = j.auctions; closeSheet(); toast('✓ وصل طلبك للإدارة'); render(); }
+    catch(e){ toast(e.message === 'busy' ? 'هذا اللاعب عليه مزاد أو طلب' : e.message === 'too-many-requests' ? 'عندكم 3 طلبات بانتظار الموافقة' : 'تعذر الإرسال: ' + e.message); } };
+}
 function newAuction(){
-  const names = teamNames(), played = new Set(S.matches.map(m => m.fixture).filter(Boolean));
+  const names = teamNames();
   const sh = sheet(`<div class="sh-top"><h2 style="margin:0">🔨 مزاد على لاعب لمباراة واحدة</h2><button class="x" data-close>✕</button></div>
     <div class="grid2"><div class="fld"><label>من فريق</label><select id="au-f">${names.map(n => `<option>${esc(n)}</option>`).join('')}<option value="">${NOTEAM}</option></select></div><div class="fld"><label>اللاعب</label><select id="au-p"></select></div></div>
+    <div class="grid2" style="margin-top:8px"><div class="fld"><label>الفريق المنافس</label><select id="au-by"></select></div><div class="fld"><label>مدة المزاد</label><select id="au-d">${DUR.map(([h, l]) => `<option value="${h}" ${h === 24 ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
     <div class="grid2" style="margin-top:8px"><div class="fld"><label>المباراة</label><select id="au-m"></select></div><div class="fld"><label>أقل سعر</label><input id="au-min" type="number" min="0" step="1000"></div></div>
     <div class="acts"><button class="btn gold" id="au-ok">▶ فتح المزاد</button><button class="btn" data-close>إلغاء</button></div>`);
-  const F = $('#au-f', sh), P = $('#au-p', sh), M = $('#au-m', sh), C = $('#au-min', sh);
+  const F = $('#au-f', sh), P = $('#au-p', sh), M = $('#au-m', sh), C = $('#au-min', sh), B = $('#au-by', sh);
   const fill = () => { const l = F.value ? ((teamInfo(F.value) || {}).players || []) : (S.cfg.free || []); P.innerHTML = l.map(p => `<option>${esc(p.name)}</option>`).join('') || '<option value="">لا يوجد لاعبون</option>';
-    M.innerHTML = S.fixtures.filter(f => (!f.site || f.site === S.site) && !played.has(f.id) && fxEnd(f) > Date.now() && f.t1 !== F.value && f.t2 !== F.value).sort((a, b) => String(a.date).localeCompare(String(b.date))).reduce((h, f) => h + `<option value="${esc(f.id)}">${esc(f.t1)} × ${esc(f.t2)} — ${esc(dateKey(f.date))}</option>`, '<option value="">المباراة القادمة للفائز (الأفضل)</option>');
-    C.value = priceOf(P.value, F.value) || 0; };
+    B.innerHTML = '<option value="">كل الفرق</option>' + names.filter(n => n !== F.value && !(teamInfo(n) || {}).custom).map(n => `<option>${esc(n)}</option>`).join('');
+    M.innerHTML = fxOpts(F.value, ''); C.value = priceOf(P.value, F.value) || 0; };
   F.onchange = fill; P.onchange = () => { C.value = priceOf(P.value, F.value) || 0; }; fill();
   $('#au-ok', sh).onclick = async () => { if (!P.value){ toast('اختر اللاعب'); return; }
-    if (auctions().some(a => a.open && a.player === P.value)){ toast('عليه مزاد مفتوح'); return; }
-    if (await trySave(c => { (c.auctions = c.auctions || []).push({ id:'u' + Date.now(), t:new Date().toISOString(), player:P.value, from:F.value, fixture:M.value, min:Math.max(0, Math.round(+C.value || 0)), open:true, bids:[] }); }, 'auction ' + P.value, '✓ فُتح المزاد')){ closeSheet(); render(); } };
+    if (auctions().some(a => (a.open || a.req) && a.player === P.value)){ toast('عليه مزاد أو طلب'); return; }
+    const hrs = +$('#au-d', sh).value || 24;
+    if (await trySave(c => { (c.auctions = c.auctions || []).push({ id:'u' + Date.now(), t:new Date().toISOString(), player:P.value, from:F.value, by:B.value, fixture:M.value, min:Math.max(0, Math.round(+C.value || 0)), open:true, until:new Date(Date.now() + hrs * 36e5).toISOString(), bids:[] }); }, 'auction ' + P.value, '✓ فُتح المزاد')){ closeSheet(); render(); } };
 }
 
 /* ---- many player photos at once (square crop, optional background removal) ---- */
@@ -2188,7 +2238,7 @@ openPlayer = function(name, team){
 const _vAdmin6 = vAdmin;
 vAdmin = async function(){
   await _vAdmin6();
-  if (!can('admin') || $('#ta-box')) return;
+  if (!can('manager') || $('#ta-box')) return;
   const anchor = $('#view .card-box'); if (!anchor) return;
   anchor.insertAdjacentHTML('beforebegin', `<div class="card-box" id="ta-box"><h4>🛡️ حسابات الفرق</h4>
     <p class="note" style="margin-top:0">كل فريق يدخل برمزه الخاص ويقدر يزاود على اللاعبين في المزادات باسم فريقه بس (ما يقدر يعدل أي شي ثاني). الرمز يظهر مرة وحدة وقت الإنشاء — أعطه لمسؤول الفريق.</p>
@@ -2210,24 +2260,6 @@ vAdmin = async function(){
       $('#ta-c').value = ''; $('#ta-l').value = ''; load();
     }catch(e){ toast(e.message === 'code-in-use' ? 'هذا الرمز مستخدم — اختر رمز ثاني' : 'تعذر الإنشاء: ' + e.message); }
   };
-};
-const _vTransfers6 = vTransfers;
-vTransfers = function(){
-  _vTransfers6();
-  if (S.role !== 'team' || !S.team || S.team.site !== S.site) return;
-  const me = S.team.team, open = auctions().filter(a => a.open), cards = $$('#view .auc.on');
-  $('#view').insertAdjacentHTML('afterbegin', `<div class="card-box" style="text-align:center;margin-bottom:12px">🛡️ أنت داخل بحساب فريق <b>${esc(me)}</b> — رصيدكم <b dir="ltr">${money(balance(me))}</b></div>`);
-  open.forEach((a, i) => { const el = cards[i]; if (!el || a.from === me) return;
-    const top = (a.bids || []).reduce((m, x) => Math.max(m, +x.amount || 0), 0), mine = top && (a.bids || []).slice().sort((x, y) => y.amount - x.amount)[0].team === me;
-    el.insertAdjacentHTML('beforeend', `<div class="row" style="margin-top:8px">${mine ? '<span class="note">✅ عرضكم هو الأعلى الآن</span>' : ''}<input data-tba="${esc(a.id)}" type="number" min="0" step="1000" placeholder="${top ? 'أعلى من ' + money(top) : 'من ' + money(a.min)}" style="width:150px"><button class="btn gold sm" data-tb="${esc(a.id)}">🔨 زاود</button></div>`); });
-  $$('[data-tb]').forEach(b => b.onclick = async () => {
-    const id = b.dataset.tb, amount = Math.round(+$(`[data-tba="${id}"]`).value || 0); if (!amount){ toast('اكتب المبلغ'); return; }
-    if (amount > balance(me)){ toast('رصيدكم لا يكفي'); return; }
-    if (!(await confirmBox('تأكيد المزايدة', `تزاود بـ <b>${money(amount)}</b> باسم فريق ${esc(me)}؟`, 'زاود'))) return;
-    b.disabled = true;
-    try{ const j = await api('bid', { method:'POST', body:{ site:S.site, auction:id, amount } }); S.cfg.auctions = j.auctions; toast('✓ تم تسجيل عرضكم'); render(); }
-    catch(e){ b.disabled = false; const d = e.data || {}; toast(e.message === 'low' ? (d.top ? 'لازم يكون أعلى من ' + money(d.top) : 'أقل عرض ' + money(d.min)) : e.message === 'balance' ? 'رصيدكم لا يكفي' : e.message === 'closed' ? 'المزاد انتهى' : 'تعذر: ' + e.message); }
-  });
 };
 
 /* ---- upcoming matches live inside the matches tab (no separate tab); card warnings only for the staff ---- */

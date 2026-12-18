@@ -5,7 +5,8 @@ const L = require('./_lib');
 module.exports = L.wrap(async (req, res) => {
   const b = L.body(req);
   const role = L.roleOf(req, b);
-  if (!L.atLeast(role, 'admin')) return res.status(401).json({ error: 'need-admin' });
+  const teamOp = (req.method === 'GET' && req.query.what === 'taccs') || (req.method === 'POST' && ['tacc-add', 'tacc-del'].includes(b.op));
+  if (!L.atLeast(role, teamOp ? 'manager' : 'admin')) return res.status(401).json({ error: teamOp ? 'need-code' : 'need-admin' });
   if (req.method === 'GET') {
     const what = req.query.what;
     if (what === 'audit') return res.status(200).json({ audit: ((await L.redis(['LRANGE', 'audit', 0, 199])) || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean) });
