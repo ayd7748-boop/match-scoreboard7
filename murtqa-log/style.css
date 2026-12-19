@@ -357,3 +357,13 @@ html.light .vres,html.light .auc{background:rgba(16,60,70,.045)}
 .lu-slot select{width:100%;font-size:.78rem;padding:5px 6px;border-radius:10px;text-align:center}
 .lu-ro .lu-pitch,.lu-ro select,.lu-ro textarea,.lu-ro #lu-save,.lu-ro #lu-cp,.lu-ro #lu-rs{pointer-events:none;opacity:.6}
 .lu-ro #lu-dh,.lu-ro #lu-dz{pointer-events:auto;opacity:1}
+
+#ai-q{width:100%;font:inherit;font-size:16px;padding:12px;border-radius:14px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--line);resize:vertical}
+.ai-msg{margin-bottom:12px}.ai-u{background:rgba(45,212,191,.12);border-radius:14px 14px 4px 14px;padding:8px 12px;margin-inline-start:auto;max-width:85%;width:fit-content;font-size:.9rem;white-space:normal}
+.ai-a{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:14px 14px 14px 4px;padding:10px 14px;margin-top:6px;max-width:95%}
+.ai-a p{margin:4px 0}.ai-ul{margin:4px 0;padding-inline-start:20px}.ai-ul li{margin:3px 0}
+.ai-pre{white-space:pre-wrap;font:inherit;font-size:.9rem;margin:0 0 8px}
+.ai-ev{display:grid;grid-template-columns:110px 1fr 1.6fr 40px;gap:6px;align-items:center;padding:8px;border-radius:12px;background:rgba(255,255,255,.04);margin-bottom:6px}
+.ai-ev small{grid-column:1/-1;opacity:.7}.ai-ev.bad{outline:2px solid #f59e0b}.ai-ev input{min-width:0}
+.ai-sc{color:var(--gold,#e9c46a);margin:0 8px}.ai-warn{color:#f59e0b;font-weight:700;margin:6px 0}.ai-ok{color:#34d399;font-weight:700;margin:6px 0}
+@media(max-width:600px){.ai-ev{grid-template-columns:1fr 1fr}}

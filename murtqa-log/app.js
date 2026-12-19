@@ -434,7 +434,7 @@ function vMatches(){
 }
 
 const ICON = { goal:'⚽', yellow:'🟨', red:'🟥', blue:'🟦', penalty:'🎯', foul:'⚠️', card:'🎴' };
-function evText(e){ return e.type === 'goal' ? (e.pts > 1 ? 'هدف مضاعف (x2)' : 'هدف') : e.type === 'card' ? (e.label || 'كرت') : e.type === 'yellow' ? 'بطاقة صفراء' : e.type === 'red' ? 'بطاقة حمراء' : e.type === 'blue' ? 'كرت أزرق' : e.type === 'penalty' ? 'ركلة جزاء' : e.type === 'foul' ? 'خطأ' : (e.label || e.type); }
+function evText(e){ return e.type === 'goal' ? (e.og ? 'هدف عكسي — ' + e.og : e.pts > 1 ? 'هدف مضاعف (x2)' : 'هدف') : e.type === 'card' ? (e.label || 'كرت') : e.type === 'yellow' ? 'بطاقة صفراء' : e.type === 'red' ? 'بطاقة حمراء' : e.type === 'blue' ? 'كرت أزرق' : e.type === 'penalty' ? 'ركلة جزاء' : e.type === 'foul' ? 'خطأ' : (e.label || e.type); }
 function openMatch(id){
   const m = S.matches.find(x => x.id === id); if (!m) return;
   history.replaceState(null, '', FIXED ? '#matches/' + id : '#' + S.site + '/matches/' + id);
@@ -2553,6 +2553,176 @@ vMatches = function(){
 
 if (A.league) $('#lg').src = A.league; else $('#lg').remove();
 renderSites(); renderAuth();
+
+/* ================= 🤖 المساعد: يقرأ رسائل الواتساب، يختصر، يذكّر، ويعلّم (بدون اتصال خارجي) ================= */
+TABS.splice(TABS.findIndex(t => t[0] === 'designs'), 0, ['ai', '🤖 المساعد', 'manager']);
+const _renderAI = render;
+render = function(){ if (S.site && S.tab === 'ai'){ if (can('manager')) return vAI(); S.tab = 'matches'; } return _renderAI(); };
+const AI = { log: [], drafts: [] };
+const nz = (s) => String(s || '').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+  .replace(/[^\u0600-\u06FF0-9a-zA-Z\s-]/g, ' ').replace(/(^|\s)عبد\s+/g, '$1عبد').replace(/(^|\s)(ال|اَل)\s+/g, '$1ال').replace(/\s+/g, ' ').trim();
+const AI_STOP = new Set('هدف اهداف عكسي عكسيه الاول الاولي الثاني الثانيه الثالث الثالثه الرابع الخامس السادس السابع كرت كروت بطاقه اصفر صفراء صفرا احمر حمراء ازرق زرقاء على علي ل نادي فريق لفريق للفريق مباراه مباراة من في و لاعب'.split(' ').map(nz));
+function aiTeamsIn(line){ const L = ' ' + nz(line) + ' '; return teamNames().filter(t => { const k = nz(t); return L.includes(' ' + k + ' ') || L.includes(' ' + k.replace(/^ال/, '') + ' ') || L.includes(' ل' + k + ' ') || L.includes(' و' + k + ' '); }); }
+function aiPlayerText(line){ let L = ' ' + nz(line) + ' '; teamNames().forEach(t => { const k = nz(t); [k, 'ل' + k, 'و' + k].forEach(x => { L = L.split(' ' + x + ' ').join(' '); }); }); return L.split(' ').filter(w => w && !AI_STOP.has(w) && !/^\d+$/.test(w)); }
+function aiFind(words, prefer){
+  if (!words.length) return { name:'', ok:false };
+  const C = [];
+  teamNames().forEach(t => ((teamInfo(t) || {}).players || []).forEach(p => {
+    const pt = nz(p.name).split(' '); let sc = 0;
+    words.forEach((w, i) => { const j = pt.indexOf(w); if (j >= 0) sc += 1 + (i === 0 && j === 0 ? 1 : 0); else if (w.length > 2 && pt.some(x => x.startsWith(w) || w.startsWith(x) && x.length > 2)) sc += .5; });
+    if (prefer && prefer.includes(t)) sc += .4;
+    if (sc >= 1.5) C.push({ name:p.name, team:t, sc });
+  }));
+  C.sort((a, b) => b.sc - a.sc);
+  if (!C.length) return { name:'', ok:false, guess:words.join(' ') };
+  return { name:C[0].name, team:C[0].team, ok:!(C[1] && C[1].sc === C[0].sc), alt:C.slice(1, 4).map(c => c.name) };
+}
+function aiType(L){ const n = nz(L);
+  if (/(^|\s)(هدف|اهداف|قول)(\s|$)/.test(n)) return 'goal';
+  if (/(اصفر|صفراء|صفرا)/.test(n)) return 'yellow';
+  if (/(احمر|حمراء)/.test(n)) return 'red';
+  if (/(ازرق|زرقاء)/.test(n)) return 'blue';
+  return ''; }
+function aiParse(text){
+  const lines = String(text).split(/\r?\n/).map(x => x.replace(/^\s*\[[^\]]*\]\s*[^:]{0,40}:\s*/, '').trim()).filter(Boolean);
+  const pairs = [], evs = [], claims = [];
+  const addPair = (a, b) => { if (a && b && a !== b && !pairs.some(p => p.includes(a) && p.includes(b))) pairs.push([a, b]); };
+  lines.forEach(L => {
+    const n = nz(L), tms = aiTeamsIn(L);
+    if (/(^|\s)(ضد|vs|مع)(\s|$)/i.test(n) && tms.length === 2 && !aiType(L)) { addPair(tms[0], tms[1]); return; }
+    const r = n.match(/(فاز|فوز)\s+(\S+)\s+(\d+)\s*-\s*(\d+)/) || n.match(/(تعادل)\D*(\d+)\s*-\s*(\d+)/);
+    if (r){ claims.push({ win: r[1] === 'تعادل' ? '' : (aiTeamsIn(L)[0] || ''), a:+(r[1] === 'تعادل' ? r[2] : r[3]), b:+(r[1] === 'تعادل' ? r[3] : r[4]) }); return; }
+    const type = aiType(L); if (!type) return;
+    const og = type === 'goal' && /عكسي/.test(n);
+    const p = aiFind(aiPlayerText(L), og ? null : tms);
+    let team = '';
+    if (og) team = tms[0] || '';
+    else team = (p.ok || p.name) ? (p.team && (!tms.length || tms.includes(p.team)) ? p.team : (tms[0] || p.team)) : (tms[0] || '');
+    evs.push({ type, og, player:p.name, pteam:p.team || '', team, ok:!!p.name && p.ok && !!team, raw:L, alt:p.alt || [], guess:p.guess || '' });
+  });
+  const played = new Set(S.matches.map(m => m.fixture).filter(Boolean)), now = Date.now();
+  const fx = S.fixtures.filter(f => (!f.site || f.site === S.site) && !played.has(f.id));
+  const fxOf = (a, b) => fx.filter(f => [f.t1, f.t2].sort().join('|') === [a, b].sort().join('|')).sort((x, y) => Math.abs(new Date(x.date) - now) - Math.abs(new Date(y.date) - now))[0];
+  evs.forEach(e => { const t = e.team || e.pteam; if (t && !pairs.some(p => p.includes(t))){ const f = fx.filter(f => new Date(f.date) <= now + 864e5 && (f.t1 === t || f.t2 === t)).sort((x, y) => new Date(y.date) - new Date(x.date))[0]; if (f) addPair(f.t1, f.t2); } });
+  evs.forEach((e, i) => { if (!e.team && !e.pteam){ const nb = evs.slice(0, i).reverse().find(x => x.team || x.pteam) || evs.slice(i + 1).find(x => x.team || x.pteam); if (nb){ e.team = nb.team || nb.pteam; e.ok = false; } } });
+  evs.forEach(e => { if (e.og && !e.team && e.pteam){ const p = pairs.find(p => p.includes(e.pteam)); if (p) e.team = p[0] === e.pteam ? p[1] : p[0]; } });
+  const tour = (S.matches.find(m => m.tournament) || {}).tournament || '';
+  return pairs.map((pr, i) => {
+    const f = fxOf(pr[0], pr[1]); const t1 = f ? f.t1 : pr[0], t2 = f ? f.t2 : pr[1];
+    const E = evs.filter(e => [t1, t2].includes(e.team) || (!e.team && [t1, t2].includes(e.pteam))).map(e => ({ type:e.type, team:(e.team || e.pteam) === t2 ? 2 : 1, player:e.og ? '' : e.player, og:e.og ? e.player || e.guess : '', ok:e.ok, raw:e.raw, min:0, half:1, pts:1 }));
+    const m = { id:'a' + Date.now() + i, t1, t2, s1:0, s2:0, status:'finished', date:f ? f.date : new Date().toISOString(), fixture:f ? f.id : '', tournament:tour, events:E };
+    const c = claims.find(c => !c.win || [t1, t2].includes(c.win));
+    if (c){ claims.splice(claims.indexOf(c), 1); m.claim = c; }
+    return m;
+  });
+}
+function aiScore(m){ const g = (t) => m.events.filter(e => e.type === 'goal' && e.team === t).length; m.s1 = g(1); m.s2 = g(2); }
+function aiClaimNote(m){ const c = m.claim; if (!c) return ''; const hi = Math.max(c.a, c.b), lo = Math.min(c.a, c.b);
+  const ok = c.win ? ((c.win === m.t1 ? m.s1 : m.s2) === hi && (c.win === m.t1 ? m.s2 : m.s1) === lo) : (m.s1 === m.s2 && m.s1 === c.a);
+  return ok ? '<div class="ai-ok">✓ النتيجة تطابق الرسالة</div>' : `<div class="ai-warn">⚠️ الرسالة تقول ${c.win ? 'فاز ' + esc(c.win) + ' ' + hi + '-' + lo : 'تعادل ' + c.a + '-' + c.b}، والأهداف المقروءة تعطي ${m.s1}-${m.s2}. راجع الأهداف.</div>`; }
+function aiDraftHTML(m, k){
+  aiScore(m);
+  const f = m.fixture ? S.fixtures.find(x => x.id === m.fixture) : null;
+  const rows = m.events.map((e, i) => `<div class="ai-ev ${e.ok ? '' : 'bad'}">
+    <select data-ak="type" data-ai="${k}" data-i="${i}">${Object.entries({ goal:'⚽ هدف', yellow:'🟨 صفراء', red:'🟥 حمراء', blue:'🟦 أزرق' }).map(([v, l]) => `<option value="${v}" ${e.type === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <select data-ak="team" data-ai="${k}" data-i="${i}"><option value="1" ${e.team === 1 ? 'selected' : ''}>${esc(m.t1)}</option><option value="2" ${e.team === 2 ? 'selected' : ''}>${esc(m.t2)}</option></select>
+    ${e.og ? `<input data-ak="og" data-ai="${k}" data-i="${i}" value="${esc(e.og)}" title="صاحب الهدف العكسي">` : `<select data-ak="player" data-ai="${k}" data-i="${i}">${playerOptions(e.team === 2 ? m.t2 : m.t1, e.player || '')}</select>`}
+    <button class="x" data-adel="${k}" data-i="${i}" title="حذف">🗑</button>
+    <small>${esc(e.raw || '')}${e.og ? ' — هدف عكسي لصالح ' + esc(e.team === 2 ? m.t2 : m.t1) : ''}${e.ok ? '' : ' — ⚠️ تحقق من الاسم'}</small></div>`).join('');
+  return `<div class="card-box ai-draft"><h4>${esc(m.t1)} <b class="ai-sc">${m.s1} - ${m.s2}</b> ${esc(m.t2)}</h4>
+    <div class="note">${f ? '📅 ' + esc(dateKey(f.date)) + ' ' + esc(timeOf(f.date, f.noTime)) + ' — مرتبطة بالموعد المجدول' : '📅 اليوم — لا يوجد موعد مجدول لهذين الفريقين'}</div>
+    ${aiClaimNote(m)}${rows || '<div class="note">لم أجد أحداثًا لهذه المباراة.</div>'}
+    <div class="row" style="gap:6px;margin-top:8px"><button class="btn sm" data-aadd="${k}">➕ حدث</button><button class="btn gold" data-asave="${k}">💾 اعتماد وحفظ النتيجة</button><button class="btn sm" data-adrop="${k}">إلغاء</button></div></div>`;
+}
+const AI_HELP = [
+  [['خميس', 'جدول', 'موعد', 'مواعيد'], 'إضافة مباريات الخميس', ['افتح تبويب «المباريات».', 'اضغط «جهّز مباريات الخميس الجاي».', 'راجع الفرق والأوقات ثم «أضف المباراتين».']],
+  [['تشغيل', 'شغل', 'ابدا', 'المشغل', 'تحكم'], 'تشغيل مباراة', ['افتح الرابط المتحكم في الدوري على جهاز التحكم وادخل برمز المشغّل.', 'اختر المباراة واضغط «بدء المباراة».', 'احفظ الحضور، ثم «تشغيل الوقت»، وسجّل الأهداف والبطاقات أولًا بأول.', 'في النهاية «إنهاء المباراة».']],
+  [['شاشه', 'تلفزيون', 'عرض', 'tv'], 'شاشة العرض', ['افتح murtqa-juniors-joker.vercel.app/tv على التلفزيون.', 'تتحدث تلقائيًا مع كل حدث.']],
+  [['تعديل', 'نتيجه', 'غلط', 'خطا', 'حذف مباراه', 'استرجاع'], 'تعديل نتيجة', ['افتح المباراة من تبويب «المباريات».', 'اضغط «تعديل المباراة» وعدّل ثم احفظ.', 'المحذوفة بالخطأ تُسترجع من سلة المحذوفات في «الإدارة».']],
+  [['لاعب', 'لاعبين', 'صور', 'صوره'], 'إضافة لاعب أو حذفه', ['تبويب «اللاعبين» ثم «لاعب جديد».', 'للحذف افتح بطاقة اللاعب ثم «حذف اللاعب».', 'لصور الفريق كاملة: نافذة الفريق ثم «صور اللاعبين دفعة وحدة».']],
+  [['انتقال', 'نقل', 'اعاره'], 'نقل لاعب لمباراة', ['تبويب «الانتقالات» ثم «انتقال جديد».', 'اختر اللاعب والفريق الجديد والمباراة والمبلغ.', '«إتمام الانتقال»: المبلغ للإدارة ويعود اللاعب بعد المباراة.']],
+  [['مزاد', 'مزايده', 'طلب'], 'المزادات', ['الطلبات تظهر في تبويب «الانتقالات».', 'حدد المباراة وأقل سعر والمدة، ثم «موافقة وفتح» أو «رفض».', 'المزايدة بين الفريقين فقط، والمبلغ للإدارة.']],
+  [['حساب', 'حسابات', 'قائد', 'رمز'], 'حساب فريق', ['تبويب «الإدارة» ثم «حسابات الفرق».', 'اختر الفريق وأنشئ رمزًا ثم «إنشاء حساب».', 'أرسل الرسالة الجاهزة لمسؤول الفريق.']],
+  [['رصيد', 'خصم', 'مبلغ', 'فلوس', 'مهمه'], 'إضافة مبلغ أو خصمه', ['تبويب «الأرصدة» ثم اضغط على الفريق.', 'اكتب المبلغ والسبب، ثم «إضافة» أو «خصم».']],
+  [['تصميم', 'تصاميم', 'صوره للنشر', 'بوستر'], 'التصاميم', ['تبويب «التصاميم» واختر النوع.', 'اختر المقاس والنمط، ثم «تنزيل PNG» أو «مشاركة».']],
+  [['تصويت', 'رجل المباراه', 'افضل لاعب'], 'تصويت رجل المباراة', ['افتح المباراة بعد نهايتها.', 'اختر المدة ثم «فتح التصويت».']],
+  [['تنبيه', 'تنبيهات', 'اشعار'], 'التنبيهات', ['اضغط «فعّل التنبيهات» أعلى الصفحة واسمح بالإشعارات.', 'في الآيفون أضف الموقع للشاشة الرئيسية أولًا.']],
+  [['نسخه', 'اكسل', 'excel', 'احتياط'], 'النسخة الاحتياطية', ['تبويب «الإدارة».', '«تنزيل الموسم Excel».']],
+  [['تشكيله', 'خطه', 'مراكز'], 'التشكيلة', ['يعدّها قائد الفريق من حسابه في تبويب «التشكيلة».', 'ثمانية لاعبين لكل شوط، وتُقفل قبل المباراة بعشر دقائق.']],
+  [['ايقاف', 'موقوف', 'انذار'], 'الإيقافات', ['يُوقف اللاعب مباراة عند إنذارين أو بطاقة حمراء.', 'تظهر القائمة للإدارة في تبويب «المباريات» ويُستبعد الموقوف تلقائيًا.']]
+];
+function aiHelp(q){ const n = nz(q); const hit = AI_HELP.filter(h => h[0].some(k => n.includes(nz(k))));
+  if (!hit.length) return `<p>أقدر أساعدك في:</p><ul class="ai-ul"><li>لصق رسائل الواتساب (أهداف وبطاقات) وتحويلها لنتيجة محفوظة.</li><li>«اختصر لي الأسبوع» — ملخص النتائج والترتيب والهدافين.</li><li>«وش عليّ؟» — المهام الناقصة الآن.</li><li>«اكتب منشور» — نص جاهز للمجموعات.</li><li>«كيف …؟» — مثل: كيف أسوي مزاد، كيف أضيف لاعب، كيف أخصم رصيد.</li></ul>`;
+  return hit.slice(0, 2).map(h => `<p><b>${esc(h[1])}</b></p><ol class="ai-ul">${h[2].map(s => `<li>${esc(s)}</li>`).join('')}</ol>`).join(''); }
+function aiSummary(){
+  const days = resDays(), rd = days[0], L = [];
+  if (rd){ L.push(`<p><b>نتائج ${esc(dayLabel(rd))}</b></p><ul class="ai-ul">`);
+    finished().filter(m => dateOnly(m.date) === rd).forEach(m => { const g = (t) => (m.events || []).filter(e => e.type === 'goal' && (e.team === 2 ? 2 : 1) === t).map(e => e.og ? 'عكسي' : shortName(e.player)).filter(Boolean);
+      L.push(`<li>${esc(m.t1)} ${m.s1}-${m.s2} ${esc(m.t2)}${g(1).length || g(2).length ? ' — ' + esc(g(1).concat(g(2)).join('، ')) : ''}</li>`); });
+    L.push('</ul>'); } else L.push('<p>لا توجد نتائج مسجّلة بعد.</p>');
+  const st = standings(), on = eco().on;
+  L.push(`<p><b>الترتيب ${on ? 'بالرصيد' : 'بالنقاط'}</b></p><ol class="ai-ul">${st.slice(0, 4).map(r => `<li>${esc(r.team)} — ${on ? money(r.bal) : r.pts + ' نقطة'}</li>`).join('')}</ol>`);
+  if (on && st[1]) L.push(`<p>الفارق بين الأول والثاني: <b>${money(st[0].bal - st[1].bal)}</b>.</p>`);
+  const ps = playerStats(), top = ps.filter(p => p.g).sort((a, b) => b.g - a.g)[0], cards = ps.reduce((s, p) => s + p.y + p.r + p.b, 0);
+  if (top) L.push(`<p>الهدّاف: <b>${esc(top.name)}</b> (${esc(top.team)}) — ${top.g} ${top.g > 2 ? 'أهداف' : 'هدف'}. مجموع البطاقات في الموسم: ${cards}.</p>`);
+  const up = nextFixtures().up.slice(0, 2); L.push(up.length ? `<p><b>القادم:</b> ${up.map(f => esc(f.t1 + ' × ' + f.t2 + ' — ' + dateKey(f.date))).join('، ')}</p>` : '<p><b>القادم:</b> لا توجد مباريات مجدولة.</p>');
+  return L.join('');
+}
+function aiTodo(){
+  const T = [], played = new Set(S.matches.map(m => m.fixture).filter(Boolean)), now = Date.now();
+  S.fixtures.filter(f => (!f.site || f.site === S.site) && !played.has(f.id) && fxEnd(f) < now).forEach(f => T.push(`⚽ مباراة <b>${esc(f.t1)} × ${esc(f.t2)}</b> (${esc(dateKey(f.date))}) لم تُسجَّل نتيجتها — الصق رسائلها هنا وأنا أسجلها.`));
+  if (!nextFixtures().up.length) T.push('📅 لا توجد مباريات قادمة — <button class="btn sm" data-aprep>⚡ جهّز مباريات الخميس الجاي</button>');
+  const A = auctions(), rq = A.filter(a => a.req).length, op = A.filter(a => a.open).length;
+  if (rq) T.push(`🔨 ${rq} ${rq > 2 ? 'طلبات مزاد' : 'طلب مزاد'} بانتظار موافقتك في تبويب «الانتقالات».`);
+  if (op) T.push(`⏳ ${op} ${op > 2 ? 'مزادات مفتوحة' : 'مزاد مفتوح'} — تابع الترسية.`);
+  const tp = trPending().length; if (tp) T.push(`🔁 ${tp} ${tp > 2 ? 'انتقالات' : 'انتقال'} بانتظار مباراتها.`);
+  return T.length ? `<ul class="ai-ul">${T.map(t => `<li>${t}</li>`).join('')}</ul>` : '<p>✅ ما عليك شيء الآن، كل شيء مرتب.</p>';
+}
+function aiReply(q){
+  const n = nz(q), multi = String(q).split(/\n/).filter(x => x.trim()).length;
+  if (aiType(q) || (multi > 1 && /ضد/.test(n))){
+    const D = aiParse(q); if (!D.length) return { html:'<p>قرأت الرسائل لكن ما عرفت الفريقين. اكتب سطرًا مثل «الوطن ضد الأجيال» ثم الأحداث.</p>' };
+    D.forEach(m => AI.drafts.push(m));
+    return { html:`<p>قرأت ${D.length === 1 ? 'مباراة واحدة' : D.length === 2 ? 'مباراتين' : D.length + ' مباريات'}. راجع الأحداث تحت وعدّل أي اسم مظلل، ثم اضغط «اعتماد وحفظ النتيجة».</p>`, drafts:true };
+  }
+  if (/(اختصر|ملخص|لخص|الوضع|كيف الدوري)/.test(n)) return { html:aiSummary() };
+  if (/(وش علي|ايش علي|مهام|ناقص|باقي|وش اسوي|المطلوب)/.test(n)) return { html:aiTodo() };
+  if (/(منشور|انشر|اكتب|رساله للمجموعه|بوست)/.test(n)) { const t = postText(); return { html:`<pre class="ai-pre">${esc(t)}</pre><button class="btn sm" data-acopy>📋 نسخ</button>`, copy:t }; }
+  return { html:aiHelp(q) };
+}
+function vAI(){
+  $('#view').innerHTML = `<div class="sec-title"><h2>🤖 المساعد</h2></div>
+    <div class="card-box"><p class="note" style="margin:0 0 8px">الصق رسائل الواتساب (الأهداف والبطاقات) وأنا أحولها لنتائج، أو اسألني. يعمل داخل الموقع بدون أي اشتراك.</p>
+    <textarea id="ai-q" rows="5" placeholder="مثال:\nالوطن ضد الأجيال\nهدف سعد ماجد الوطن\nاصفر انس\n\nأو: اختصر لي الأسبوع / وش علي؟ / كيف أسوي مزاد؟"></textarea>
+    <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn gold" id="ai-go">إرسال</button>
+    ${[['📝 اختصر لي الأسبوع', 'اختصر لي الأسبوع'], ['📋 وش عليّ؟', 'وش علي'], ['📣 اكتب منشور', 'اكتب منشور'], ['❓ وش تقدر تسوي؟', 'مساعدة']].map(([l, q]) => `<button class="btn sm" data-aq="${esc(q)}">${l}</button>`).join('')}</div></div>
+    <div id="ai-drafts">${AI.drafts.map((m, k) => aiDraftHTML(m, k)).join('')}</div>
+    <div id="ai-log">${AI.log.slice().reverse().map(x => `<div class="ai-msg"><div class="ai-u">${esc(x.q).replace(/\n/g, '<br>')}</div><div class="ai-a">${x.html}</div></div>`).join('')}</div>`;
+  const ask = (q) => { q = String(q || '').trim(); if (!q) return; const r = aiReply(q); AI.log.push({ q:q.length > 300 ? q.slice(0, 300) + '…' : q, html:r.html, copy:r.copy }); $('#ai-q') && ($('#ai-q').value = ''); vAI(); };
+  $('#ai-go').onclick = () => ask($('#ai-q').value);
+  $$('[data-aq]').forEach(b => b.onclick = () => ask(b.dataset.aq));
+  $$('[data-acopy]').forEach(b => b.onclick = async () => { const t = (AI.log.slice().reverse().find(x => x.copy) || {}).copy || ''; try{ await navigator.clipboard.writeText(t); toast('✓ تم النسخ'); }catch(e){ toast('انسخ النص يدويًا'); } });
+  $$('[data-aprep]').forEach(b => b.onclick = () => { S.tab = 'matches'; renderTabs(); render(); try{ prepThursday(); }catch(e){} });
+  const D = (k) => AI.drafts[+k];
+  $$('[data-ak]').forEach(x => x.onchange = () => { const m = D(x.dataset.ai), e = m.events[+x.dataset.i], k = x.dataset.ak;
+    if (k === 'team'){ e.team = +x.value; e.player = ''; } else if (k === 'type'){ e.type = x.value; if (x.value !== 'goal') e.og = ''; } else e[k] = x.value;
+    e.ok = !!(e.player || e.og); vAI(); });
+  $$('[data-adel]').forEach(b => b.onclick = () => { D(b.dataset.adel).events.splice(+b.dataset.i, 1); vAI(); });
+  $$('[data-aadd]').forEach(b => b.onclick = () => { D(b.dataset.aadd).events.push({ type:'goal', team:1, player:'', og:'', ok:false, raw:'حدث مضاف', min:0, half:1, pts:1 }); vAI(); });
+  $$('[data-adrop]').forEach(b => b.onclick = () => { AI.drafts.splice(+b.dataset.adrop, 1); vAI(); });
+  $$('[data-asave]').forEach(b => b.onclick = async () => {
+    const m = D(b.dataset.asave); aiScore(m);
+    if (m.events.some(e => !e.player && !e.og)){ toast('فيه حدث بدون لاعب — اختر الاسم أو احذف الحدث'); return; }
+    if (m.fixture && S.matches.some(x => x.fixture === m.fixture)){ toast('هذه المباراة مسجّلة من قبل'); return; }
+    const out = { id:m.id, t1:m.t1, t2:m.t2, s1:m.s1, s2:m.s2, status:'finished', date:m.date, fixture:m.fixture, tournament:m.tournament, program:'', half:2, pens:null,
+      events:m.events.map(e => Object.assign({ type:e.type, team:e.team, teamName:e.team === 2 ? m.t2 : m.t1, player:e.player || '', min:0, half:1 }, e.type === 'goal' ? { pts:1 } : {}, e.og ? { og:e.og } : {})) };
+    b.disabled = true;
+    try{ await api('matches', { method:'PUT', body:{ site:S.site, match:out } }); AI.drafts.splice(+b.dataset.asave, 1); AI.log.push({ q:'اعتماد ' + m.t1 + ' × ' + m.t2, html:`<p>✓ حفظت النتيجة: ${esc(m.t1)} ${m.s1}-${m.s2} ${esc(m.t2)}، وتحدثت الأرصدة والترتيب والإحصائيات.</p>` }); toast('✓ تم الحفظ'); await load(); }
+    catch(e){ b.disabled = false; toast('تعذر الحفظ: ' + e.message); }
+  });
+}
+
+
 (async () => {
   try{ const j = await api('matches'); S.counts = j.counts || {}; renderSites(); }catch(e){}
   await loadCfg();
@@ -2579,5 +2749,6 @@ renderSites(); renderAuth();
     if (h[1] === 'team' && h[2]) openTeam(h[2]);
   }
 })();
-setInterval(() => { if (document.hidden || $('#ov').classList.contains('show') || $('#ov2').classList.contains('show') || ['designs','admin'].includes(S.tab) || ($('#ov3') && $('#ov3').classList.contains('show')) || (document.activeElement && document.activeElement.matches('#view input'))) return; if (S.site) load(); }, 20000);
+setInterval(() => { if (document.hidden || $('#ov').classList.contains('show') || $('#ov2').classList.contains('show') || ['designs','admin','ai'].includes(S.tab) || ($('#ov3') && $('#ov3').classList.contains('show')) || (document.activeElement && document.activeElement.matches('#view input'))) return; if (S.site) load(); }, 20000);
 })();
+
