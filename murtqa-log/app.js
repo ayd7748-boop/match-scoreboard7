@@ -2763,6 +2763,33 @@ $('#ai-go').onclick = () => aiAsk($('#ai-q').value);
 $('#ai-q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !String(e.target.value).includes('\n')){ e.preventDefault(); aiAsk(e.target.value); } });
 $('#ai-q').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(160, e.target.scrollHeight) + 'px'; });
 
+/* ================= 🏟️ واجهة ثلاثية الأبعاد تتحرك مع التمرير ================= */
+const IMM = { a:0, raf:0, last:0 };
+const _vMimm = vMatches;
+vMatches = function(){
+  _vMimm();
+  const v = $('#view'), T = teamNames().filter(t => !(teamInfo(t) || {}).custom); if (!v || T.length < 2) return;
+  const st = standings(), on = eco().on, lead = st[0], up = nextFixtures().up[0], n = T.length;
+  const w = n > 6 ? 118 : 140, R = Math.round((w / 2) / Math.tan(Math.PI / n) + (n > 6 ? 50 : 120));
+  v.insertAdjacentHTML('afterbegin', `<section class="imm" id="imm" aria-label="واجهة الدوري"><div class="imm-st">
+    <div class="imm-txt"><small>دوري مرتقى الاحترافي · الموسم 2026</small><h2>${lead ? 'المتصدر: ' + esc(lead.team) : 'الدوري'}</h2>
+      <p>${lead ? (on ? 'برصيد <b>' + money(lead.bal) + '</b>' : '<b>' + lead.pts + '</b> نقطة') + (st[1] && on ? ' · يتقدم بفارق ' + money(lead.bal - st[1].bal) : '') : ''}</p>
+      ${up ? `<p class="imm-nx">⏱️ القادمة: ${esc(up.t1)} × ${esc(up.t2)} — ${esc(dateKey(up.date))}</p>` : ''}</div>
+    <div class="imm-sc"><div class="imm-floor"></div><div class="imm-ring" style="--w:${w}px">${st.filter(r => T.includes(r.team)).map((r, i, arr) => `<div class="imm-m ${i === 0 ? 'lead' : ''}" style="transform:rotateY(${(360 / arr.length) * i}deg) translateZ(${R}px)">
+      ${i === 0 ? '<span class="imm-cr">👑</span>' : ''}${logo(r.team, 'imm-lg')}<b>${esc(r.team)}</b><span>${on ? money(r.bal) : r.pts + ' نقطة'}</span><i>#${i + 1}</i></div>`).join('')}</div></div>
+  </div></section>`);
+  immDraw();
+  if (!IMM.raf && !matchMedia('(prefers-reduced-motion: reduce)').matches){ const loop = (t) => { const el = $('#imm'); if (!el){ IMM.raf = 0; return; } const rc = el.getBoundingClientRect(); if (!document.hidden && rc.bottom > 0 && rc.top < innerHeight){ IMM.a += Math.min(50, t - (IMM.last || t)) * .006; immDraw(); } IMM.last = t; IMM.raf = requestAnimationFrame(loop); }; IMM.raf = requestAnimationFrame(loop); }
+};
+function immDraw(){
+  const el = $('#imm'); if (!el) return; const ring = el.querySelector('.imm-ring'), stg = el.querySelector('.imm-st');
+  const rc = el.getBoundingClientRect(), k = Math.min(1, Math.max(0, (90 - rc.top) / Math.max(260, el.offsetHeight))), rm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  ring.style.transform = `rotateX(${-14 + k * 22}deg) rotateY(${rm ? 0 : -(IMM.a + scrollY * .35)}deg)`;
+  stg.style.transform = rm ? '' : `perspective(1200px) rotateX(${k * 28}deg) scale(${1 - k * .12}) translateY(${k * 30}px)`;
+  stg.style.opacity = (1 - k * .75).toFixed(3); el.style.setProperty('--k', k.toFixed(3));
+}
+addEventListener('scroll', () => { if ($('#imm')) requestAnimationFrame(immDraw); }, { passive:true });
+
 (async () => {
   try{ const j = await api('matches'); S.counts = j.counts || {}; renderSites(); }catch(e){}
   await loadCfg();
