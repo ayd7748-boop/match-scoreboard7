@@ -2555,9 +2555,6 @@ if (A.league) $('#lg').src = A.league; else $('#lg').remove();
 renderSites(); renderAuth();
 
 /* ================= 🤖 المساعد: يقرأ رسائل الواتساب، يختصر، يذكّر، ويعلّم (بدون اتصال خارجي) ================= */
-TABS.splice(TABS.findIndex(t => t[0] === 'designs'), 0, ['ai', '🤖 المساعد', 'manager']);
-const _renderAI = render;
-render = function(){ if (S.site && S.tab === 'ai'){ if (can('manager')) return vAI(); S.tab = 'matches'; } return _renderAI(); };
 const AI = { log: [], drafts: [] };
 const nz = (s) => String(s || '').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
   .replace(/[^\u0600-\u06FF0-9a-zA-Z\s-]/g, ' ').replace(/(^|\s)عبد\s+/g, '$1عبد').replace(/(^|\s)(ال|اَل)\s+/g, '$1ال').replace(/\s+/g, ' ').trim();
@@ -2678,50 +2675,93 @@ function aiTodo(){
   const tp = trPending().length; if (tp) T.push(`🔁 ${tp} ${tp > 2 ? 'انتقالات' : 'انتقال'} بانتظار مباراتها.`);
   return T.length ? `<ul class="ai-ul">${T.map(t => `<li>${t}</li>`).join('')}</ul>` : '<p>✅ ما عليك شيء الآن، كل شيء مرتب.</p>';
 }
+function aiTeamInfo(t){
+  const st = standings(), r = st.find(x => x.team === t), i = st.indexOf(r) + 1, on = eco().on, nx = nextFixtures().up.find(f => f.t1 === t || f.t2 === t);
+  const top = playerStats().filter(p => p.team === t && p.g).sort((a, b) => b.g - a.g)[0];
+  return `<p><b>${esc(t)}</b>: المركز ${i} من ${st.length}${on ? ' — الرصيد ' + money(r.bal) : ''}.</p><p>لعب ${r.p}: فاز ${r.w}، وتعادل ${r.d}، وخسر ${r.l}. سجّل ${r.gf} واستقبل ${r.ga}.</p>`
+    + (top ? `<p>هدّافه: ${esc(top.name)} (${top.g}).</p>` : '') + (nx ? `<p>مباراته القادمة: ${esc(nx.t1 + ' × ' + nx.t2)} — ${esc(dateKey(nx.date))} ${esc(timeOf(nx.date, nx.noTime))}</p>` : '<p>لا توجد له مباراة مجدولة الآن.</p>');
+}
+function aiPlayerInfo(name){
+  const p = playerStats().find(x => x.name === name), t = (allPlayers().find(x => x.name === name) || {}).team || (p || {}).team || '';
+  if (!p) return `<p><b>${esc(name)}</b>${t ? ' — ' + esc(t) : ''}: لم يسجّل أهدافًا أو بطاقات بعد.</p>`;
+  return `<p><b>${esc(p.name)}</b> — ${esc(p.team)}</p><p>المباريات ${p.mp}، الأهداف ${p.g}، الصفراء ${p.y}، الحمراء ${p.r}${p.b ? '، الزرقاء ' + p.b : ''}.</p>`;
+}
+const AI_PUB = [
+  [['بطل', 'الفائز', 'يفوز بالدوري', 'كيف يحسب', 'نظام', 'قوانين', 'قانون'], () => { const e = eco(); return `<p>البطل هو صاحب <b>أعلى رصيد</b> في نهاية الموسم، ولا توجد مباراة نهائية. تُلعب مباراتان كل خميس.</p>` + (e.on ? `<p>يبدأ كل فريق بـ ${money(e.start)}. الفوز +${money(e.win)}، والتعادل +${money(e.draw)}، والخسارة −${money(e.loss)}. الصفراء −${money(e.yellow)}، والحمراء −${money(e.red)}، والزرقاء −${money(e.blue)}، وعدم أداء مهمة المجموعة −${money(e.duty)}.</p>` : ''); }],
+  [['ترتيب', 'متصدر', 'الاول', 'المركز'], () => { const st = standings(), on = eco().on; return `<p><b>الترتيب ${on ? 'بالرصيد' : 'بالنقاط'}</b></p><ol class="ai-ul">${st.map(r => `<li>${esc(r.team)} — ${on ? money(r.bal) : r.pts + ' نقطة'}</li>`).join('')}</ol>`; }],
+  [['هداف', 'هدافين', 'اكثر اهداف', 'سجل'], () => { const t = playerStats().filter(p => p.g).sort((a, b) => b.g - a.g).slice(0, 5); return t.length ? `<p><b>الهدافون</b></p><ol class="ai-ul">${t.map(p => `<li>${esc(p.name)} (${esc(p.team)}) — ${p.g}</li>`).join('')}</ol>` : '<p>لا توجد أهداف مسجّلة بعد.</p>'; }],
+  [['متى', 'القادمه', 'الجايه', 'الجاي', 'موعد', 'مواعيد', 'جدول'], () => { const up = nextFixtures().up.slice(0, 4); return up.length ? `<p><b>المباريات القادمة</b></p><ul class="ai-ul">${up.map(f => `<li>${esc(f.t1 + ' × ' + f.t2)} — ${esc(dateKey(f.date))} ${esc(timeOf(f.date, f.noTime))}</li>`).join('')}</ul>` : '<p>لا توجد مباريات مجدولة الآن. تُضاف عادة قبل يوم الخميس.</p>'; }],
+  [['نتيجه', 'نتائج', 'اخر مباراه', 'امس'], () => aiSummary()],
+  [['توقع', 'توقعات'], () => '<p>من تبويب «التوقعات» اختر نتيجة كل مباراة قادمة واكتب اسمك. التوقع الصحيح للنتيجة بالضبط 3 نقاط، والفائز الصحيح نقطة، وترتيب المتوقعين يظهر في التبويب نفسه.</p>'],
+  [['تصويت', 'رجل المباراه', 'افضل لاعب'], () => '<p>بعد نهاية المباراة تفتح الإدارة التصويت لرجل المباراة، فيظهر شريط التصويت أعلى الموقع ورمز على شاشة العرض. اختر اللاعب واضغط تصويت، وصوت واحد لكل جهاز.</p>'],
+  [['تنبيه', 'تنبيهات', 'اشعار'], () => '<p>اضغط «فعّل التنبيهات» أعلى الصفحة واسمح بالإشعارات، فيصلك تنبيه ببداية المباراة والأهداف والنهاية. في الآيفون أضف الموقع للشاشة الرئيسية أولًا ثم فعّلها منه.</p>'],
+  [['ايقاف', 'موقوف', 'انذار', 'بطاقات'], () => `<p>يُوقف اللاعب مباراة واحدة عند ${game().suspY || 2} بطاقات صفراء أو بطاقة حمراء واحدة.</p>`],
+  [['انتقال', 'مزاد', 'انتقالات'], () => '<p>الإدارة تنقل لاعبًا لفريق آخر لمباراة واحدة ثم يعود. والمزاد يطلبه قائد الفريق على لاعب من فريق آخر، وتكون المزايدة بين الفريقين فقط، وكل المبالغ تذهب لإدارة الدوري. الانتقالات تظهر في تبويب «الانتقالات».</p>'],
+  [['تشكيله', 'خطه'], () => '<p>قائد كل فريق يعدّ تشكيلة من ثمانية لاعبين لكل شوط، وتُقفل قبل المباراة بعشر دقائق، ثم تظهر للجميع في نافذة المباراة وعلى شاشة العرض.</p>'],
+  [['رابط', 'روابط', 'شاشه', 'تلفزيون'], () => '<p>رابط الدوري: murtqa-juniors-joker.vercel.app<br>رابط شاشة العرض: murtqa-juniors-joker.vercel.app/tv</p>']
+];
+const AI_MENU = `<p>اسألني عن أي شيء في الدوري، مثل:</p><ul class="ai-ul"><li>مين المتصدر؟ / الترتيب</li><li>مين الهداف؟</li><li>متى المباراة الجاية؟</li><li>اسم فريق أو لاعب لمعرفة أرقامه</li><li>كيف يُحسب البطل؟ / وش نظام الأرصدة؟</li><li>كيف أتوقع؟ / كيف أصوّت؟ / كيف أفعّل التنبيهات؟</li></ul>`;
 function aiReply(q){
-  const n = nz(q), multi = String(q).split(/\n/).filter(x => x.trim()).length;
-  if (aiType(q) || (multi > 1 && /ضد/.test(n))){
+  const n = nz(q), multi = String(q).split(/\n/).filter(x => x.trim()).length, mgr = can('manager');
+  if (!S.cfg) return { html:'<p>اختر الدوري من أعلى الصفحة أولًا، ثم اسألني.</p>' };
+  if (aiType(q) && (multi > 1 || /ضد/.test(n))){
+    if (!mgr) return { html:'<p>إضافة النتائج للإدارة فقط. ادخل من «دخول المسؤولين» أولًا، ثم الصق الرسائل هنا.</p>' };
     const D = aiParse(q); if (!D.length) return { html:'<p>قرأت الرسائل لكن ما عرفت الفريقين. اكتب سطرًا مثل «الوطن ضد الأجيال» ثم الأحداث.</p>' };
     D.forEach(m => AI.drafts.push(m));
-    return { html:`<p>قرأت ${D.length === 1 ? 'مباراة واحدة' : D.length === 2 ? 'مباراتين' : D.length + ' مباريات'}. راجع الأحداث تحت وعدّل أي اسم مظلل، ثم اضغط «اعتماد وحفظ النتيجة».</p>`, drafts:true };
+    return { html:`<p>قرأت ${D.length === 1 ? 'مباراة واحدة' : D.length === 2 ? 'مباراتين' : D.length + ' مباريات'}. راجع الأحداث فوق وعدّل أي اسم مظلل، ثم اضغط «اعتماد وحفظ النتيجة».</p>` };
   }
   if (/(اختصر|ملخص|لخص|الوضع|كيف الدوري)/.test(n)) return { html:aiSummary() };
-  if (/(وش علي|ايش علي|مهام|ناقص|باقي|وش اسوي|المطلوب)/.test(n)) return { html:aiTodo() };
-  if (/(منشور|انشر|اكتب|رساله للمجموعه|بوست)/.test(n)) { const t = postText(); return { html:`<pre class="ai-pre">${esc(t)}</pre><button class="btn sm" data-acopy>📋 نسخ</button>`, copy:t }; }
-  return { html:aiHelp(q) };
+  if (mgr && /(وش علي|ايش علي|مهام|ناقص|باقي|وش اسوي|المطلوب)/.test(n)) return { html:aiTodo() };
+  if (mgr && /(منشور|انشر|رساله للمجموعه|بوست)/.test(n)) { const t = postText(); return { html:`<pre class="ai-pre">${esc(t)}</pre><button class="btn sm" data-acopy>📋 نسخ</button>`, copy:t }; }
+  if (mgr && /(كيف|طريقه|وين|اضيف|اسوي|احذف|اعدل)/.test(n)){ const h = AI_HELP.filter(h => h[0].some(k => n.includes(nz(k)))); if (h.length) return { html:aiHelp(q) }; }
+  const tm = teamNames().find(t => (' ' + n + ' ').includes(' ' + nz(t) + ' ') || (' ' + n + ' ').includes(' ' + nz(t).replace(/^ال/, '') + ' '));
+  const pub = AI_PUB.find(h => h[0].some(k => n.includes(nz(k))));
+  if (tm && !/(ترتيب|متى|موعد)/.test(n)) return { html:aiTeamInfo(tm) };
+  if (pub) return { html:pub[1]() };
+  const w = n.split(' ').filter(x => x.length > 1 && !AI_STOP.has(x));
+  if (w.length >= 1 && w.length <= 4){ const p = aiFind(w); if (p.name && (w.length > 1 || nz(p.name).split(' ')[0] === w[0])) return { html:aiPlayerInfo(p.name) }; }
+  if (mgr) return { html:aiHelp(q) };
+  return { html:AI_MENU };
 }
+function aiChips(){ return (can('manager') ? [['📋 وش عليّ؟', 'وش علي'], ['📝 اختصر الأسبوع', 'اختصر لي الأسبوع'], ['📣 اكتب منشور', 'اكتب منشور'], ['❓ كيف أسوي…', 'مساعدة']] : [['🏆 الترتيب', 'الترتيب'], ['⚽ الهداف', 'مين الهداف'], ['📅 المباراة الجاية', 'متى المباراة الجاية'], ['📝 آخر النتائج', 'اختصر لي الأسبوع'], ['❓ كيف يُحسب البطل', 'كيف يحسب البطل']]); }
 function vAI(){
-  $('#view').innerHTML = `<div class="sec-title"><h2>🤖 المساعد</h2></div>
-    <div class="card-box"><p class="note" style="margin:0 0 8px">الصق رسائل الواتساب (الأهداف والبطاقات) وأنا أحولها لنتائج، أو اسألني. يعمل داخل الموقع بدون أي اشتراك.</p>
-    <textarea id="ai-q" rows="5" placeholder="مثال:\nالوطن ضد الأجيال\nهدف سعد ماجد الوطن\nاصفر انس\n\nأو: اختصر لي الأسبوع / وش علي؟ / كيف أسوي مزاد؟"></textarea>
-    <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn gold" id="ai-go">إرسال</button>
-    ${[['📝 اختصر لي الأسبوع', 'اختصر لي الأسبوع'], ['📋 وش عليّ؟', 'وش علي'], ['📣 اكتب منشور', 'اكتب منشور'], ['❓ وش تقدر تسوي؟', 'مساعدة']].map(([l, q]) => `<button class="btn sm" data-aq="${esc(q)}">${l}</button>`).join('')}</div></div>
-    <div id="ai-drafts">${AI.drafts.map((m, k) => aiDraftHTML(m, k)).join('')}</div>
-    <div id="ai-log">${AI.log.slice().reverse().map(x => `<div class="ai-msg"><div class="ai-u">${esc(x.q).replace(/\n/g, '<br>')}</div><div class="ai-a">${x.html}</div></div>`).join('')}</div>`;
-  const ask = (q) => { q = String(q || '').trim(); if (!q) return; const r = aiReply(q); AI.log.push({ q:q.length > 300 ? q.slice(0, 300) + '…' : q, html:r.html, copy:r.copy }); $('#ai-q') && ($('#ai-q').value = ''); vAI(); };
-  $('#ai-go').onclick = () => ask($('#ai-q').value);
-  $$('[data-aq]').forEach(b => b.onclick = () => ask(b.dataset.aq));
-  $$('[data-acopy]').forEach(b => b.onclick = async () => { const t = (AI.log.slice().reverse().find(x => x.copy) || {}).copy || ''; try{ await navigator.clipboard.writeText(t); toast('✓ تم النسخ'); }catch(e){ toast('انسخ النص يدويًا'); } });
-  $$('[data-aprep]').forEach(b => b.onclick = () => { S.tab = 'matches'; renderTabs(); render(); try{ prepThursday(); }catch(e){} });
+  const b = $('#ai-body'); if (!b) return;
+  b.innerHTML = `<div id="ai-log">${AI.log.length ? '' : `<div class="ai-msg"><div class="ai-a"><p>أهلًا! أنا مساعد دوري مرتقى 👋</p>${can('manager') ? '<p>اسألني أو الصق رسائل الواتساب (أهداف وبطاقات) وأنا أسجلها.</p>' : AI_MENU}</div></div>`}${AI.log.map(x => `<div class="ai-msg"><div class="ai-u">${esc(x.q).replace(/\n/g, '<br>')}</div><div class="ai-a">${x.html}</div></div>`).join('')}</div>
+    <div id="ai-drafts">${can('manager') ? AI.drafts.map((m, k) => aiDraftHTML(m, k)).join('') : ''}</div>`;
+  $('#ai-chips').innerHTML = aiChips().map(([l, q]) => `<button class="btn sm" data-aq="${esc(q)}">${l}</button>`).join('');
+  $$('[data-aq]').forEach(x => x.onclick = () => aiAsk(x.dataset.aq));
+  $$('[data-acopy]', b).forEach(x => x.onclick = async () => { const t = (AI.log.slice().reverse().find(y => y.copy) || {}).copy || ''; try{ await navigator.clipboard.writeText(t); toast('✓ تم النسخ'); }catch(e){ toast('انسخ النص يدويًا'); } });
+  $$('[data-aprep]', b).forEach(x => x.onclick = () => { aiOpen(false); S.tab = 'matches'; renderTabs(); render(); try{ prepThursday(); }catch(e){} });
   const D = (k) => AI.drafts[+k];
-  $$('[data-ak]').forEach(x => x.onchange = () => { const m = D(x.dataset.ai), e = m.events[+x.dataset.i], k = x.dataset.ak;
+  $$('[data-ak]', b).forEach(x => x.onchange = () => { const m = D(x.dataset.ai), e = m.events[+x.dataset.i], k = x.dataset.ak;
     if (k === 'team'){ e.team = +x.value; e.player = ''; } else if (k === 'type'){ e.type = x.value; if (x.value !== 'goal') e.og = ''; } else e[k] = x.value;
     e.ok = !!(e.player || e.og); vAI(); });
-  $$('[data-adel]').forEach(b => b.onclick = () => { D(b.dataset.adel).events.splice(+b.dataset.i, 1); vAI(); });
-  $$('[data-aadd]').forEach(b => b.onclick = () => { D(b.dataset.aadd).events.push({ type:'goal', team:1, player:'', og:'', ok:false, raw:'حدث مضاف', min:0, half:1, pts:1 }); vAI(); });
-  $$('[data-adrop]').forEach(b => b.onclick = () => { AI.drafts.splice(+b.dataset.adrop, 1); vAI(); });
-  $$('[data-asave]').forEach(b => b.onclick = async () => {
-    const m = D(b.dataset.asave); aiScore(m);
+  $$('[data-adel]', b).forEach(x => x.onclick = () => { D(x.dataset.adel).events.splice(+x.dataset.i, 1); vAI(); });
+  $$('[data-aadd]', b).forEach(x => x.onclick = () => { D(x.dataset.aadd).events.push({ type:'goal', team:1, player:'', og:'', ok:false, raw:'حدث مضاف', min:0, half:1, pts:1 }); vAI(); });
+  $$('[data-adrop]', b).forEach(x => x.onclick = () => { AI.drafts.splice(+x.dataset.adrop, 1); vAI(); });
+  $$('[data-asave]', b).forEach(x => x.onclick = async () => {
+    const m = D(x.dataset.asave); aiScore(m);
     if (m.events.some(e => !e.player && !e.og)){ toast('فيه حدث بدون لاعب — اختر الاسم أو احذف الحدث'); return; }
-    if (m.fixture && S.matches.some(x => x.fixture === m.fixture)){ toast('هذه المباراة مسجّلة من قبل'); return; }
+    if (m.fixture && S.matches.some(y => y.fixture === m.fixture)){ toast('هذه المباراة مسجّلة من قبل'); return; }
     const out = { id:m.id, t1:m.t1, t2:m.t2, s1:m.s1, s2:m.s2, status:'finished', date:m.date, fixture:m.fixture, tournament:m.tournament, program:'', half:2, pens:null,
       events:m.events.map(e => Object.assign({ type:e.type, team:e.team, teamName:e.team === 2 ? m.t2 : m.t1, player:e.player || '', min:0, half:1 }, e.type === 'goal' ? { pts:1 } : {}, e.og ? { og:e.og } : {})) };
-    b.disabled = true;
-    try{ await api('matches', { method:'PUT', body:{ site:S.site, match:out } }); AI.drafts.splice(+b.dataset.asave, 1); AI.log.push({ q:'اعتماد ' + m.t1 + ' × ' + m.t2, html:`<p>✓ حفظت النتيجة: ${esc(m.t1)} ${m.s1}-${m.s2} ${esc(m.t2)}، وتحدثت الأرصدة والترتيب والإحصائيات.</p>` }); toast('✓ تم الحفظ'); await load(); }
-    catch(e){ b.disabled = false; toast('تعذر الحفظ: ' + e.message); }
+    x.disabled = true;
+    try{ await api('matches', { method:'PUT', body:{ site:S.site, match:out } }); AI.drafts.splice(+x.dataset.asave, 1); AI.log.push({ q:'اعتماد ' + m.t1 + ' × ' + m.t2, html:`<p>✓ حفظت النتيجة: ${esc(m.t1)} ${m.s1}-${m.s2} ${esc(m.t2)}، وتحدثت الأرصدة والترتيب والإحصائيات.</p>` }); toast('✓ تم الحفظ'); await load(); vAI(); }
+    catch(e){ x.disabled = false; toast('تعذر الحفظ: ' + e.message); }
   });
+  const lg = $('#ai-body'); lg.scrollTop = lg.scrollHeight;
 }
-
+function aiAsk(q){ q = String(q || '').trim(); if (!q) return; const r = aiReply(q); AI.log.push({ q:q.length > 300 ? q.slice(0, 300) + '…' : q, html:r.html, copy:r.copy }); if (AI.log.length > 30) AI.log.shift(); const t = $('#ai-q'); if (t) t.value = ''; vAI(); }
+function aiOpen(on){ const p = $('#ai-panel'); p.classList.toggle('open', on); $('#ai-fab').classList.toggle('on', on); $('#ai-fab').setAttribute('aria-expanded', on); if (on){ vAI(); setTimeout(() => $('#ai-q').focus(), 50); } }
+document.body.insertAdjacentHTML('beforeend', `<button id="ai-fab" aria-label="المساعد" aria-expanded="false" title="اسأل مساعد الدوري"><span class="ai-ring"></span><span class="ai-ico">🤖</span></button>
+  <div id="ai-panel" role="dialog" aria-label="مساعد الدوري"><div class="ai-head"><b>🤖 مساعد الدوري</b><button class="x" id="ai-x" aria-label="إغلاق">✕</button></div>
+  <div id="ai-body"></div><div id="ai-chips"></div>
+  <div class="ai-foot"><textarea id="ai-q" rows="1" placeholder="اكتب سؤالك…"></textarea><button class="btn gold" id="ai-go" aria-label="إرسال">➤</button></div></div>`);
+$('#ai-fab').onclick = () => aiOpen(!$('#ai-panel').classList.contains('open'));
+$('#ai-x').onclick = () => aiOpen(false);
+$('#ai-go').onclick = () => aiAsk($('#ai-q').value);
+$('#ai-q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !String(e.target.value).includes('\n')){ e.preventDefault(); aiAsk(e.target.value); } });
+$('#ai-q').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(160, e.target.scrollHeight) + 'px'; });
 
 (async () => {
   try{ const j = await api('matches'); S.counts = j.counts || {}; renderSites(); }catch(e){}
@@ -2749,6 +2789,6 @@ function vAI(){
     if (h[1] === 'team' && h[2]) openTeam(h[2]);
   }
 })();
-setInterval(() => { if (document.hidden || $('#ov').classList.contains('show') || $('#ov2').classList.contains('show') || ['designs','admin','ai'].includes(S.tab) || ($('#ov3') && $('#ov3').classList.contains('show')) || (document.activeElement && document.activeElement.matches('#view input'))) return; if (S.site) load(); }, 20000);
+setInterval(() => { if (document.hidden || $('#ov').classList.contains('show') || $('#ov2').classList.contains('show') || ['designs','admin'].includes(S.tab) || ($('#ai-panel') && $('#ai-panel').classList.contains('open')) || ($('#ov3') && $('#ov3').classList.contains('show')) || (document.activeElement && document.activeElement.matches('#view input'))) return; if (S.site) load(); }, 20000);
 })();
 
