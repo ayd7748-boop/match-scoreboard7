@@ -1665,7 +1665,7 @@ vFixtures = function(){
 function genSchedule(){
   const names = teamNames().filter(n => !(teamInfo(n) || {}).custom), next = new Date(); next.setDate(next.getDate() + ((4 - next.getDay() + 7) % 7));
   const sh = sheet(`<div class="sh-top"><h2 style="margin:0">🗓️ إنشاء جدول الدوري</h2><button class="x" data-close>✕</button></div>
-    <p class="note" style="margin-top:0">كل فريق يلعب مع كل الفرق. تتوزع المهام على المجموعات بالدور كل جولة.</p>
+    <p class="note" style="margin-top:0">كل فريق يلعب مع كل الفرق. تتوزع المهام تلقائيًا بحيث يمر كل فريق على الأربع قبل أن تتكرر عليه مهمة.</p>
     <div class="fld"><label>الفرق</label><div class="opts">${names.map(n => `<label class="row"><input type="checkbox" data-gt="${esc(n)}" checked> ${esc(n)}</label>`).join('')}</div></div>
     <div class="grid2"><div class="fld"><label>تاريخ أول جولة</label><input type="date" id="g-d" value="${dateOnly(next)}"></div><div class="fld"><label>كل كم يوم جولة</label><input id="g-e" type="number" min="1" value="7"></div></div>
     <div class="grid2"><div class="fld"><label>أوقات المباريات في اليوم</label><input id="g-t" value="16:00، 16:30" dir="ltr"></div><div class="fld"><label>البطولة</label><input id="g-tour" value="دوري مرتقى الاحترافي"></div></div>
@@ -1674,6 +1674,7 @@ function genSchedule(){
     <label class="row"><input type="checkbox" id="g-rp"> احذف المواعيد القادمة الحالية واستبدلها</label>
     <div id="g-prev" class="raw" style="margin-top:10px;max-height:260px;overflow:auto"></div>
     <div class="acts"><button class="btn gold" id="g-ok">💾 حفظ الجدول</button><button class="btn" data-close>إلغاء</button></div>`);
+  const kept = () => { const played = new Set(S.matches.map(m => m.fixture).filter(Boolean)); return $('#g-rp', sh).checked ? S.fixtures.filter(f => (f.site && f.site !== S.site) || played.has(f.id) || fxEnd(f) <= Date.now()) : S.fixtures; };
   const build = () => {
     const T = $$('[data-gt]', sh).filter(i => i.checked).map(i => i.dataset.gt); if (T.length < 2) return [];
     const times = $('#g-t', sh).value.split(/[,،\s]+/).filter(v => /^\d{1,2}:\d{2}$/.test(v)), every = Math.max(1, +$('#g-e', sh).value || 7), duties = $('#g-dn', sh).value.split(/[,،]/).map(v => v.trim()).filter(Boolean);
@@ -1683,22 +1684,20 @@ function genSchedule(){
     if ($('#g-2', sh).checked) rounds.push(...rounds.map(pr => pr.map(([a, b]) => [b, a])));
     const out = []; let day = new Date($('#g-d', sh).value + 'T12:00');
     rounds.forEach((pr, r) => {
-      const dmap = {}; if ($('#g-du', sh).checked) duties.forEach((d, j) => { dmap[T[(j + r) % T.length]] = d; });
       pr.forEach(([a, b], i) => {
         let tm = times[i] || times[times.length - 1] || '16:00'; if (!times[i] && times.length){ const [h, m] = tm.split(':').map(Number), add = (i - times.length + 1) * 30; tm = `${String(h + Math.floor((m + add) / 60)).padStart(2, '0')}:${String((m + add) % 60).padStart(2, '0')}`; }
-        const d = new Date(dateOnly(day) + 'T' + tm.padStart(5, '0')), du = [a, b].filter(t => dmap[t]).map(t => `${t} ${dmap[t]}`);
-        out.push({ id:'f' + (Date.now() + out.length), site:S.site, date:d.toISOString(), noTime:false, t1:a, t2:b, tournament:$('#g-tour', sh).value.trim(), program:'', venue:'', note:[`الجولة ${r + 1}`, `المباراة ${ORD[i] || i + 1}`, du.length ? 'المهام: ' + du.join('، ') : ''].filter(Boolean).join(' • ') });
+        const d = new Date(dateOnly(day) + 'T' + tm.padStart(5, '0'));
+        out.push({ id:'f' + (Date.now() + out.length), site:S.site, date:d.toISOString(), noTime:false, t1:a, t2:b, tournament:$('#g-tour', sh).value.trim(), program:'', venue:'', note:[`الجولة ${r + 1}`, `المباراة ${ORD[i] || i + 1}`].join(' • ') });
       });
       day = new Date(day.getTime() + every * 864e5);
     });
-    return out;
+    if (!$('#g-du', sh).checked) return out;
+    const ids = new Set(out.map(f => f.id)); return autoDuties(kept().concat(out), { days:out.map(f => dateOnly(f.date)), duties }).filter(f => ids.has(f.id));
   };
   const prev = () => { const l = build(); $('#g-prev', sh).innerHTML = l.length ? l.map(f => `<div><span>${esc(f.t1)} × ${esc(f.t2)} <small>${esc(f.note)}</small></span><span>${esc(dateKey(f.date))} ${esc(timeOf(f.date))}</span></div>`).join('') : 'اختر فريقين على الأقل'; };
   $$('input', sh).forEach(i => { i.oninput = prev; i.onchange = prev; }); prev();
   $('#g-ok', sh).onclick = async () => { const l = build(); if (!l.length){ toast('اختر فريقين على الأقل'); return; }
-    const played = new Set(S.matches.map(m => m.fixture).filter(Boolean));
-    const keep = $('#g-rp', sh).checked ? S.fixtures.filter(f => (f.site && f.site !== S.site) || played.has(f.id) || fxEnd(f) <= Date.now()) : S.fixtures;
-    closeSheet(); await saveFixtures(keep.concat(l)); };
+    const keep = kept(); closeSheet(); await saveFixtures(keep.concat(l), true); };
 }
 
 /* ---- player page: suspension, all matches, share link ---- */
@@ -2763,17 +2762,127 @@ $('#ai-go').onclick = () => aiAsk($('#ai-q').value);
 $('#ai-q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !String(e.target.value).includes('\n')){ e.preventDefault(); aiAsk(e.target.value); } });
 $('#ai-q').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(160, e.target.scrollHeight) + 'px'; });
 
+/* ================= 🧹 توزيع المهام بالعدل: كل فريق يمر على المهام الأربع قبل أن تتكرر عليه مهمة ================= */
+const dutyTeams = () => teamNames().filter(t => !(teamInfo(t) || {}).custom);
+const onSite = (f) => !f.site || f.site === S.site;
+function dutyParse(note){ const m = /المهام:\s*(.+)$/.exec(note || ''), out = {}; if (m) m[1].split(/[،,]/).forEach(p => { p = p.trim(); const t = teamNames().slice().sort((a, b) => b.length - a.length).find(n => p.startsWith(n + ' ')); if (t) out[t] = p.slice(t.length).trim(); }); return out; }
+// who had what, day by day: the saved record first, then the fixtures themselves
+function dutyLog(list){
+  const out = {}; Object.entries((S.cfg && S.cfg.duties) || {}).forEach(([d, m]) => { out[d] = Object.assign({}, m); });
+  (list || S.fixtures).filter(onSite).forEach(f => { const p = dutyParse(f.note), d = dateOnly(f.date); if (Object.keys(p).length) out[d] = Object.assign(out[d] || {}, p); });
+  return out;
+}
+function dutyWrite(list, day, map){
+  return list.map(f => {
+    if (!onSite(f) || dateOnly(f.date) !== day) return f;
+    const own = [f.t1, f.t2].filter(t => map[t]).map(t => `${t} ${map[t]}`), du = own.length ? 'المهام: ' + own.join('، ') : '';
+    const base = String(f.note || '').replace(/\s*(?:•\s*)?المهام:.*$/, '').trim().slice(0, du ? 116 - du.length : 120);
+    return Object.assign({}, f, { note:[base, du].filter(Boolean).join(' • ') });
+  });
+}
+// the fairest choice for one day: a team takes what it did least, and not what it did last time
+function dutyPick(teams, duties, fixed, log, day){
+  const days = Object.keys(log).filter(d => d !== day).sort(), prev = days.filter(d => d < day).pop(), cnt = (t, d) => days.filter(k => log[k][t] === d).length;
+  const free = duties.filter(d => !Object.values(fixed).includes(d)), T = teams.filter(t => !fixed[t]); while (free.length < T.length) free.push('');
+  const cost = (t, d) => d ? cnt(t, d) ** 2 * 10 + (prev && log[prev][t] === d ? 1 : 0) : -5 * days.filter(k => log[k][t]).length;
+  let best = null, bc = Infinity;
+  const go = (i, used, acc, c) => {
+    if (i === T.length){ if (c < bc){ bc = c; best = acc; } return; }
+    free.forEach((d, j) => { if (!(used & (1 << j))) go(i + 1, used | (1 << j), Object.assign({}, acc, { [T[i]]:d }), c + cost(T[i], d)); });
+  };
+  go(0, 0, {}, 0);
+  const out = Object.assign({}, fixed); Object.entries(best || {}).forEach(([t, d]) => { if (d) out[t] = d; }); return out;
+}
+const dutyPlayed = (d) => d < dateOnly(new Date()) || finished().some(m => dateOnly(m.date) === d);
+const isThu = (d) => new Date(d + 'T12:00').getDay() === 4;
+// o.days: these days only; otherwise the Thursdays whose matches are new or changed in this save
+function autoDuties(list, o){
+  o = o || {}; if (!S.cfg || (!o.days && !eco().on)) return list;
+  const duties = o.duties || DUTIES, all = dutyTeams(); let days = o.days;
+  if (!days){
+    const old = new Map(S.fixtures.map(f => [f.id, f]));
+    days = list.filter(onSite).filter(f => { const g = old.get(f.id); return isThu(dateOnly(f.date)) && (!g || dateOnly(g.date) !== dateOnly(f.date) || g.t1 !== f.t1 || g.t2 !== f.t2); }).map(f => dateOnly(f.date));
+  }
+  days = [...new Set(days)].filter(d => !dutyPlayed(d)).sort();
+  if (o.reset) days.forEach(d => { list = dutyWrite(list, d, {}); });
+  days.forEach(day => {
+    const fx = list.filter(f => onSite(f) && dateOnly(f.date) === day), play = all.filter(t => fx.some(f => f.t1 === t || f.t2 === t)), log = dutyLog(list), cur = o.reset ? {} : Object.assign({}, log[day]);
+    if (play.some(t => !cur[t])) list = dutyWrite(list, day, dutyPick(all.length <= duties.length ? all : play, duties, cur, log, day));
+  });
+  return list;
+}
+const dutyLine = (m) => Object.entries(m || {}).map(([t, d]) => `${t}: ${d}`).join('، ');
+const dutyDays = () => [...new Set([...Object.keys(dutyLog()), ...finished().map(m => dateOnly(m.date)), ...siteFx().map(f => dateOnly(f.date)).filter(isThu)])].sort();
+const dutyNext = () => dutyDays().find(d => !dutyPlayed(d)) || '';
+const dutyLeft = (t) => { const log = dutyLog(), c = DUTIES.map(d => Object.keys(log).filter(k => log[k][t] === d).length), min = Math.min(...c); return DUTIES.filter((d, i) => c[i] === min); };
+// give a team a duty; whoever had it that day takes the old one
+function dutySwap(day, team, duty){
+  const m = Object.assign({}, dutyLog()[day]), o = Object.keys(m).find(t => t !== team && m[t] === duty), was = m[team];
+  if (duty) m[team] = duty; else delete m[team];
+  if (o && duty){ if (was) m[o] = was; else delete m[o]; }
+  return m;
+}
+// save one day: teams with a match that day live in the match note, the rest in the permanent record
+async function dutySave(day, map){
+  const has = new Set(S.fixtures.filter(f => onSite(f) && dateOnly(f.date) === day).flatMap(f => [f.t1, f.t2])), undo = [], list = dutyWrite(S.fixtures, day, map);
+  const rest = Object.fromEntries(Object.entries(map).filter(([t]) => !has.has(t))), cur = ((S.cfg.duties || {})[day]) || {};
+  if (canon(list) !== canon(S.fixtures)) undo.push(await cFx(list));
+  if (canon(rest) !== canon(cur)) undo.push(await cCfg(['duties'], c => { c.duties = Object.assign({}, c.duties); if (Object.keys(rest).length) c.duties[day] = rest; else delete c.duties[day]; }, 'group duties'));
+  return async () => { for (const u of undo.reverse()) await u(); };
+}
+function dutyRedo(){
+  const log = dutyLog(), days = [...new Set(siteFx().map(f => dateOnly(f.date)).filter(d => !dutyPlayed(d) && (log[d] || isThu(d))))].sort();
+  return { days, list:days.length ? autoDuties(S.fixtures, { days, reset:true }) : S.fixtures };
+}
+function dutySheet(){
+  const T = dutyTeams(), log = dutyLog(), days = dutyDays(), mgr = can('manager'), cell = (t, d) => Object.keys(log).filter(k => log[k][t] === d).sort();
+  const short = (d) => new Date(d + 'T12:00').toLocaleDateString(DLOC, { day:'numeric', month:'short' }), gaps = days.filter(d => dutyPlayed(d) && T.some(t => !(log[d] || {})[t]));
+  const field = (d, t, v) => mgr ? `<select data-dd="${d}" data-dt="${esc(t)}"><option value="">— غير مسجلة</option>${[...new Set([...DUTIES, v].filter(Boolean))].map(x => `<option ${v === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : `<b>${esc(v || '—')}</b>`;
+  const sh = sheet(`<div class="sh-top"><h2 style="margin:0">🧹 جدول المهام</h2><button class="x" data-close>✕</button></div>
+    <p class="note" style="margin-top:0">كل فريق يمر على المهام الأربع قبل أن تتكرر عليه مهمة.</p>
+    <div class="du-wrap"><table class="du-t"><thead><tr><th>الفريق</th>${DUTIES.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>${T.map(t => `<tr><th>${esc(t)}</th>${DUTIES.map(d => { const L = cell(t, d); return `<td class="${L.length ? 'on' : ''}">${L.length ? L.map(k => `<span>${dutyPlayed(k) ? '✅' : '🕓'} ${short(k)}</span>`).join('') : '—'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="note">✅ أخذها • 🕓 مجدولة له • — باقية عليه</p>
+    ${mgr && gaps.length ? `<div class="loan">⚠️ مهام ${gaps.map(short).join(' و')} غير مسجلة. سجّلها تحت، ثم اضغط «أعد توزيع القادم» ليكون التوزيع صحيحًا.</div>` : ''}
+    ${days.slice().reverse().filter(d => mgr || log[d]).map(d => `<div class="card-box"><h4>${dutyPlayed(d) ? '' : '🕓 '}${esc(dayLabel(d))}</h4><div class="grid2">${T.map(t => `<div class="fld"><label>${esc(t)}</label>${field(d, t, (log[d] || {})[t])}</div>`).join('')}</div></div>`).join('') || '<div class="empty">لا توجد جولات بعد.</div>'}
+    <div class="acts">${mgr ? '<button class="btn gold" id="du-re">🔄 أعد توزيع القادم</button>' : '<span></span>'}<button class="btn" data-close>إغلاق</button></div>`);
+  $$('[data-dd]', sh).forEach(s => s.onchange = async () => {
+    $$('select', sh).forEach(x => { x.disabled = true; });
+    try{ await dutySave(s.dataset.dd, dutySwap(s.dataset.dd, s.dataset.dt, s.value)); toast('✓ تم الحفظ'); render(); }catch(e){ toast('تعذر الحفظ: ' + e.message); }
+    dutySheet();
+  });
+  const re = $('#du-re', sh);
+  if (re) re.onclick = async () => {
+    const r = dutyRedo(); if (!r.days.length){ toast('لا توجد مباريات خميس قادمة'); return; }
+    if (canon(r.list) === canon(S.fixtures)){ toast('✓ التوزيع الحالي عادل ولا يحتاج تغيير'); return; }
+    const n = dutyLog(r.list);
+    if (!(await confirmBox('إعادة توزيع المهام', r.days.map(d => `<b>${esc(dayLabel(d))}</b><br>${esc(dutyLine(n[d]))}`).join('<br><br>'), 'احفظ التوزيع'))) return;
+    await saveFixtures(r.list, true); dutySheet();
+  };
+}
+saveFixtures = async function(list, asIs){
+  const less = list.length < S.fixtures.length, out = asIs ? list : autoDuties(list), a = dutyLog(list), b = dutyLog(out), d = Object.keys(b).sort().find(k => canon(a[k]) !== canon(b[k]));
+  try{ const j = await api('fixtures', { method:'PUT', body:{ fixtures:out } }); S.fixtures = j.fixtures; if (less) await loadCfg(); toast(d ? '✓ تم الحفظ وتوزيع المهام — ' + dutyLine(dutyLog()[d]) : '✓ تم الحفظ'); render(); }
+  catch(e){ toast('تعذر الحفظ: ' + e.message); }
+};
+const _vFixturesDu = vFixtures;
+vFixtures = function(){
+  _vFixturesDu(); if (!eco().on) return;
+  const m = $('#duty-msg'), b = '<button class="btn gold sm" id="duty-tb">🧹 جدول المهام</button>', h = $('#view .sec-title');
+  if (m) m.insertAdjacentHTML('beforebegin', b); else if (h && $('#view .fx') && Object.keys(dutyLog()).length) h.insertAdjacentHTML('beforeend', b);
+  if ($('#duty-tb')) $('#duty-tb').onclick = dutySheet;
+};
+/* ================= /توزيع المهام ================= */
 /* ================= 🧠 محرك الأوامر: يفهم الأمر، يسأل عن الناقص، يعرض التغيير، وينفذ بعد التأكيد ================= */
 const CX = { pend:null, undo:[], n:0, at:0 };
 const cid = (p) => p + Date.now() + (CX.n = (CX.n + 1) % 1000);
 const cDig = (s) => String(s || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٬،](?=\d{3}(\D|$))/g, '').replace(/(\d),(?=\d{3}(\D|$))/g, '$1');
-const cN = (s) => nz(cDig(s).replace(/(\d)\s*[:.]\s*(\d\d)(?!\d)/g, '$1h$2'));
+const cN = (s) => nz(cDig(s).replace(/[،؛؟](?!\d)/g, ' ').replace(/(\d)\s*[:.]\s*(\d\d)(?!\d)/g, '$1h$2'));
 const cLev = (a, b) => { if (Math.abs(a.length - b.length) > 1) return 2; let i = 0; while (i < a.length && a[i] === b[i]) i++; let x = a.length - 1, y = b.length - 1; while (x >= i && y >= i && a[x] === b[y]){ x--; y--; }
   const da = x - i + 1, db = y - i + 1; if (da <= 1 && db <= 1) return da || db ? 1 : 0; return da === 2 && db === 2 && a[i] === b[i + 1] && a[i + 1] === b[i] ? 1 : 2; };
 const bare = (w) => w.replace(/^ال(?=..)/, '');
 const realTeams = () => teamNames().filter(t => !(teamInfo(t) || {}).custom);
 const cW = (n, words) => new RegExp('(^|\\s)(?:و|ف)?(?:' + words + ')(?=\\s|$)').test(n);
-const cVocab = 'اضف ضيف اضافه اخصم خصم رصيد الرصيد ارصده الارصده مباراه المباراه مباريات المباريات موعد نتيجه النتيجه نتائج النتائج احذف امسح الغاء تراجع اجل تاجيل لاعب اللاعب لاعبين اللاعبين فريق الفريق انقل انتقال انتقالات الانتقالات مزاد المزاد مزادات المزادات افتح اقفل سكر التصويت تصويت الترتيب ترتيب الهداف هداف الهدافين هدافين الخميس الجمعه السبت الاحد الاثنين الثلاثاء الاربعاء بكره اليوم الساعه العصر المغرب العشاء البطاقه بطاقه كرت اصفر احمر ازرق الصفراء الحمراء هدف اهداف عكسي تشكيله التشكيله توقعات التوقعات تصميم تصاميم اكسل الشاشه اعلان سعر مركز حارس مهاجم مدافع وسط جناح الموقوفين موقوف الايقافات القادمه الجايه المتصدر متصدر مساعده ارفض وافق زاود رسي المهمه مهمه اللاعيبه'.split(' ');
+const cVocab = 'اضف ضيف اضافه اخصم خصم رصيد الرصيد ارصده الارصده مباراه المباراه مباريات المباريات موعد نتيجه النتيجه نتائج النتائج احذف امسح الغاء تراجع اجل تاجيل لاعب اللاعب لاعبين اللاعبين فريق الفريق انقل انتقال انتقالات الانتقالات مزاد المزاد مزادات المزادات افتح اقفل سكر التصويت تصويت الترتيب ترتيب الهداف هداف الهدافين هدافين الخميس الجمعه السبت الاحد الاثنين الثلاثاء الاربعاء بكره اليوم الساعه العصر المغرب العشاء البطاقه بطاقه كرت اصفر احمر ازرق الصفراء الحمراء هدف اهداف عكسي تشكيله التشكيله توقعات التوقعات تصميم تصاميم اكسل الشاشه اعلان سعر مركز حارس مهاجم مدافع وسط جناح الموقوفين موقوف الايقافات القادمه الجايه المتصدر متصدر مساعده ارفض وافق زاود رسي المهمه مهمه مهام مهامه مهمات المصلي الضيافه الجلسه الجوله وزع توزيع توزع اللاعيبه'.split(' ');
 function cFix(n){
   const names = new Set(); allPlayers().forEach(p => nz(p.name).split(' ').forEach(w => { names.add(w); names.add(bare(w)); }));
   const T = realTeams().map(nz), voc = cVocab.concat(T, T.map(bare)), set = new Set(voc);
@@ -2846,7 +2955,7 @@ async function cCfg(keys, mut, note){
   const after = Object.fromEntries(keys.map(k => [k, canon(S.cfg[k])]));
   return async () => { await saveCfg(c => { if (keys.some(k => canon(c[k]) !== after[k])) throw new Error('تغيّرت نفس البيانات بعد هذا الأمر، فعدّلها يدويًا'); Object.assign(c, before); }, 'undo ' + note); };
 }
-async function cFx(list, note){ const before = S.fixtures.slice(), j = await api('fixtures', { method:'PUT', body:{ fixtures:list } }); S.fixtures = j.fixtures; const aft = canon(S.fixtures);
+async function cFx(list, note){ list = autoDuties(list); const before = S.fixtures.slice(), j = await api('fixtures', { method:'PUT', body:{ fixtures:list } }); S.fixtures = j.fixtures; const aft = canon(S.fixtures);
   return async () => { await loadCfg(); if (canon(S.fixtures) !== aft) throw new Error('تغيّرت المواعيد بعد هذا الأمر'); S.fixtures = (await api('fixtures', { method:'PUT', body:{ fixtures:before } })).fixtures; }; }
 async function cPut(m){ await api('matches', { method:'PUT', body:{ site:S.site, match:m } }); }
 async function cDelM(id){ await api(`matches?site=${encodeURIComponent(S.site)}&id=${encodeURIComponent(id)}`, { method:'DELETE' }); }
@@ -2871,6 +2980,17 @@ const DZ = [['نتائج|النتائج', 'results'], ['ترتيب الهداف�
 
 /* every command: test(n, c) says if the message is this command; run(c) returns a plan, a question, or an answer */
 const CMD = [
+{ id:'duty-auto', need:'manager', ex:'وزع المهام', test:n => /(وزع|توزيع|قسم)/.test(n) && /(مهام|مهمه|مهمات)/.test(n) && !isAsk(n), run:() => {
+  const r = dutyRedo(); if (!r.days.length) return SAY('لا توجد مباريات خميس قادمة. أضف المباريات، وأوزع المهام معها تلقائيًا.');
+  const n = dutyLog(r.list), L = r.days.map(d => `<b>${esc(dayLabel(d))}</b>: ${esc(dutyLine(n[d]))}`);
+  return canon(r.list) === canon(S.fixtures) ? SAY('المهام موزعة بالعدل ولا تحتاج تغيير:<br>' + L.join('<br>')) : P_('توزيع المهام', L, () => cFx(r.list)); } },
+{ id:'duty-set', need:'manager', ex:'خل مهمة الوطن العشاء', test:(n, c) => c.tms.length > 0 && duWords(n).length > 0 && !isAsk(n) && !/(ما |لم |عدم|اخصم|خصم|غرم|قصر)/.test(n) && (/(مهمه|مهام)/.test(n) || !/(مباراه|موعد|الساعه|بعد|رصيد|ضد)/.test(n)), run:c => {
+  const D = duWords(c.n), day = duDay(c); if (!day) return SAY('ما لقيت هذه الجولة. افتح «🧹 جدول المهام» لترى الجولات.');
+  if (D.length !== c.tms.length) return SAY('اكتب مهمة واحدة لكل فريق، مثل: «مهام الجولة الأولى: الوطن العشاء، الأجيال المصلى».');
+  const was = dutyLog()[day] || {}; let m;
+  if (c.tms.length === 1) m = dutySwap(day, c.tms[0], D[0]); else { m = Object.assign({}, was); Object.keys(m).forEach(t => { if (D.includes(m[t])) delete m[t]; }); c.tms.forEach((t, i) => { m[t] = D[i]; }); }
+  if (canon(m) === canon(was)) return SAY(`هذا هو المسجل الآن: ${esc(dutyLine(m))}.`);
+  return P_('مهام ' + dayLabel(day), Object.keys(Object.assign({}, was, m)).map(t => was[t] === m[t] ? `${esc(t)}: ${esc(m[t])}` : `<b>${esc(t)}</b>: ${esc(was[t] || 'غير مسجلة')} ← <b>${esc(m[t] || 'غير مسجلة')}</b>`), () => dutySave(day, m)); } },
 { id:'undo', need:'manager', ex:'تراجع عن آخر أمر', test:n => /^(تراجع|تراجعي|رجع اخر|الغ اخر|الغي اخر|رجعها|رجع اللي|ارجع زي)/.test(n),
   run:() => { const u = CX.undo[CX.undo.length - 1]; if (!u) return SAY('لا يوجد أمر نفذته أنا في هذه الجلسة حتى أتراجع عنه.');
     return P_('التراجع عن: ' + u.title, ['يرجع كل شيء كما كان قبل هذا الأمر.'], async () => { await u.fn(); CX.undo.pop(); return 'تم التراجع عن: ' + u.title; }, { noUndo:true }); } },
@@ -2939,7 +3059,7 @@ const CMD = [
     const old = !f && S.matches.find(m => c.tms.includes(m.t1) && c.tms.includes(m.t2) && Date.now() - new Date(m.date) < 4 * 864e5); const m = { id, t1, t2, s1:s[0], s2:s[1], status:'finished', date:f ? f.date : (d || new Date()).toISOString(), fixture:f ? f.id : '', tournament:(S.matches.find(x => x.tournament) || {}).tournament || '', program:'', half:2, pens:null, events:[] };
     return P_('تسجيل نتيجة', [`<b>${esc(mName(m))}</b>`, esc(dateKey(m.date)) + (f ? ' — مرتبطة بالموعد المجدول' : ''), 'بدون أسماء الهدافين. تقدر تضيفهم بعدها: «أضف هدف لـ …».'], async () => { await cPut(m); return async () => cDelM(id); }, { reload:true, warn:old ? `مسجل من قبل ${mName(old)} قبل أيام قليلة. تأكد أنها ليست نفس المباراة.` : '' }); } },
 { id:'fx-add', need:'manager', ex:'أضف مباراة الوطن والأجيال الخميس الساعة 4', test:(n, c) => (cW(n, V.add) && /(مباراه|موعد|لقاء)/.test(n)) || (c.tms.length === 2 && !!c.date() && !!/(ضد|مع|×|يلعب|مباراه)/.test(n) && !/(متي|كم|وش|مين)/.test(n)), run:c => { if (c.tms.length < 2) return c.tms.length ? ASK('team', `${c.tms[0]} ضد من؟`, realTeams().filter(t => t !== c.tms[0]).map(t => [t, t])) : ASK('teams', 'مباراة بين أي فريقين؟ مثال: الوطن والأجيال'); const d = c.date(); if (!d) return ASK('when', 'أي يوم؟ وأي ساعة؟', [['الخميس 4:00', 'الخميس الساعة 4'], ['الخميس 4:30', 'الخميس الساعة 4:30'], ['بكرة', 'بكرة']]); const t = c.time(), x = new Date(d); if (t) x.setHours(t.h, t.mi, 0, 0); const v = (c.q.match(/(?:في|ب)\s*(ملعب\s+[^\d]{2,40}?)(?=\s+(?:الساعة|يوم|الخميس)|$)/) || [])[1] || '';
-    const f = { id:cid('f'), site:S.site, date:x.toISOString(), noTime:!t, t1:c.tms[0], t2:c.tms[1], tournament:(S.matches[0] || {}).tournament || '', venue:v.trim(), note:'' }; return P_('إضافة مباراة', [`<b>${esc(fxName(f))}</b>`, esc(fxWhen(f)) + (t ? '' : ' — بدون وقت محدد'), ...(f.venue ? ['📍 ' + esc(f.venue)] : [])], () => cFx(S.fixtures.concat(f)), { warn:x < Date.now() && t ? 'هذا الموعد مضى.' : '' }); } },
+    const f = { id:cid('f'), site:S.site, date:x.toISOString(), noTime:!t, t1:c.tms[0], t2:c.tms[1], tournament:(S.matches[0] || {}).tournament || '', venue:v.trim(), note:'' }, du = dutyParse((autoDuties(S.fixtures.concat(f)).find(x => x.id === f.id) || {}).note); return P_('إضافة مباراة', [`<b>${esc(fxName(f))}</b>`, esc(fxWhen(f)) + (t ? '' : ' — بدون وقت محدد'), ...(f.venue ? ['📍 ' + esc(f.venue)] : []), ...(Object.keys(du).length ? ['🧹 المهام: ' + esc(dutyLine(du))] : [])], () => cFx(S.fixtures.concat(f)), { warn:x < Date.now() && t ? 'هذا الموعد مضى.' : '' }); } },
 /* league settings (system admin) */
 { id:'set-half', need:'admin', ex:'خل مدة الشوط 15 دقيقة', test:n => /(شوط)/.test(n) && cAmounts(n).length > 0 && cW(n, V.set), run:c => { const h = cAmounts(c.n)[0]; if (h < 1 || h > 90) return SAY('مدة الشوط من 1 إلى 90 دقيقة.'); return P_('مدة الشوط', [`من ${game().half} إلى <b>${h}</b> دقيقة`], () => cCfg(['game'], x => { x.game.half = h; }, 'half time')); } },
 { id:'set-tog', need:'admin', ex:'شغل VAR', test:n => cW(n, 'شغل|فعل|طف|اطف|وقف|اوقف|عطل|الغ') && TOGG.some(t => new RegExp(t[0], 'i').test(n)), run:c => { const t = TOGG.find(t => new RegExp(t[0], 'i').test(c.n)), on = cW(c.n, 'شغل|فعل'); return P_((on ? 'تشغيل ' : 'إيقاف ') + t[2], ['يطبق على المباريات التي تبدأ بعد الحفظ.'], () => cCfg(['game'], x => { x.game[t[1]] = on; }, 'game setting')); } },
@@ -2994,6 +3114,14 @@ function cCtx(q, s){
   c.upFor = () => c.tms.length ? c.upList()[0] : null;
   return c;
 }
+const ROUNDN = ['الاول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر'];
+const duWords = (n) => DUTIES.map(d => [d, (' ' + n + ' ').search(new RegExp(' (?:و|ف)?(?:ال|لل|بال|ل)?' + bare(nz(d)) + ' '))]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+function duDay(c){
+  const D = dutyDays(), m = /(?:الجوله|جوله)\s+(\S+)/.exec(c.n);
+  if (m){ const i = /^\d+$/.test(m[1]) ? +m[1] - 1 : ROUNDN.findIndex(r => m[1].startsWith(r)); if (i >= 0) return D[i] || ''; }
+  if (/(الماضي|الماضيه|اللي فات|السابق|اخر جوله)/.test(c.n)) return D.filter(dutyPlayed).pop() || '';
+  const d = c.date(); return d ? dateOnly(d) : dutyNext();
+}
 const isAsk = (n) => /^(و?كيف|وش|ايش|شنو|كم|مين|من هو|من اللي|متي|ليش|ليه|هل|وين|اين|ما هو|ماهو|ما هي|قد ايش|طريقه|علمني|اشرح)(\s|$)/.test(n) || /^(من)\s+(ال)?(متصدر|هداف|فاز|الاول|بطل)/.test(n);
 async function cUnderstand(q, s, only){
   const c = cCtx(q, s);
@@ -3008,6 +3136,13 @@ async function cUnderstand(q, s, only){
 function cAnswer(q){
   const c = cCtx(q), n = c.n, T = c.tms, st = standings(), on = eco().on;
   const li = (a, o) => a.length ? `<${o || 'ul'} class="ai-ul">${a.map(x => `<li>${x}</li>`).join('')}</${o || 'ul'}>` : '';
+  if (eco().on && /(كيف|طريقه)/.test(n) && /(مهمه|مهام|مهمات)/.test(n)) return '<p>المهام تتوزع تلقائيًا عند إضافة مباريات الخميس: كل فريق يأخذ مهمة لم يأخذها من قبل، حتى يمر على الأربع (المصلى، الضيافة، الجلسة، العشاء)، ثم تبدأ دورة جديدة.</p>' + (can('manager') ? '<p>للتعديل افتح «🧹 جدول المهام» في تبويب المباريات، أو قل لي: «خل مهمة الوطن العشاء».</p>' : '');
+  if (eco().on && !/(مهامي|وش علي|ايش علي|كيف|خصم)/.test(n) && (/(مهمه|مهام|مهمته|مهمتهم|مهمات)/.test(n) || (isAsk(n) && duWords(n).length && /(عليه|مسؤول|ياخذ|دور)/.test(n)))){
+    const L = dutyLog();
+    if (T.length) return T.map(t => { const on = Object.keys(L).filter(d => L[d][t]).sort(); return `<p><b>مهام ${esc(t)}</b></p>` + li(on.map(d => `${dutyPlayed(d) ? '✅' : '🕓'} ${esc(L[d][t])} — ${esc(dayLabel(d))}`)) + `<p>الباقي عليه في هذه الدورة: ${esc(dutyLeft(t).join('، '))}.</p>`; }).join('');
+    const d = /(الجوله|جوله|الماضي|فات)/.test(n) ? duDay(c) : dutyNext(), m = L[d];
+    return m ? `<p><b>مهام ${esc(dayLabel(d))}</b></p>${li(Object.entries(m).map(([t, x]) => `${esc(t)}: ${esc(x)}`))}` : '<p>مهام هذه الجولة غير مسجلة. تتوزع تلقائيًا عند إضافة مباريات الخميس.</p>';
+  }
   if (/(وش|ايش|شنو) (تقدر|تعرف|اقدر)|قدراتك|^(مساعده|ساعدني|الاوامر|اوامر)$|وش تسوي/.test(n)) return cCan();
   if (T.length === 2 && /(ضد|بين|مواجه|تاريخ|من يفوز|مين يفوز|مين بيفوز|من اقوي|مين اقوي|قارن|مقارنه|الفرق)/.test(n)){ const M = finished().filter(m => T.includes(m.t1) && T.includes(m.t2)), R = T.map(t => st.find(x => x.team === t)), wins = (t) => M.filter(m => (m.t1 === t ? m.s1 - m.s2 : m.s2 - m.s1) > 0).length;
     return `<p><b>${esc(T[0])} و${esc(T[1])}</b></p>` + li([on ? `الرصيد: ${money(R[0].bal)} مقابل ${money(R[1].bal)} (الفرق ${money(Math.abs(R[0].bal - R[1].bal))})` : `النقاط: ${R[0].pts} مقابل ${R[1].pts}`, `الفوز في الموسم: ${R[0].w} مقابل ${R[1].w}`, `الأهداف: ${R[0].gf} مقابل ${R[1].gf}`, M.length ? `مواجهاتهما: ${M.map(m => esc(mName(m))).join('، ')} — فاز ${esc(T[0])} ${wins(T[0])} و${esc(T[1])} ${wins(T[1])}` : 'لم يتقابلا بعد هذا الموسم']) + (/(يفوز|بيفوز|اقوي)/.test(n) ? `<p>الأرقام تميل إلى <b>${esc((R[0].w - R[0].l) * 10 + R[0].gf - R[0].ga >= (R[1].w - R[1].l) * 10 + R[1].gf - R[1].ga ? T[0] : T[1])}</b>، لكن الموسم قصير والأرقام قليلة.</p>` : ''); }
@@ -3027,7 +3162,7 @@ function cAnswer(q){
   if (/(شكرا|مشكور|يعطيك|تسلم|ممتاز|كفو)/.test(n)) return '<p>العفو، في الخدمة.</p>';
   return '';
 }
-function cCan(){ const ok = (k) => k.need === 'team' ? (!!S.team || can('manager')) : !k.need || can(k.need); const G = [['المباريات والنتائج', ['res-add', 'ev-add', 'ev-del', 'res-set', 'res-del', 'fx-add', 'fx-move', 'fx-del', 'prep']], ['الأرصدة', ['bal', 'bal-set', 'duty']], ['اللاعبون والفرق', ['pl-add', 'pl-del', 'pl-ren', 'pl-num', 'pl-pos', 'price', 'team-add', 'team-del', 'best']], ['الانتقالات والمزادات', ['transfer', 'tr-del', 'auc-new', 'auc-ok', 'auc-no', 'auc-win', 'auc-bid', 'auc-req']], ['الشاشة والنشر', ['ticker', 'vote', 'design', 'excel']], ['إعدادات الدوري', ['set-eco', 'set-half', 'set-tog', 'set-susp', 'set-photo', 'untrash', 'backup']], ['عام', ['open', 'theme', 'push', 'account', 'undo']]];
+function cCan(){ const ok = (k) => k.need === 'team' ? (!!S.team || can('manager')) : !k.need || can(k.need); const G = [['المباريات والنتائج', ['res-add', 'ev-add', 'ev-del', 'res-set', 'res-del', 'fx-add', 'fx-move', 'fx-del', 'prep', 'duty-auto', 'duty-set']], ['الأرصدة', ['bal', 'bal-set', 'duty']], ['اللاعبون والفرق', ['pl-add', 'pl-del', 'pl-ren', 'pl-num', 'pl-pos', 'price', 'team-add', 'team-del', 'best']], ['الانتقالات والمزادات', ['transfer', 'tr-del', 'auc-new', 'auc-ok', 'auc-no', 'auc-win', 'auc-bid', 'auc-req']], ['الشاشة والنشر', ['ticker', 'vote', 'design', 'excel']], ['إعدادات الدوري', ['set-eco', 'set-half', 'set-tog', 'set-susp', 'set-photo', 'untrash', 'backup']], ['عام', ['open', 'theme', 'push', 'account', 'undo']]];
   return (can('manager') || S.team ? '' : AI_MENU) + `<p><b>قل لي الأمر بكلامك وأنا أنفذه بعد تأكيدك.</b> اضغط أي مثال ليُكتب لك وعدّله:</p>` + G.map(([t, ids]) => { const L = ids.map(i => CMD.find(k => k.id === i)).filter(k => k && ok(k) && (k.id !== 'auc-req' || S.team)); return L.length ? `<p><b>${t}</b></p><div class="ai-opts">${L.map(k => `<button class="btn sm" data-afill="${esc(k.ex)}">${esc(k.ex)}</button>`).join('')}</div>` : ''; }).join('') + (can('manager') ? '<p>والصق رسائل الواتساب (أهداف وبطاقات) وأحولها لنتيجة كاملة.</p>' : ''); }
 function cGuess(q){ const W = cFix(cN(q)).split(' ').map(bare).filter(w => w.length > 2), L = CMD.filter(k => !k.need || (k.need === 'team' ? S.team || can('manager') : can(k.need))).map(k => [k, nz(k.ex).split(' ').map(bare).filter(w => W.includes(w)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 4);
   return `<p>ما فهمت قصدك تمامًا.${L.length ? ' هل تقصد شيئًا مثل هذا؟ اضغط المثال وعدّله:' : ''}</p>` + (L.length ? `<div class="ai-opts">${L.map(([k]) => `<button class="btn sm" data-afill="${esc(k.ex)}">${esc(k.ex)}</button>`).join('')}</div>` : '') + '<div class="ai-opts"><button class="btn sm gold" data-aq="وش تقدر تسوي">📖 كل ما أقدر أسويه</button></div>'; }

@@ -407,3 +407,6 @@ body.light #ai-panel,html.light #ai-panel{background:#fff}
 .ai-plan{border:1px solid rgba(45,212,191,.45);border-radius:14px;padding:12px;margin-top:8px;background:rgba(45,212,191,.07)}
 .ai-plan.danger{border-color:rgba(248,113,113,.55);background:rgba(248,113,113,.07)}.ai-plan.cancel{opacity:.6}
 .ai-pt{display:block;margin-bottom:4px;font-size:1rem}
+
+.du-wrap{overflow-x:auto}.du-t{width:100%;border-collapse:separate;border-spacing:4px;text-align:center;font-size:.9rem}
+.du-t th,.du-t td{padding:8px 6px;border-radius:10px;white-space:nowrap}.du-t td{background:rgba(148,163,184,.1);opacity:.75}.du-t td.on{background:rgba(45,212,191,.16);opacity:1;font-weight:700}.du-t td span{display:block}

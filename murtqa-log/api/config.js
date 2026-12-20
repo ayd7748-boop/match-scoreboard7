@@ -51,6 +51,14 @@ module.exports = L.wrap(async (req, res) => {
       by: L.str(a.by, 40), until: L.str(a.until, 30), req: !!a.req && !a.open, kept: !!a.kept, auto: !!a.auto, warned: !!a.warned,
       bids: (Array.isArray(a.bids) ? a.bids : []).slice(-60).map(x => ({ team: L.str(x.team, 40), amount: L.num(x.amount, 1e9), t: L.str(x.t, 30) })).filter(x => x.team && x.amount),
     })).filter(a => a.player);
+    if (n.duties && typeof n.duties === 'object') {
+      const o = {};
+      for (const [d, m] of Object.entries(n.duties).filter(([d]) => /^\d{4}-\d\d-\d\d$/.test(d)).sort().slice(-200)) {
+        const r = {}; for (const [t, v] of Object.entries(m || {}).slice(0, 20)) { const a = L.str(t, 40).trim(), b2 = L.str(v, 20).trim(); if (a && b2) r[a] = b2; }
+        if (Object.keys(r).length) o[d] = r;
+      }
+      next.duties = o;
+    } else if (n.duties === null) delete next.duties;
     if (n.vote !== undefined) next.vote = n.vote && n.vote.match ? { match: L.str(n.vote.match, 40), t1: L.str(n.vote.t1, 40), t2: L.str(n.vote.t2, 40), until: L.str(n.vote.until, 30) } : null;
     if (n.tv !== undefined) next.tv = n.tv ? { off: !!n.tv.off, ticker: L.str(n.tv.ticker, 160), sponsors: (Array.isArray(n.tv.sponsors) ? n.tv.sponsors : []).slice(0, 12).map(x => ({ id: L.str(x && x.id, 40), name: L.str(x && x.name, 40) })).filter(x => x.id) } : null;
     delete next.suspended; delete next.cardWarn; delete next.balances;
