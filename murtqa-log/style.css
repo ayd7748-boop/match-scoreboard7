@@ -402,3 +402,8 @@ body.light #ai-panel,html.light #ai-panel{background:#fff}
 .imm-cr{position:absolute;top:-16px;font-size:24px}
 @media(max-width:640px){.imm{height:440px}.imm-ring{transform-origin:0 0;scale:.78}.imm-st{grid-template-columns:1fr;grid-template-rows:auto 1fr;padding-top:22px;align-items:start}.imm-txt h2{font-size:1.6rem}.imm-m{transform-origin:center}.imm-sc{perspective:900px}}
 @media(prefers-reduced-motion:reduce){.imm-st{transform:none!important}}
+
+.ai-opts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.ai-opts .btn{white-space:normal;text-align:start}
+.ai-plan{border:1px solid rgba(45,212,191,.45);border-radius:14px;padding:12px;margin-top:8px;background:rgba(45,212,191,.07)}
+.ai-plan.danger{border-color:rgba(248,113,113,.55);background:rgba(248,113,113,.07)}.ai-plan.cancel{opacity:.6}
+.ai-pt{display:block;margin-bottom:4px;font-size:1rem}

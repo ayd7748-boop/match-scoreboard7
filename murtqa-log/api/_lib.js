@@ -197,7 +197,7 @@ const num = (v, max) => (Number.isFinite(+v) ? Math.max(0, Math.min(max || 999, 
 function cleanMatch(m) {
   const ev = Array.isArray(m.events) ? m.events.slice(0, 300).map((e) => ({
     type: str(e.type, 12), team: num(e.team, 2), teamName: str(e.teamName, 40), player: str(e.player, 60),
-    label: str(e.label, 80), min: num(e.min, 200), half: num(e.half, 3) || 1, pts: num(e.pts, 3), star: !!e.star,
+    label: str(e.label, 80), min: num(e.min, 200), half: num(e.half, 3) || 1, pts: num(e.pts, 3), star: !!e.star, og: str(e.og, 60),
   })) : [];
   return {
     id: str(m.id, 40), date: str(m.date, 30), updated: new Date().toISOString(),
