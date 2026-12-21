@@ -10,6 +10,7 @@ module.exports = L.wrap(async (req, res) => {
     const cfg = await L.getCfg(site);
     if (L.SITES.includes(site)) { try { const s = await L.suspensions(site, cfg); cfg.suspended = s.filter((x) => x.left); cfg.cardWarn = s.filter((x) => x.warn); } catch (e) {} try { cfg.balances = cfg.eco && cfg.eco.on ? L.balances(cfg, await L.finishedMatches(site)) : null; } catch (e) {} }
     const fixtures = (await L.getJSON('fixtures', [])).filter(f => f && f.id).map(f => Object.assign(f, { tournament: L.renameLeague(f.tournament) }));
+    if (!L.atLeast(role, 'manager')) { delete cfg.duties; fixtures.forEach(f => { f.note = String(f.note || '').replace(/\s*(?:•\s*)?المهام:.*$/, '').trim(); }); }   // group duties are for the staff only
     if (!L.atLeast(role, 'manager')) { const me = L.teamOf(role); cfg.auctions = me && me.site === site ? (cfg.auctions || []).filter((a) => !a.by || a.by === me.team || a.from === me.team) : []; }
     if (!cfg.showPhotos && !L.atLeast(role, 'manager')) {
       for (const t of Object.values(cfg.teams)) (t.players || []).forEach(p => { delete p.photo; });

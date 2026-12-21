@@ -2866,7 +2866,7 @@ saveFixtures = async function(list, asIs){
 };
 const _vFixturesDu = vFixtures;
 vFixtures = function(){
-  _vFixturesDu(); if (!eco().on) return;
+  _vFixturesDu(); if (!eco().on || !can('manager')) return;
   const m = $('#duty-msg'), b = '<button class="btn gold sm" id="duty-tb">🧹 جدول المهام</button>', h = $('#view .sec-title');
   if (m) m.insertAdjacentHTML('beforebegin', b); else if (h && $('#view .fx') && Object.keys(dutyLog()).length) h.insertAdjacentHTML('beforeend', b);
   if ($('#duty-tb')) $('#duty-tb').onclick = dutySheet;
@@ -3136,8 +3136,8 @@ async function cUnderstand(q, s, only){
 function cAnswer(q){
   const c = cCtx(q), n = c.n, T = c.tms, st = standings(), on = eco().on;
   const li = (a, o) => a.length ? `<${o || 'ul'} class="ai-ul">${a.map(x => `<li>${x}</li>`).join('')}</${o || 'ul'}>` : '';
-  if (eco().on && /(كيف|طريقه)/.test(n) && /(مهمه|مهام|مهمات)/.test(n)) return '<p>المهام تتوزع تلقائيًا عند إضافة مباريات الخميس: كل فريق يأخذ مهمة لم يأخذها من قبل، حتى يمر على الأربع (المصلى، الضيافة، الجلسة، العشاء)، ثم تبدأ دورة جديدة.</p>' + (can('manager') ? '<p>للتعديل افتح «🧹 جدول المهام» في تبويب المباريات، أو قل لي: «خل مهمة الوطن العشاء».</p>' : '');
-  if (eco().on && !/(مهامي|وش علي|ايش علي|كيف|خصم)/.test(n) && (/(مهمه|مهام|مهمته|مهمتهم|مهمات)/.test(n) || (isAsk(n) && duWords(n).length && /(عليه|مسؤول|ياخذ|دور)/.test(n)))){
+  if (eco().on && can('manager') && /(كيف|طريقه)/.test(n) && /(مهمه|مهام|مهمات)/.test(n)) return '<p>المهام تتوزع تلقائيًا عند إضافة مباريات الخميس: كل فريق يأخذ مهمة لم يأخذها من قبل، حتى يمر على الأربع (المصلى، الضيافة، الجلسة، العشاء)، ثم تبدأ دورة جديدة.</p>' + (can('manager') ? '<p>للتعديل افتح «🧹 جدول المهام» في تبويب المباريات، أو قل لي: «خل مهمة الوطن العشاء».</p>' : '');
+  if (eco().on && can('manager') && !/(مهامي|وش علي|ايش علي|كيف|خصم)/.test(n) && (/(مهمه|مهام|مهمته|مهمتهم|مهمات)/.test(n) || (isAsk(n) && duWords(n).length && /(عليه|مسؤول|ياخذ|دور)/.test(n)))){
     const L = dutyLog();
     if (T.length) return T.map(t => { const on = Object.keys(L).filter(d => L[d][t]).sort(); return `<p><b>مهام ${esc(t)}</b></p>` + li(on.map(d => `${dutyPlayed(d) ? '✅' : '🕓'} ${esc(L[d][t])} — ${esc(dayLabel(d))}`)) + `<p>الباقي عليه في هذه الدورة: ${esc(dutyLeft(t).join('، '))}.</p>`; }).join('');
     const d = /(الجوله|جوله|الماضي|فات)/.test(n) ? duDay(c) : dutyNext(), m = L[d];
