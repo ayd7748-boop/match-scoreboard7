@@ -3173,7 +3173,7 @@ function cCan(){ const ok = (k) => k.need === 'team' ? (!!S.team || can('manager
   return (can('manager') || S.team ? '' : AI_MENU) + `<p><b>قل لي الأمر بكلامك وأنا أنفذه بعد تأكيدك.</b> اضغط أي مثال ليُكتب لك وعدّله:</p>` + G.map(([t, ids]) => { const L = ids.map(i => CMD.find(k => k.id === i)).filter(k => k && ok(k) && (k.id !== 'auc-req' || S.team)); return L.length ? `<p><b>${t}</b></p><div class="ai-opts">${L.map(k => `<button class="btn sm" data-afill="${esc(k.ex)}">${esc(k.ex)}</button>`).join('')}</div>` : ''; }).join('') + (can('manager') ? '<p>والصق رسائل الواتساب (أهداف وبطاقات) وأحولها لنتيجة كاملة.</p>' : ''); }
 function cGuess(q){ const W = cFix(cN(q)).split(' ').map(bare).filter(w => w.length > 2), L = CMD.filter(k => !k.need || (k.need === 'team' ? S.team || can('manager') : can(k.need))).map(k => [k, nz(k.ex).split(' ').map(bare).filter(w => W.includes(w)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 4);
   return `<p>ما فهمت قصدك تمامًا.${L.length ? ' هل تقصد شيئًا مثل هذا؟ اضغط المثال وعدّله:' : ''}</p>` + (L.length ? `<div class="ai-opts">${L.map(([k]) => `<button class="btn sm" data-afill="${esc(k.ex)}">${esc(k.ex)}</button>`).join('')}</div>` : '') + '<div class="ai-opts"><button class="btn sm gold" data-aq="وش تقدر تسوي">📖 كل ما أقدر أسويه</button></div>'; }
-/* ---------- the Claude brain (api/_ai.js): answers freely, and turns a request into the commands above, which still need confirmation ---------- */
+/* ---------- the language model (api/_ai.js): answers freely, and turns a request into the commands above, which still need confirmation ---------- */
 const aiMd = (s) => { let h = '', ul = false; esc(s).split(/\n/).forEach(l => { l = l.trim().replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); const li = /^[-•]\s+/.test(l); if (li !== ul){ h += li ? '<ul class="ai-ul">' : '</ul>'; ul = li; } if (l) h += li ? `<li>${l.replace(/^[-•]\s+/, '')}</li>` : `<p>${l}</p>`; }); return h + (ul ? '</ul>' : ''); };
 const aiPlain = (x) => { const d = new DOMParser().parseFromString(String(x.html || '').replace(/<\/(p|li)>/g, '\n'), 'text/html').body.textContent.trim(), p = x.plan; return (d + (p ? ` [عُرض أمر: ${p.multi ? p.multi.map(k => k.title).join('، ') : p.title} — ${{ done:'نُفذ', cancel:'أُلغي', fail:'فشل' }[p.st] || 'لم يؤكد'}]` : '') + (x.ask ? ' ' + x.ask.text : '')).slice(0, 900); };
 async function cBrain(q){
@@ -3208,7 +3208,11 @@ async function cReply(q){
     const other = isAsk(n) ? null : await cUnderstand(q); if (other) return other; if (!isAsk(n)) return { html:`<p>ما عرفت «${esc(q.slice(0, 60))}». اكتب الأمر كاملًا من جديد.</p>` }; }
   const evLines = lines.filter(x => aiType(x)).length, paste = (evLines > 1 || (evLines && /ضد/.test(n))) && lines.length > 1 && !lines.every(x => cW(cN(x), V.del + '|' + V.less)) && /(ضد|هدف)/.test(n) && !lines.every(x => cW(cN(x), 'اضف|ضيف|احذف|امسح'));
   if (paste) return aiReply(q);
-  if (!CANNED.test(n)){ const r = await cBrain(q); if (r) return r; }
+  // short and clear messages are answered here at once; the rest goes to the model, whose free allowance is limited
+  if (!CANNED.test(n) && lines.length < 2 && !CX.noAI){
+    const w = n.split(' ').length, chip = aiChips().some(x => cN(x[1]) === n), free = !isAsk(n) && !/^(لو|اذا)\s/.test(n), hard = /(حلل|تحليل|اقترح|رايك|تتوقع|اكتب|قارن|اشرح|فكره|افكار|وكل |وكذلك|وبعد)/.test(n);
+    if (!chip && (hard || w > 8 || !(free ? CMD.some(k => k.test(cCtx(q).n, cCtx(q))) : cAnswer(q) || (w < 5 && AI_PUB.some(h => h[0].some(k => n.includes(nz(k)))))))){ const r = await cBrain(q); if (r) return r; }
+  } else if (lines.length > 1 && !CX.noAI){ const r = await cBrain(q); if (r) return r; }
   if (/(وش علي|ايش علي|مهامي|وش ناقص|وش باقي علي|وش المطلوب)/.test(n) && can('manager')) return { html:aiTodo() };
   if (/(اختصر|ملخص|لخص|كيف الدوري|وش صار)/.test(n)) return { html:aiSummary() };
   if (/(منشور|رساله للمجموعه|بوست)/.test(n)) return aiReply(q);
