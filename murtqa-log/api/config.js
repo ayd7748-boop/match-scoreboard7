@@ -46,7 +46,8 @@ module.exports = L.wrap(async (req, res) => {
       from: L.str(t.from, 40), to: L.str(t.to, 40), price: L.num(t.price, 1e9), fixture: L.str(t.fixture, 30), league: !!t.league,
       back: !t.from ? 0 : t.back === undefined ? L.sellCut(L.num(t.price, 1e9), t.from) : Math.min(L.num(t.back, 1e9), L.num(t.price, 1e9)),   // the giving team's share
     })).filter(t => t.player && t.to && t.to !== t.from);
-    if (Array.isArray(n.adj)) next.adj = n.adj.slice(-500).map(a => ({ id: L.str(a.id || ('j' + Date.now()), 30), t: L.str(a.t, 30) || new Date().toISOString(), team: L.str(a.team, 40), amount: signed(a.amount), note: L.str(a.note, 80) })).filter(a => a.team && a.amount);
+    if (Array.isArray(n.adj)) next.adj = n.adj.slice(-500).map(a => ({ id: L.str(a.id || ('j' + Date.now()), 30), t: L.str(a.t, 30) || new Date().toISOString(), team: L.str(a.team, 40), amount: signed(a.amount), note: L.str(a.note, 80),
+      ...(a.keep && signed(a.amount) < 0 ? { keep: true, player: L.str(a.player, 60), fixture: L.str(a.fixture, 60) } : {}) })).filter(a => a.team && a.amount);
     if (Array.isArray(n.auctions)) next.auctions = n.auctions.slice(-100).map(a => ({
       id: L.str(a.id || ('u' + Date.now()), 30), t: L.str(a.t, 30) || new Date().toISOString(), player: L.str(a.player, 60).trim(), from: L.str(a.from, 40), fixture: L.str(a.fixture, 30),
       min: L.num(a.min, 1e9), open: !!a.open, winner: L.str(a.winner, 40), price: L.num(a.price, 1e9),

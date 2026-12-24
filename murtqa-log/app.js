@@ -119,10 +119,27 @@ const teamNames = () => S.cfg ? (S.cfg.order || Object.keys(S.cfg.teams)) : [];
 const transfers = () => (S.cfg && S.cfg.transfers) || [];
 // a transfer's price: 25% to the team that gave the player, the rest to management.
 // the share is saved on the transfer (back), so transfers made before this rule keep their old amounts.
-// a team that pays to keep its own player pays management in full.
 const SELL_SHARE = .25;
 const sellCut = (price, from) => from ? Math.round((+price || 0) * SELL_SHARE) : 0;
 const splitTxt = (price, from) => { const k = sellCut(price, from); return k ? `${money(k)} لفريق ${esc(from)} (25٪) و${money(price - k)} للإدارة` : `${money(price)} للإدارة`; };
+// a team that keeps its own player after the bidding (a.keep): it pays the whole price, but if it loses
+// the match it pays only 30%, which goes to the investment fund. Until the match ends the whole price is held.
+// (the same rule is in api/_lib.js)
+const LOSS_SHARE = 0.3;
+function keepMatch(a){
+  const ms = S.matches.filter(m => m.status === 'finished');
+  if (a.fixture) return ms.find(m => m.fixture === a.fixture || m.id === a.fixture) || null;
+  const day = Math.floor((Date.parse(a.t) + 108e5) / 864e5) * 864e5 - 108e5;   // the start of that day in Riyadh
+  return ms.filter(m => (m.t1 === a.team || m.t2 === a.team) && (m.manual ? Date.parse(m.date) >= day : String(m.date) > String(a.t))).sort((x, y) => String(x.date).localeCompare(String(y.date)))[0] || null;
+}
+const keepLost = (a) => { const m = keepMatch(a); return !!m && (m.t1 === a.team ? m.s1 < m.s2 : m.t2 === a.team ? m.s2 < m.s1 : false); };
+const lossCut = (v) => Math.round(v * LOSS_SHARE);
+const adjAmount = (a) => a.keep && keepLost(a) ? -lossCut(-a.amount) : a.amount;
+const keeps = () => ((S.cfg && S.cfg.adj) || []).filter(a => a.keep);
+const keepState = (a) => !keepMatch(a) ? '⏳ محجوز حتى نتيجة المباراة' : keepLost(a) ? 'خسر: 30٪ لصندوق الاستثمارات' : 'المبلغ كامل للإدارة';
+const keepRule = (v) => `المبلغ كامل (${money(v)}) للإدارة، وإذا خسر الفريق مباراته يدفع 30٪ فقط (${money(lossCut(v))}) لصندوق الاستثمارات`;
+const keepRow = (team, player, amount, fixture, note) => ({ id:'j' + Date.now() + Math.floor(Math.random() * 1000), t:new Date().toISOString(), team, amount:-amount, note:note || `🤝 احتفاظ بـ ${player}`, keep:true, player, fixture:fixture || '' });
+const keepFx = (team, id) => { const f = S.fixtures.find(q => q.id === id); return f && (f.t1 === team || f.t2 === team) ? id : ''; };
 // always edit the newest saved settings, so two admins do not overwrite each other
 async function saveCfg(mut, note){
   const cfg = (await api('config?site=' + encodeURIComponent(S.site))).cfg;
@@ -160,7 +177,7 @@ function ledger(team){
   transfers().forEach(t => { if (!t.price) return;
     if (t.to === team) L.push({ t:t.t, txt:`${t.league ? '🔨' : '🔁'} ${t.player} من ${t.from || NOTEAM}${t.league ? ' بالمزاد' : ''}${t.back ? '' : ' (للإدارة)'}`, a:-t.price });
     if (t.back && t.from === team) L.push({ t:t.t, txt:`💵 نسبة انتقال ${t.player} إلى ${t.to}`, a:+t.back }); });
-  ((S.cfg && S.cfg.adj) || []).filter(a => a.team === team).forEach(a => L.push({ t:a.t, txt:`✍️ ${a.note || 'تعديل من الإدارة'}`, a:a.amount, adj:a.id }));
+  ((S.cfg && S.cfg.adj) || []).filter(a => a.team === team).forEach(a => L.push({ t:a.t, txt:a.keep ? `${a.note} (${keepState(a)})` : `✍️ ${a.note || 'تعديل من الإدارة'}`, a:adjAmount(a), adj:a.id }));
   return L.sort((x, y) => String(x.t).localeCompare(String(y.t)));
 }
 const balance = (team) => ledger(team).reduce((s, x) => s + (+x.a || 0), 0);
@@ -1789,6 +1806,7 @@ vTransfers = function(){
   const staff = can('manager'), me = S.role === 'team' && S.team && S.team.site === S.site ? S.team.team : '';
   if (!staff && !me) return;                                   // the public never sees auctions
   const L = auctions(), reqs = L.filter(a => a.req), open = L.filter(a => a.open), done = L.filter(a => !a.open && !a.req && a.winner).slice(-6).reverse();
+  const KP = keeps().filter(a => staff || a.team === me).slice(-8).reverse();
   const card = (a) => { const t = aucTop(a), live = aucLive(a), mineTop = t && t.team === me, canBid = me && a.open && live && aucTeams(a).includes(me);
     return `<div class="auc ${a.open ? 'on' : ''}" data-au="${esc(a.id)}"><div class="row" style="justify-content:space-between"><div class="row">${avatar(a.player, a.from)}<div><b>${esc(a.player)}</b>
         <div class="note">من ${esc(a.from || NOTEAM)}${a.by ? ` • طلب ${esc(a.by)}` : ''}${a.open || a.winner ? ' • ' + esc(fxText(a.fixture)) : ''}</div></div></div>
@@ -1800,9 +1818,12 @@ vTransfers = function(){
       ${a.open && staff ? `<div class="row" style="margin-top:8px"><select data-ab="${esc(a.id)}">${aucTeams(a).map(n => `<option>${esc(n)}</option>`).join('')}</select><input data-aa="${esc(a.id)}" type="number" min="0" step="1000" placeholder="المبلغ" style="width:120px"><button class="btn teal sm" data-abid="${esc(a.id)}">➕ عرض</button><button class="btn gold sm" data-awin="${esc(a.id)}">🏁 ترسية</button><button class="btn sm" data-ax="${esc(a.id)}">✖ إلغاء</button></div>` : ''}
       ${canBid ? `<div class="row" style="margin-top:8px">${mineTop ? '<span class="note">✅ عرضكم هو الأعلى الآن</span>' : ''}<input data-tba="${esc(a.id)}" type="number" min="0" step="1000" placeholder="${t ? 'أعلى من ' + money(t.amount) : 'من ' + money(a.min)}" style="width:150px"><button class="btn gold sm" data-tb="${esc(a.id)}">🔨 زاود</button></div>` : ''}</div>`; };
   $('#view').insertAdjacentHTML('afterbegin', `${me ? `<div class="card-box" style="text-align:center;margin-bottom:12px">🛡️ أنت داخل بحساب فريق <b>${esc(me)}</b> — رصيدكم <b dir="ltr">${money(balance(me))}</b><div class="row" style="justify-content:center;margin-top:8px"><button class="btn gold sm" id="au-req">🔨 اطلب مزاد على لاعب</button></div></div>` : ''}
-    <div class="sec-title"><h2>🔨 المزادات</h2>${staff ? '<button class="btn gold sm" id="au-add">➕ مزاد جديد</button>' : ''}</div>
+    <div class="sec-title"><h2>🔨 المزادات</h2>${staff ? '<div class="row"><button class="btn sm" id="kp-add">🤝 لاعب بقي مع فريقه</button><button class="btn gold sm" id="au-add">➕ مزاد جديد</button></div>' : ''}</div>
     ${reqs.length ? `<h4 style="margin:4px 0 8px">📨 طلبات بانتظار الموافقة (${reqs.length})</h4>${reqs.map(card).join('')}` : ''}
-    ${open.length ? open.map(card).join('') : `<div class="note" style="margin-bottom:10px">لا يوجد مزاد مفتوح. ${me ? 'اختر لاعب من فريق ثاني واطلب مزاد عليه — بعد موافقة الإدارة تتزاودون أنتم وفريقه فقط.' : 'المزادات تظهر للإدارة والفريقين المعنيين فقط.'}</div>`}${done.map(card).join('')}`);
+    ${open.length ? open.map(card).join('') : `<div class="note" style="margin-bottom:10px">لا يوجد مزاد مفتوح. ${me ? 'اختر لاعب من فريق ثاني واطلب مزاد عليه — بعد موافقة الإدارة تتزاودون أنتم وفريقه فقط.' : 'المزادات تظهر للإدارة والفريقين المعنيين فقط.'}</div>`}${done.map(card).join('')}
+    ${KP.length ? `<div class="card-box" style="margin-bottom:12px"><h4>🤝 لاعبون احتفظت بهم فرقهم</h4>${KP.map(a => `<div class="vres"><span><b>${esc(a.player)}</b> مع ${esc(a.team)} بـ ${money(-a.amount)}<br><small>${esc(keepState(a))}</small></span><b dir="ltr">${money(-adjAmount(a))}</b>${staff ? `<button class="x" data-kx="${esc(a.id)}" title="حذف">🗑</button>` : ''}</div>`).join('')}</div>` : ''}`);
+  const ka = $('#kp-add'); if (ka) ka.onclick = keepDialog;
+  $$('[data-kx]').forEach(b => b.onclick = async () => { const a = keeps().find(x => x.id === b.dataset.kx); if (!a || !(await confirmBox('حذف الاحتفاظ', `يرجع ${money(-adjAmount(a))} إلى رصيد ${esc(a.team)}؟`, 'حذف'))) return; if (await trySave(c => { c.adj = (c.adj || []).filter(x => x.id !== a.id); }, 'delete keep ' + a.player, '✓ تم الحذف')) render(); });
   const ad = $('#au-add'); if (ad) ad.onclick = () => newAuction();
   const rq = $('#au-req'); if (rq) rq.onclick = requestAuction;
   const bidOk = async (a, team, amount) => { const t = aucTop(a);
@@ -1816,21 +1837,40 @@ vTransfers = function(){
   $$('[data-arc]').forEach(b => b.onclick = async () => { try{ const j = await api('bid', { method:'POST', body:{ site:S.site, op:'cancel', auction:b.dataset.arc } }); S.cfg.auctions = j.auctions; toast('✓ تم إلغاء الطلب'); render(); }catch(e){ toast('تعذر: ' + e.message); } });
   $$('[data-awin]').forEach(b => b.onclick = async () => { const a = auctions().find(x => x.id === b.dataset.awin), t = aucTop(a); if (!t){ toast('لا توجد عروض'); return; }
     const keep = t.team === a.from;
-    if (!(await confirmBox('ترسية المزاد', keep ? `${esc(a.player)} يبقى مع فريقه <b>${esc(a.from)}</b> ويُخصم ${money(t.amount)} من رصيد ${esc(a.from)} للإدارة؟` : `${esc(a.player)} يلعب مع <b>${esc(t.team)}</b> في ${esc(fxText(a.fixture))} مقابل ${money(t.amount)} تُخصم من ${esc(t.team)}: ${splitTxt(t.amount, a.from)}؟`, 'ترسية'))) return;
+    if (!(await confirmBox('ترسية المزاد', keep ? `${esc(a.player)} يبقى مع فريقه <b>${esc(a.from)}</b> ويُخصم ${money(t.amount)} من رصيد ${esc(a.from)}. ${keepRule(t.amount)}.` : `${esc(a.player)} يلعب مع <b>${esc(t.team)}</b> في ${esc(fxText(a.fixture))} مقابل ${money(t.amount)} تُخصم من ${esc(t.team)}: ${splitTxt(t.amount, a.from)}؟`, 'ترسية'))) return;
     if (await trySave(c => { const x = (c.auctions || []).find(q => q.id === a.id); if (!x || !x.open) return false; x.open = false; x.winner = t.team; x.price = t.amount; x.kept = keep;
-      if (keep) (c.adj = c.adj || []).push({ id:'j' + Date.now(), t:new Date().toISOString(), team:a.from, amount:-t.amount, note:`🔨 احتفاظ بـ ${a.player} في المزاد` });
+      if (keep) (c.adj = c.adj || []).push(keepRow(a.from, a.player, t.amount, keepFx(a.from, a.fixture), `🔨 احتفاظ بـ ${a.player} في المزاد`));
       else { const f = S.fixtures.find(q => q.id === a.fixture), fx = f && (f.t1 === t.team || f.t2 === t.team) ? a.fixture : '';
         (c.transfers = c.transfers || []).push({ id:'t' + Date.now(), t:new Date().toISOString(), player:a.player, from:a.from, to:t.team, price:t.amount, back:sellCut(t.amount, a.from), fixture:fx, league:true }); } }, `auction ${a.player} > ${t.team} ${t.amount}`, '✓ تمت الترسية')) render(); });
   $$('[data-ax]').forEach(b => b.onclick = async () => { const rq = (auctions().find(x => x.id === b.dataset.ax) || {}).req; if (!(await confirmBox(rq ? 'رفض الطلب' : 'إلغاء المزاد', rq ? 'رفض طلب المزاد هذا؟' : 'إلغاء هذا المزاد؟', rq ? 'رفض' : 'إلغاء المزاد'))) return; if (await trySave(c => { c.auctions = (c.auctions || []).filter(q => q.id !== b.dataset.ax); }, rq ? 'reject auction request' : 'cancel auction', '✓ تم')) render(); });
   $$('[data-tb]').forEach(b => b.onclick = async () => {
     const id = b.dataset.tb, a = auctions().find(x => x.id === id), amount = Math.round(+$(`[data-tba="${id}"]`).value || 0); if (!amount){ toast('اكتب المبلغ'); return; }
     if (!(await bidOk(a, me, amount))) return;
-    if (!(await confirmBox('تأكيد المزايدة', `تزاود بـ <b>${money(amount)}</b> باسم فريق ${esc(me)}؟${a.from === me ? '<br><small>لو رسى عليكم يبقى اللاعب معكم ويُخصم المبلغ كاملًا من رصيدكم للإدارة.</small>' : `<br><small>لو رسى عليكم يُخصم المبلغ من رصيدكم: ${splitTxt(amount, a.from)}.</small>`}`, 'زاود'))) return;
+    if (!(await confirmBox('تأكيد المزايدة', `تزاود بـ <b>${money(amount)}</b> باسم فريق ${esc(me)}؟${a.from === me ? '<br><small>لو رسى عليكم يبقى اللاعب معكم ويُخصم المبلغ من رصيدكم. وإذا خسرتم المباراة تدفعون 30٪ فقط.</small>' : `<br><small>لو رسى عليكم يُخصم المبلغ من رصيدكم: ${splitTxt(amount, a.from)}.</small>`}`, 'زاود'))) return;
     b.disabled = true;
     try{ const j = await api('bid', { method:'POST', body:{ site:S.site, auction:id, amount } }); S.cfg.auctions = j.auctions; toast('✓ تم تسجيل عرضكم'); render(); }
     catch(e){ b.disabled = false; const d = e.data || {}; toast(e.message === 'low' ? (d.top ? 'لازم يكون أعلى من ' + money(d.top) : 'أقل عرض ' + money(d.min)) : e.message === 'balance' ? 'رصيدكم لا يكفي' : e.message === 'ended' ? 'انتهى وقت المزاد' : e.message === 'closed' ? 'المزاد مقفل' : 'تعذر: ' + e.message); }
   });
 };
+/* a bidding that was held face to face and ended with the player staying: the staff enter it here */
+function keepDialog(){
+  const teams = realTeams(), sh = sheet(`<div class="sh-top"><h2 style="margin:0">🤝 لاعب بقي مع فريقه</h2><button class="x" data-close>✕</button></div>
+    <p class="note" style="margin-top:0">سجّل آخر مبلغ وصل له فريق اللاعب بعد ما رفض الفريق الثاني الزيادة.</p>
+    <div class="grid2"><div class="fld"><label>فريق اللاعب</label><select id="kp-f">${teams.map(n => `<option>${esc(n)}</option>`).join('')}</select></div><div class="fld"><label>اللاعب</label><select id="kp-p"></select></div></div>
+    <div class="grid2" style="margin-top:8px"><div class="fld"><label>المبلغ</label><input id="kp-a" type="number" min="1" step="1000"></div><div class="fld"><label>المباراة</label><select id="kp-m"></select></div></div>
+    <div class="note" id="kp-r" style="margin-top:8px;line-height:1.9"></div>
+    <div class="acts"><button class="btn gold" id="kp-ok">💾 حفظ</button><button class="btn" data-close>إلغاء</button></div>`);
+  const F = $('#kp-f', sh), P = $('#kp-p', sh), A = $('#kp-a', sh), M = $('#kp-m', sh), amt = () => Math.max(0, Math.round(+A.value || 0));
+  const fill = () => { const t = F.value; P.innerHTML = ((teamInfo(t) || {}).players || []).map(p => `<option>${esc(p.name)}</option>`).join('');
+    M.innerHTML = keepGames(t).map(([id, l]) => `<option value="${esc(id)}">${esc(l)}</option>`).join(''); };
+  const prev = () => { const v = amt(); $('#kp-r', sh).innerHTML = v ? `${keepRule(v)}.<br>رصيد ${esc(F.value)}: ${money(balance(F.value))}${v > balance(F.value) ? ' <b class="neg">⚠️ لا يكفي</b>' : ''}` : ''; };
+  F.onchange = () => { fill(); prev(); }; A.oninput = prev; fill();
+  $('#kp-ok', sh).onclick = async () => { const v = amt(), t = F.value, p = P.value, m = M.value; if (!p || !v){ toast('اختر اللاعب واكتب المبلغ'); return; } if (v > balance(t)){ toast('رصيد ' + t + ' لا يكفي'); return; }
+    if (await trySave(c => { (c.adj = c.adj || []).push(keepRow(t, p, v, m)); }, `keep ${p} ${t} ${v}`, '✓ تم التسجيل')){ closeSheet(); render(); } };
+}
+// the matches a kept player can be counted for: the coming ones, the next one, or one of the last three
+const keepGames = (t) => [...upFx().filter(f => f.t1 === t || f.t2 === t).map(f => [f.id, `${fxName(f)} — ${dateKey(f.date)}`]), ['', 'المباراة القادمة للفريق'],
+  ...S.matches.filter(m => m.status === 'finished' && (m.t1 === t || m.t2 === t)).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 3).map(m => [m.id, `انتهت: ${mName(m)} — ${dateKey(m.date)}`])];
 function requestAuction(){
   const me = S.team.team, teams = teamNames().filter(n => n !== me && !(teamInfo(n) || {}).custom);
   const sh = sheet(`<div class="sh-top"><h2 style="margin:0">🔨 طلب مزاد على لاعب</h2><button class="x" data-close>✕</button></div>
@@ -2278,9 +2318,9 @@ const _vBank7 = vBank;
 vBank = function(){
   _vBank7();
   if (!can('manager')) return;
-  const tr = transfers().filter(t => t.price), kp = ((S.cfg && S.cfg.adj) || []).filter(a => /^🔨/.test(a.note || ''));
-  const sum = tr.reduce((x, t) => x + t.price - (+t.back || 0), 0) + kp.reduce((x, a) => x - a.amount, 0);
-  $('#view .sec-title').insertAdjacentHTML('afterend', `<div class="card-box" style="margin-bottom:12px"><h4>💼 دخل الإدارة من الانتقالات والمزادات: <span dir="ltr">${money(sum)}</span></h4><div class="note">${tr.length + kp.length ? [...tr.map(t => `${esc(t.to)} ${t.league ? 'ربح مزاد' : 'استعار'} ${esc(t.player)} بـ ${money(t.price)}${t.back ? ` (منها ${money(t.back)} لفريق ${esc(t.from)})` : ''}`), ...kp.map(a => `${esc(a.team)} احتفظ بلاعبه بـ ${money(-a.amount)}`)].join(' • ') : 'لا يوجد دخل بعد.'}</div></div>`);
+  const tr = transfers().filter(t => t.price), kp = ((S.cfg && S.cfg.adj) || []).filter(a => a.keep || /^🔨/.test(a.note || '')), won = kp.filter(a => !a.keep || (keepMatch(a) && !keepLost(a))), lost = kp.filter(a => a.keep && keepLost(a)), held = kp.filter(a => a.keep && !keepMatch(a)), tot = (l) => l.reduce((x, a) => x - adjAmount(a), 0);
+  const sum = tr.reduce((x, t) => x + t.price - (+t.back || 0), 0) + tot(won);
+  $('#view .sec-title').insertAdjacentHTML('afterend', `<div class="card-box" style="margin-bottom:12px"><h4>💼 دخل الإدارة من الانتقالات والمزادات: <span dir="ltr">${money(sum)}</span></h4><div class="note">${tr.length + won.length ? [...tr.map(t => `${esc(t.to)} ${t.league ? 'ربح مزاد' : 'استعار'} ${esc(t.player)} بـ ${money(t.price)}${t.back ? ` (منها ${money(t.back)} لفريق ${esc(t.from)})` : ''}`), ...won.map(a => `${esc(a.team)} احتفظ بـ ${esc(a.player || 'لاعبه')} بـ ${money(-a.amount)}`)].join(' • ') : 'لا يوجد دخل بعد.'}</div></div><div class="card-box" style="margin-bottom:12px"><h4>📈 صندوق الاستثمارات: <span dir="ltr">${money(tot(lost))}</span></h4><div class="note">${lost.map(a => `${esc(a.team)} خسر بعد احتفاظه بـ ${esc(a.player)}: 30٪ من ${money(-a.amount)}`).join(' • ') || 'لا توجد مبالغ بعد.'}${held.length ? `<br>⏳ محجوز حتى نتيجة المباراة: ${money(tot(held))}` : ''}</div></div>`);
 };
 
 /* ---- lineup board: the team captain places each player in his position (private to the team and management) ---- */
@@ -2644,7 +2684,7 @@ const AI_HELP = [
   [['تعديل', 'نتيجه', 'غلط', 'خطا', 'حذف مباراه', 'استرجاع'], 'تعديل نتيجة', ['افتح المباراة من تبويب «المباريات».', 'اضغط «تعديل المباراة» وعدّل ثم احفظ.', 'المحذوفة بالخطأ تُسترجع من سلة المحذوفات في «الإدارة».']],
   [['لاعب', 'لاعبين', 'صور', 'صوره'], 'إضافة لاعب أو حذفه', ['تبويب «اللاعبين» ثم «لاعب جديد».', 'للحذف افتح بطاقة اللاعب ثم «حذف اللاعب».', 'لصور الفريق كاملة: نافذة الفريق ثم «صور اللاعبين دفعة وحدة».']],
   [['انتقال', 'نقل', 'اعاره'], 'نقل لاعب لمباراة', ['تبويب «الانتقالات» ثم «انتقال جديد».', 'اختر اللاعب والفريق الجديد والمباراة والمبلغ.', '«إتمام الانتقال»: 25٪ من المبلغ لفريق اللاعب والباقي للإدارة، ويعود اللاعب بعد المباراة.']],
-  [['مزاد', 'مزايده', 'طلب'], 'المزادات', ['الطلبات تظهر في تبويب «الانتقالات».', 'حدد المباراة وأقل سعر والمدة، ثم «موافقة وفتح» أو «رفض».', 'المزايدة بين الفريقين فقط. إذا انتقل اللاعب فلفريقه 25٪ والباقي للإدارة، وإذا احتفظ به فريقه فالمبلغ كامل للإدارة.']],
+  [['مزاد', 'مزايده', 'طلب'], 'المزادات', ['الطلبات تظهر في تبويب «الانتقالات».', 'حدد المباراة وأقل سعر والمدة، ثم «موافقة وفتح» أو «رفض».', 'المزايدة بين الفريقين فقط. إذا انتقل اللاعب فلفريقه 25٪ والباقي للإدارة، وإذا احتفظ به فريقه فالمبلغ كامل للإدارة، ولو خسر مباراته يدفع 30٪ فقط لصندوق الاستثمارات.', 'إذا كانت المفاوضة وجهًا لوجه: زر «لاعب بقي مع فريقه» في نفس التبويب.']],
   [['حساب', 'حسابات', 'قائد', 'رمز'], 'حساب فريق', ['تبويب «الإدارة» ثم «حسابات الفرق».', 'اختر الفريق وأنشئ رمزًا ثم «إنشاء حساب».', 'أرسل الرسالة الجاهزة لمسؤول الفريق.']],
   [['رصيد', 'خصم', 'مبلغ', 'فلوس', 'مهمه'], 'إضافة مبلغ أو خصمه', ['تبويب «الأرصدة» ثم اضغط على الفريق.', 'اكتب المبلغ والسبب، ثم «إضافة» أو «خصم».']],
   [['تصميم', 'تصاميم', 'صوره للنشر', 'بوستر'], 'التصاميم', ['تبويب «التصاميم» واختر النوع.', 'اختر المقاس والنمط، ثم «تنزيل PNG» أو «مشاركة».']],
@@ -2702,7 +2742,7 @@ const AI_PUB = [
   [['تصويت', 'رجل المباراه', 'افضل لاعب'], () => '<p>بعد نهاية المباراة تفتح الإدارة التصويت لرجل المباراة، فيظهر شريط التصويت أعلى الموقع ورمز على شاشة العرض. اختر اللاعب واضغط تصويت، وصوت واحد لكل جهاز.</p>'],
   [['تنبيه', 'تنبيهات', 'اشعار'], () => '<p>اضغط «فعّل التنبيهات» أعلى الصفحة واسمح بالإشعارات، فيصلك تنبيه ببداية المباراة والأهداف والنهاية. في الآيفون أضف الموقع للشاشة الرئيسية أولًا ثم فعّلها منه.</p>'],
   [['ايقاف', 'موقوف', 'انذار', 'بطاقات'], () => `<p>يُوقف اللاعب مباراة واحدة عند ${game().suspY || 2} بطاقات صفراء أو بطاقة حمراء واحدة.</p>`],
-  [['انتقال', 'مزاد', 'انتقالات'], () => '<p>الإدارة تنقل لاعبًا لفريق آخر لمباراة واحدة ثم يعود. والمزاد يطلبه قائد الفريق على لاعب من فريق آخر، وتكون المزايدة بين الفريقين فقط، وإذا انتقل اللاعب يأخذ فريقه 25٪ من المبلغ والباقي لإدارة الدوري، وإذا احتفظ به فريقه يذهب المبلغ كاملًا للإدارة. الانتقالات تظهر في تبويب «الانتقالات».</p>'],
+  [['انتقال', 'مزاد', 'انتقالات'], () => '<p>الإدارة تنقل لاعبًا لفريق آخر لمباراة واحدة ثم يعود. والمزاد يطلبه قائد الفريق على لاعب من فريق آخر، وتكون المزايدة بين الفريقين فقط، وإذا انتقل اللاعب يأخذ فريقه 25٪ من المبلغ والباقي لإدارة الدوري، وإذا احتفظ به فريقه يدفع المبلغ كاملًا للإدارة، ولو خسر مباراته يدفع 30٪ فقط وتذهب لصندوق الاستثمارات. الانتقالات تظهر في تبويب «الانتقالات».</p>'],
   [['تشكيله', 'خطه'], () => '<p>قائد كل فريق يعدّ تشكيلة من ثمانية لاعبين لكل شوط، وتُقفل قبل المباراة بعشر دقائق، ثم تظهر للجميع في نافذة المباراة وعلى شاشة العرض.</p>'],
   [['رابط', 'روابط', 'شاشه', 'تلفزيون'], () => '<p>رابط الدوري: murtqa-juniors-joker.vercel.app<br>رابط شاشة العرض: murtqa-juniors-joker.vercel.app/tv</p>']
 ];
@@ -3028,6 +3068,10 @@ const CMD = [
     const p = c.player(); if (!p) return ASK('player', 'من اللاعب؟ اكتب اسمه.'); if (p.amb) return pickP(p); const note = /رجل/.test(c.n) ? 'رجل المباريات' : '';
     return P_('اختيار أفضل لاعب', [`<b>${esc(p.name)}</b> — ${esc(p.team)}`], () => cCfg(['best'], x => { x.best = { name:p.name, team:p.team, note }; }, 'best player')); } },
 /* auctions */
+{ id:'keep', need:'manager', ex:'الوطن احتفظ بسعد ماجد بـ 12000', test:n => cW(n, 'احتفظ|احتفظت|يحتفظ|احتفاظ|تمسك|يبقي|بقي') && cAmounts(n).length > 0, run:c => { const p = c.player(c.tms.length === 1 ? c.tms : undefined); if (!p) return ASK('player', 'أي لاعب بقي مع فريقه؟ اكتب اسمه.'); if (p.amb) return pickP(p); if (!p.team) return SAY('هذا اللاعب بدون فريق.');
+    const v = c.money(); if (!v) return ASK('amount', 'كم آخر مبلغ وصل له فريقه؟'); if (v > balance(p.team)) return SAY(`رصيد ${esc(p.team)} لا يكفي (${money(balance(p.team))}).`);
+    const G = keepGames(p.team), g = (/(اليوم|انتهت|لعبوا|خسر|فاز)/.test(c.n) && !upFx().some(f => f.t1 === p.team || f.t2 === p.team) && G.find(x => /^انتهت/.test(x[1]))) || G[0];
+    return P_('لاعب بقي مع فريقه', [`<b>${esc(p.name)}</b> يبقى مع ${esc(p.team)}`, 'المباراة: ' + esc(g[1]), keepRule(v), balLine(p.team, -v)], () => cCfg(['adj'], x => { (x.adj = x.adj || []).push(keepRow(p.team, p.name, v, g[0])); }, 'keep ' + p.name)); } },
 { id:'auc-bid', need:'team', ex:'زاود بـ 5000 على يزيد', test:n => cW(n, 'زاود|ازاود|زايد|مزايده|عرض|ارفع') && !cW(n, V.open) && cAmounts(n).length > 0, run:c => { const p = c.player(), A = auctions().filter(a => a.open); let L = p && !p.amb ? A.filter(a => a.player === p.name) : A; if (!L.length) return SAY('لا يوجد مزاد مفتوح' + (p && !p.amb ? ' على ' + esc(p.name) : '') + '.'); if (L.length > 1) return ASK('player', 'على أي لاعب؟', L.map(a => [a.player, a.player]));
     const a = L[0], t = aucTop(a), me = S.team ? S.team.team : c.tms[0], amt = c.s.amount || cAmounts(c.n)[0]; if (!me) return askTeam('باسم أي فريق أسجل العرض؟'); if (a.by && ![a.by, a.from].includes(me)) return SAY(`المزاد بين ${esc(a.by)} و${esc(a.from)} فقط.`);
     if (amt < (t ? t.amount + 1 : +a.min || 0)) return SAY(`العرض لازم يكون ${t ? 'أعلى من ' + money(t.amount) : money(a.min) + ' أو أكثر'}.`); if (amt > balance(me)) return SAY(`رصيد ${esc(me)} لا يكفي (${money(balance(me))}).`);
@@ -3039,8 +3083,8 @@ const CMD = [
     return P_((a.req ? 'رفض طلب المزاد على ' : 'إلغاء المزاد على ') + a.player, [`${esc(a.from)}${a.by ? ' — الطلب من ' + esc(a.by) : ''}`], () => cCfg(['auctions'], x => { x.auctions = (x.auctions || []).filter(q => q.id !== a.id); }, 'cancel auction'), { danger:true }); } },
 { id:'auc-win', need:'manager', ex:'رسي المزاد', test:n => cW(n, 'رس|رسي|ارس|ارسي|ترسيه|انه|انهي|اقفل|سكر') && (/(مزاد)/.test(n) || cW(n, 'رس|رسي|ارسي|ترسيه')), run:c => { const p = c.player(), O = auctions().filter(a => a.open), L = p && !p.amb ? O.filter(a => a.player === p.name) : O; if (!L.length) return SAY('لا يوجد مزاد مفتوح.'); if (L.length > 1) return ASK('player', 'أي مزاد أرسيه؟', L.map(a => [a.player, a.player]));
     const a = L[0], t = aucTop(a); if (!t) return SAY('لا توجد عروض على ' + esc(a.player) + ' حتى الآن. تقدر تلغي المزاد بدل ترسيته.'); const keep = t.team === a.from, f = S.fixtures.find(q => q.id === a.fixture);
-    return P_('ترسية مزاد ' + a.player, [keep ? `يبقى مع ${esc(a.from)} ويُخصم <b>${money(t.amount)}</b> للإدارة` : `ينتقل إلى <b>${esc(t.team)}</b> لمباراة واحدة مقابل <b>${money(t.amount)}</b>: ${splitTxt(t.amount, a.from)}`, balLine(t.team, -t.amount), ...(!keep && sellCut(t.amount, a.from) ? [balLine(a.from, sellCut(t.amount, a.from))] : [])], () => cCfg(['auctions', 'transfers', 'adj'], x => { const q = (x.auctions || []).find(y => y.id === a.id); if (!q || !q.open) return 'المزاد لم يعد مفتوحًا'; const top = aucTop(q); if (!top || top.team !== t.team || top.amount !== t.amount) return 'وصل عرض جديد، أعد الأمر لتراه'; Object.assign(q, { open:false, winner:t.team, price:t.amount, kept:keep });
-      if (keep) (x.adj = x.adj || []).push({ id:cid('j'), t:new Date().toISOString(), team:a.from, amount:-t.amount, note:`🔨 احتفاظ بـ ${a.player} في المزاد` }); else (x.transfers = x.transfers || []).push({ id:cid('t'), t:new Date().toISOString(), player:a.player, from:a.from, to:t.team, price:t.amount, back:sellCut(t.amount, a.from), fixture:f && (f.t1 === t.team || f.t2 === t.team) ? a.fixture : '', league:true }); }, `auction ${a.player} > ${t.team}`)); } },
+    return P_('ترسية مزاد ' + a.player, [keep ? `يبقى مع ${esc(a.from)} ويُخصم <b>${money(t.amount)}</b>. ${keepRule(t.amount)}` : `ينتقل إلى <b>${esc(t.team)}</b> لمباراة واحدة مقابل <b>${money(t.amount)}</b>: ${splitTxt(t.amount, a.from)}`, balLine(t.team, -t.amount), ...(!keep && sellCut(t.amount, a.from) ? [balLine(a.from, sellCut(t.amount, a.from))] : [])], () => cCfg(['auctions', 'transfers', 'adj'], x => { const q = (x.auctions || []).find(y => y.id === a.id); if (!q || !q.open) return 'المزاد لم يعد مفتوحًا'; const top = aucTop(q); if (!top || top.team !== t.team || top.amount !== t.amount) return 'وصل عرض جديد، أعد الأمر لتراه'; Object.assign(q, { open:false, winner:t.team, price:t.amount, kept:keep });
+      if (keep) (x.adj = x.adj || []).push(keepRow(a.from, a.player, t.amount, keepFx(a.from, a.fixture), `🔨 احتفاظ بـ ${a.player} في المزاد`)); else (x.transfers = x.transfers || []).push({ id:cid('t'), t:new Date().toISOString(), player:a.player, from:a.from, to:t.team, price:t.amount, back:sellCut(t.amount, a.from), fixture:f && (f.t1 === t.team || f.t2 === t.team) ? a.fixture : '', league:true }); }, `auction ${a.player} > ${t.team}`)); } },
 { id:'auc-new', need:'manager', ex:'افتح مزاد على يزيد للوطن بـ 5000 لمدة يوم', test:n => /(مزاد)/.test(n) && cW(n, 'افتح|سو|سوي|ابدا|اضف|انشئ|حط|اعمل|شغل') && !/(المزادات|مزادات)/.test(n), run:c => { const p = c.player(); if (!p) return ASK('player', 'على أي لاعب؟ اكتب اسمه.'); if (p.amb) return pickP(p); if (auctions().some(a => a.player === p.name && (a.open || a.req))) return SAY('على هذا اللاعب مزاد أو طلب قائم.');
     const by = c.tms.find(t => t !== p.team); if (!by) return askTeam(`أي فريق ينافس ${p.team} على ${shortName(p.name)}؟`, [p.team]); const min = c.money() || priceOf(p.name, p.team) || 0, h = c.hours(), f = upFx().find(f => f.t1 === by || f.t2 === by);
     return P_('فتح مزاد', [`<b>${esc(p.name)}</b> (${esc(p.team)})`, `بين ${esc(p.team)} و${esc(by)}`, `أقل سعر: ${money(min)}، والمدة: ${h} ساعة`, f ? 'لمباراة ' + esc(fxName(f)) : 'للمباراة القادمة', 'الترسية تلقائية على أعلى عرض.'], () => cCfg(['auctions'], x => { (x.auctions = x.auctions || []).push({ id:cid('u'), t:new Date().toISOString(), player:p.name, from:p.team, by, fixture:f ? f.id : '', min, open:true, until:new Date(Date.now() + h * 36e5).toISOString(), auto:true, bids:[] }); }, 'auction ' + p.name)); } },

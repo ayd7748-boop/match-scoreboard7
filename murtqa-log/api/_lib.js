@@ -249,6 +249,21 @@ async function finishedMatches(site) {
 }
 // 25% of a transfer's price goes to the team that gave the player, the rest to management
 const sellCut = (price, from) => (from ? Math.round((+price || 0) * 0.25) : 0);
+// a team that keeps its own player after the bidding (a.keep): it pays the whole price, but if it loses
+// the match it pays only 30%, which goes to the investment fund. Until the match ends the whole price is held.
+// (the same rule is in app.js)
+const LOSS_SHARE = 0.3;
+function keepMatch(a, ms) {
+  if (a.fixture) return ms.find((m) => m.fixture === a.fixture || m.id === a.fixture) || null;
+  const day = Math.floor((Date.parse(a.t) + 108e5) / 864e5) * 864e5 - 108e5;   // the start of that day in Riyadh
+  return ms.filter((m) => (m.t1 === a.team || m.t2 === a.team) && (m.manual ? Date.parse(m.date) >= day : String(m.date) > String(a.t))).sort((x, y) => String(x.date).localeCompare(String(y.date)))[0] || null;
+}
+function adjAmount(a, ms) {
+  if (!a.keep) return +a.amount || 0;
+  const m = keepMatch(a, ms); if (!m) return a.amount;
+  const lost = m.t1 === a.team ? m.s1 < m.s2 : m.t2 === a.team ? m.s2 < m.s1 : false;
+  return lost ? -Math.round(-a.amount * LOSS_SHARE) : a.amount;
+}
 function balances(cfg, ms) {
   const e = cfg.eco || {}, B = {}, add = (n, a) => { if (n in B) B[n] += +a || 0; };
   (cfg.order || Object.keys(cfg.teams || {})).forEach((n) => { B[n] = +e.start || 0; });
@@ -262,7 +277,7 @@ function balances(cfg, ms) {
     if (+e.clean && !mine.some((x) => ['yellow', 'red', 'blue'].includes(x.type))) add(t, +e.clean);
   }));
   (cfg.transfers || []).forEach((t) => { if (!t.price) return; add(t.to, -t.price); if (t.back && t.from) add(t.from, t.back); });
-  (cfg.adj || []).forEach((a) => add(a.team, a.amount));
+  (cfg.adj || []).forEach((a) => add(a.team, adjAmount(a, ms)));
   return B;
 }
 
@@ -329,7 +344,7 @@ async function tick(site) {
         a.open = false; changed = true;
         if (top) {
           a.winner = top.team; a.price = top.amount; a.kept = top.team === a.from;
-          if (a.kept) (cfg.adj = cfg.adj || []).push({ id: 'j' + now, t: new Date(now).toISOString(), team: a.from, amount: -top.amount, note: `🔨 احتفاظ بـ ${a.player} في المزاد` });
+          if (a.kept) (cfg.adj = cfg.adj || []).push({ id: 'j' + now, t: new Date(now).toISOString(), team: a.from, amount: -top.amount, note: `🔨 احتفاظ بـ ${a.player} في المزاد`, keep: true, player: a.player, fixture: fx.some((q) => q.id === a.fixture && (q.t1 === a.from || q.t2 === a.from)) ? a.fixture : '' });
           else { const f = fx.find((q) => q.id === a.fixture); (cfg.transfers = cfg.transfers || []).push({ id: 't' + now, t: new Date(now).toISOString(), player: a.player, from: a.from, to: top.team, price: top.amount, back: sellCut(top.amount, a.from), fixture: f && (f.t1 === top.team || f.t2 === top.team) ? a.fixture : '', league: true }); }
           await notifyTeams(site, aucParties(a), { title: '🏁 انتهى المزاد', body: a.kept ? `${a.player} بقي مع ${a.from} بـ ${fmt(top.amount)}` : `${a.player} رسى على ${top.team} بـ ${fmt(top.amount)}`, url });
         } else { a.winner = ''; a.price = 0; await notifyTeams(site, aucParties(a), { title: '🔨 انتهى المزاد بدون عروض', body: `مزاد ${a.player} انتهى ولا أحد زاود`, url }); }
@@ -363,4 +378,4 @@ async function notifyKey(hash, payload) {
   } catch (e) { return 0; }
 }
 
-module.exports = { notifyTeams, notifyStaff, aucParties, tick, teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, sellCut, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
+module.exports = { notifyTeams, notifyStaff, aucParties, tick, teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, sellCut, adjAmount, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
