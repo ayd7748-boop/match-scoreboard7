@@ -121,7 +121,7 @@ const transfers = () => (S.cfg && S.cfg.transfers) || [];
 // the share is saved on the transfer (back), so transfers made before this rule keep their old amounts.
 const SELL_SHARE = .25;
 const sellCut = (price, from) => from ? Math.round((+price || 0) * SELL_SHARE) : 0;
-const splitTxt = (price, from) => { const k = sellCut(price, from); return k ? `${money(k)} لفريق ${esc(from)} (25٪) و${money(price - k)} للإدارة` : `${money(price)} للإدارة`; };
+const splitTxt = (price, from) => { const k = sellCut(price, from); return k ? `${money(k)} لفريق ${esc(from)} (25٪) و${money(price - k)} لصندوق الاستثمارات` : `${money(price)} لصندوق الاستثمارات`; };
 // a team that keeps its own player after the bidding (a.keep): it pays the whole price, but if it loses
 // the match it pays only 30%, which goes to the investment fund. Until the match ends the whole price is held.
 // (the same rule is in api/_lib.js)
@@ -136,8 +136,8 @@ const keepLost = (a) => { const m = keepMatch(a); return !!m && (m.t1 === a.team
 const lossCut = (v) => Math.round(v * LOSS_SHARE);
 const adjAmount = (a) => a.keep && keepLost(a) ? -lossCut(-a.amount) : a.amount;
 const keeps = () => ((S.cfg && S.cfg.adj) || []).filter(a => a.keep);
-const keepState = (a) => !keepMatch(a) ? '⏳ محجوز حتى نتيجة المباراة' : keepLost(a) ? 'خسر: 30٪ لصندوق الاستثمارات' : 'المبلغ كامل للإدارة';
-const keepRule = (v) => `المبلغ كامل (${money(v)}) للإدارة، وإذا خسر الفريق مباراته يدفع 30٪ فقط (${money(lossCut(v))}) لصندوق الاستثمارات`;
+const keepState = (a) => !keepMatch(a) ? '⏳ محجوز حتى نتيجة المباراة' : keepLost(a) ? 'خسر: دفع 30٪ فقط' : 'دفع المبلغ كاملًا';
+const keepRule = (v) => `المبلغ كامل (${money(v)}) لصندوق الاستثمارات، وإذا خسر الفريق مباراته يدفع 30٪ فقط (${money(lossCut(v))})`;
 const keepRow = (team, player, amount, fixture, note) => ({ id:'j' + Date.now() + Math.floor(Math.random() * 1000), t:new Date().toISOString(), team, amount:-amount, note:note || `🤝 احتفاظ بـ ${player}`, keep:true, player, fixture:fixture || '' });
 const keepFx = (team, id) => { const f = S.fixtures.find(q => q.id === id); return f && (f.t1 === team || f.t2 === team) ? id : ''; };
 // always edit the newest saved settings, so two admins do not overwrite each other
@@ -175,7 +175,7 @@ function ledger(team){
     if (+e.clean && !mine.some(x => ['yellow', 'red', 'blue'].includes(x.type))) L.push({ t:m.date, txt:`🕊️ مكافأة اللعب النظيف (ضد ${op})`, a:+e.clean });
   });
   transfers().forEach(t => { if (!t.price) return;
-    if (t.to === team) L.push({ t:t.t, txt:`${t.league ? '🔨' : '🔁'} ${t.player} من ${t.from || NOTEAM}${t.league ? ' بالمزاد' : ''}${t.back ? '' : ' (للإدارة)'}`, a:-t.price });
+    if (t.to === team) L.push({ t:t.t, txt:`${t.league ? '🔨' : '🔁'} ${t.player} من ${t.from || NOTEAM}${t.league ? ' بالمزاد' : ''}${t.back ? '' : ' (لصندوق الاستثمارات)'}`, a:-t.price });
     if (t.back && t.from === team) L.push({ t:t.t, txt:`💵 نسبة انتقال ${t.player} إلى ${t.to}`, a:+t.back }); });
   ((S.cfg && S.cfg.adj) || []).filter(a => a.team === team).forEach(a => L.push({ t:a.t, txt:a.keep ? `${a.note} (${keepState(a)})` : `✍️ ${a.note || 'تعديل من الإدارة'}`, a:adjAmount(a), adj:a.id }));
   return L.sort((x, y) => String(x.t).localeCompare(String(y.t)));
@@ -1874,7 +1874,7 @@ const keepGames = (t) => [...upFx().filter(f => f.t1 === t || f.t2 === t).map(f 
 function requestAuction(){
   const me = S.team.team, teams = teamNames().filter(n => n !== me && !(teamInfo(n) || {}).custom);
   const sh = sheet(`<div class="sh-top"><h2 style="margin:0">🔨 طلب مزاد على لاعب</h2><button class="x" data-close>✕</button></div>
-    <p class="note" style="margin-top:0">اختر لاعب من فريق ثاني. الإدارة توافق وتحدد وقت المزاد، وبعدها تتزاودون أنتم وفريق اللاعب فقط — لو رسى عليكم يلعب معكم مباراة واحدة، والمبلغ يروح للإدارة. اللاعب اللي أخذتوه ما تقدرون تطلبونه مرة ثانية إلا بعد ما تلعبون مباراة بدونه.</p>
+    <p class="note" style="margin-top:0">اختر لاعب من فريق ثاني. الإدارة توافق وتحدد وقت المزاد، وبعدها تتزاودون أنتم وفريق اللاعب فقط — لو رسى عليكم يلعب معكم مباراة واحدة، و25٪ من المبلغ لفريقه والباقي لصندوق الاستثمارات. اللاعب اللي أخذتوه ما تقدرون تطلبونه مرة ثانية إلا بعد ما تلعبون مباراة بدونه.</p>
     <div class="grid2"><div class="fld"><label>الفريق</label><select id="rq-f">${teams.map(n => `<option>${esc(n)}</option>`).join('')}</select></div><div class="fld"><label>اللاعب</label><select id="rq-p"></select></div></div>
     <div class="acts"><button class="btn gold" id="rq-ok">📨 إرسال الطلب</button><button class="btn" data-close>إلغاء</button></div>`);
   const F = $('#rq-f', sh), P = $('#rq-p', sh), busy = new Set(auctions().filter(a => a.open || a.req).map(a => a.player));
@@ -2318,9 +2318,11 @@ const _vBank7 = vBank;
 vBank = function(){
   _vBank7();
   if (!can('manager')) return;
-  const tr = transfers().filter(t => t.price), kp = ((S.cfg && S.cfg.adj) || []).filter(a => a.keep || /^🔨/.test(a.note || '')), won = kp.filter(a => !a.keep || (keepMatch(a) && !keepLost(a))), lost = kp.filter(a => a.keep && keepLost(a)), held = kp.filter(a => a.keep && !keepMatch(a)), tot = (l) => l.reduce((x, a) => x - adjAmount(a), 0);
-  const sum = tr.reduce((x, t) => x + t.price - (+t.back || 0), 0) + tot(won);
-  $('#view .sec-title').insertAdjacentHTML('afterend', `<div class="card-box" style="margin-bottom:12px"><h4>💼 دخل الإدارة من الانتقالات والمزادات: <span dir="ltr">${money(sum)}</span></h4><div class="note">${tr.length + won.length ? [...tr.map(t => `${esc(t.to)} ${t.league ? 'ربح مزاد' : 'استعار'} ${esc(t.player)} بـ ${money(t.price)}${t.back ? ` (منها ${money(t.back)} لفريق ${esc(t.from)})` : ''}`), ...won.map(a => `${esc(a.team)} احتفظ بـ ${esc(a.player || 'لاعبه')} بـ ${money(-a.amount)}`)].join(' • ') : 'لا يوجد دخل بعد.'}</div></div><div class="card-box" style="margin-bottom:12px"><h4>📈 صندوق الاستثمارات: <span dir="ltr">${money(tot(lost))}</span></h4><div class="note">${lost.map(a => `${esc(a.team)} خسر بعد احتفاظه بـ ${esc(a.player)}: 30٪ من ${money(-a.amount)}`).join(' • ') || 'لا توجد مبالغ بعد.'}${held.length ? `<br>⏳ محجوز حتى نتيجة المباراة: ${money(tot(held))}` : ''}</div></div>`);
+  const tr = transfers().filter(t => t.price), kp = ((S.cfg && S.cfg.adj) || []).filter(a => a.keep || /^🔨/.test(a.note || '')), done = kp.filter(a => !a.keep || keepMatch(a)), held = kp.filter(a => a.keep && !keepMatch(a)), tot = (l) => l.reduce((x, a) => x - adjAmount(a), 0);
+  const sum = tr.reduce((x, t) => x + t.price - (+t.back || 0), 0) + tot(done);
+  const rows = [...tr.map(t => [`${esc(t.to)} ${t.league ? 'ربح مزاد' : 'استعار'} ${esc(t.player)} بـ ${money(t.price)}${t.back ? ` (منها ${money(t.back)} لفريق ${esc(t.from)})` : ''}`, t.price - (+t.back || 0)]),
+    ...done.map(a => [`${esc(a.team)} احتفظ بـ ${esc(a.player || 'لاعبه')} بـ ${money(-a.amount)}${a.keep && keepLost(a) ? ' وخسر مباراته، فدفع 30٪' : ''}`, -adjAmount(a)])];
+  $('#view .sec-title').insertAdjacentHTML('afterend', `<div class="card-box" style="margin-bottom:12px"><h4>📈 صندوق الاستثمارات: <span dir="ltr">${money(sum)}</span></h4><div class="note">${rows.length ? `<ul class="ai-ul">${rows.map(([t, v]) => `<li>${t}: <b dir="ltr">+${money(v)}</b></li>`).join('')}</ul>` : 'لا توجد مبالغ بعد.'}${held.length ? `⏳ محجوز حتى نتيجة المباراة: ${money(tot(held))}` : ''}</div></div>`);
 };
 
 /* ---- lineup board: the team captain places each player in his position (private to the team and management) ---- */
@@ -2568,7 +2570,7 @@ function exportSeason(){
     ['اللاعبين', [['اللاعب', 'الفريق', 'مباريات', 'أهداف', 'إنذار', 'طرد', 'بطاقة زرقاء', 'نجم المباراة'], ...ps.sort((a, b) => b.g - a.g).map(p => [p.name, p.team, p.mp || 0, p.g || 0, p.y || 0, p.r || 0, p.b || 0, p.star || 0])]],
     ['القوائم', [['الفريق', 'اللاعب', 'الرقم', 'المركز', 'السعر'], ...teamNames().flatMap(n => ((teamInfo(n) || {}).players || []).map(p => [n, p.name, p.num || '', p.pos || '', p.price || 0]))]],
     ['حركات الأرصدة', [['الفريق', 'التاريخ', 'الحركة', 'المبلغ'], ...teamNames().flatMap(n => ledger(n).map(x => [n, dt(x.t), x.txt, Math.round(+x.a || 0)]))]],
-    ['الانتقالات', [['التاريخ', 'اللاعب', 'من', 'إلى', 'المبلغ', 'نسبة فريقه', 'للإدارة', 'النوع'], ...transfers().map(t => [dt(t.t), t.player, t.from || NOTEAM, t.to, t.price || 0, t.back || 0, (t.price || 0) - (t.back || 0), t.league ? 'مزاد' : 'انتقال'])]],
+    ['الانتقالات', [['التاريخ', 'اللاعب', 'من', 'إلى', 'المبلغ', 'نسبة فريقه', 'صندوق الاستثمارات', 'النوع'], ...transfers().map(t => [dt(t.t), t.player, t.from || NOTEAM, t.to, t.price || 0, t.back || 0, (t.price || 0) - (t.back || 0), t.league ? 'مزاد' : 'انتقال'])]],
     ['المزادات', [['التاريخ', 'اللاعب', 'فريقه', 'طلب', 'الفائز', 'السعر', 'بقي مع فريقه'], ...auctions().filter(a => !a.open && !a.req).map(a => [dt(a.t), a.player, a.from, a.by || '', a.winner || 'بدون عروض', a.price || 0, a.kept ? 'نعم' : ''])]],
   ];
   const b = xlsx(sheets), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `دوري-مرتقى-${siteLabel(S.site)}-${dateOnly(new Date().toISOString())}.xlsx`; a.click(); toast('✓ تم تنزيل ملف الموسم');
@@ -2683,8 +2685,8 @@ const AI_HELP = [
   [['شاشه', 'تلفزيون', 'عرض', 'tv'], 'شاشة العرض', ['افتح murtqa-juniors-joker.vercel.app/tv على التلفزيون.', 'تتحدث تلقائيًا مع كل حدث.']],
   [['تعديل', 'نتيجه', 'غلط', 'خطا', 'حذف مباراه', 'استرجاع'], 'تعديل نتيجة', ['افتح المباراة من تبويب «المباريات».', 'اضغط «تعديل المباراة» وعدّل ثم احفظ.', 'المحذوفة بالخطأ تُسترجع من سلة المحذوفات في «الإدارة».']],
   [['لاعب', 'لاعبين', 'صور', 'صوره'], 'إضافة لاعب أو حذفه', ['تبويب «اللاعبين» ثم «لاعب جديد».', 'للحذف افتح بطاقة اللاعب ثم «حذف اللاعب».', 'لصور الفريق كاملة: نافذة الفريق ثم «صور اللاعبين دفعة وحدة».']],
-  [['انتقال', 'نقل', 'اعاره'], 'نقل لاعب لمباراة', ['تبويب «الانتقالات» ثم «انتقال جديد».', 'اختر اللاعب والفريق الجديد والمباراة والمبلغ.', '«إتمام الانتقال»: 25٪ من المبلغ لفريق اللاعب والباقي للإدارة، ويعود اللاعب بعد المباراة.']],
-  [['مزاد', 'مزايده', 'طلب'], 'المزادات', ['الطلبات تظهر في تبويب «الانتقالات».', 'حدد المباراة وأقل سعر والمدة، ثم «موافقة وفتح» أو «رفض».', 'المزايدة بين الفريقين فقط. إذا انتقل اللاعب فلفريقه 25٪ والباقي للإدارة، وإذا احتفظ به فريقه فالمبلغ كامل للإدارة، ولو خسر مباراته يدفع 30٪ فقط لصندوق الاستثمارات.', 'إذا كانت المفاوضة وجهًا لوجه: زر «لاعب بقي مع فريقه» في نفس التبويب.']],
+  [['انتقال', 'نقل', 'اعاره'], 'نقل لاعب لمباراة', ['تبويب «الانتقالات» ثم «انتقال جديد».', 'اختر اللاعب والفريق الجديد والمباراة والمبلغ.', '«إتمام الانتقال»: 25٪ من المبلغ لفريق اللاعب والباقي لصندوق الاستثمارات، ويعود اللاعب بعد المباراة.']],
+  [['مزاد', 'مزايده', 'طلب'], 'المزادات', ['الطلبات تظهر في تبويب «الانتقالات».', 'حدد المباراة وأقل سعر والمدة، ثم «موافقة وفتح» أو «رفض».', 'المزايدة بين الفريقين فقط. إذا انتقل اللاعب فلفريقه 25٪ والباقي لصندوق الاستثمارات، وإذا احتفظ به فريقه يدفع المبلغ كاملًا للصندوق، ولو خسر مباراته يدفع 30٪ فقط.', 'إذا كانت المفاوضة وجهًا لوجه: زر «لاعب بقي مع فريقه» في نفس التبويب.']],
   [['حساب', 'حسابات', 'قائد', 'رمز'], 'حساب فريق', ['تبويب «الإدارة» ثم «حسابات الفرق».', 'اختر الفريق وأنشئ رمزًا ثم «إنشاء حساب».', 'أرسل الرسالة الجاهزة لمسؤول الفريق.']],
   [['رصيد', 'خصم', 'مبلغ', 'فلوس', 'مهمه'], 'إضافة مبلغ أو خصمه', ['تبويب «الأرصدة» ثم اضغط على الفريق.', 'اكتب المبلغ والسبب، ثم «إضافة» أو «خصم».']],
   [['تصميم', 'تصاميم', 'صوره للنشر', 'بوستر'], 'التصاميم', ['تبويب «التصاميم» واختر النوع.', 'اختر المقاس والنمط، ثم «تنزيل PNG» أو «مشاركة».']],
@@ -2742,7 +2744,7 @@ const AI_PUB = [
   [['تصويت', 'رجل المباراه', 'افضل لاعب'], () => '<p>بعد نهاية المباراة تفتح الإدارة التصويت لرجل المباراة، فيظهر شريط التصويت أعلى الموقع ورمز على شاشة العرض. اختر اللاعب واضغط تصويت، وصوت واحد لكل جهاز.</p>'],
   [['تنبيه', 'تنبيهات', 'اشعار'], () => '<p>اضغط «فعّل التنبيهات» أعلى الصفحة واسمح بالإشعارات، فيصلك تنبيه ببداية المباراة والأهداف والنهاية. في الآيفون أضف الموقع للشاشة الرئيسية أولًا ثم فعّلها منه.</p>'],
   [['ايقاف', 'موقوف', 'انذار', 'بطاقات'], () => `<p>يُوقف اللاعب مباراة واحدة عند ${game().suspY || 2} بطاقات صفراء أو بطاقة حمراء واحدة.</p>`],
-  [['انتقال', 'مزاد', 'انتقالات'], () => '<p>الإدارة تنقل لاعبًا لفريق آخر لمباراة واحدة ثم يعود. والمزاد يطلبه قائد الفريق على لاعب من فريق آخر، وتكون المزايدة بين الفريقين فقط، وإذا انتقل اللاعب يأخذ فريقه 25٪ من المبلغ والباقي لإدارة الدوري، وإذا احتفظ به فريقه يدفع المبلغ كاملًا للإدارة، ولو خسر مباراته يدفع 30٪ فقط وتذهب لصندوق الاستثمارات. الانتقالات تظهر في تبويب «الانتقالات».</p>'],
+  [['انتقال', 'مزاد', 'انتقالات'], () => '<p>الإدارة تنقل لاعبًا لفريق آخر لمباراة واحدة ثم يعود. والمزاد يطلبه قائد الفريق على لاعب من فريق آخر، وتكون المزايدة بين الفريقين فقط، وإذا انتقل اللاعب يأخذ فريقه 25٪ من المبلغ والباقي لصندوق الاستثمارات، وإذا احتفظ به فريقه يدفع المبلغ كاملًا للصندوق، ولو خسر مباراته يدفع 30٪ فقط. الانتقالات تظهر في تبويب «الانتقالات».</p>'],
   [['تشكيله', 'خطه'], () => '<p>قائد كل فريق يعدّ تشكيلة من ثمانية لاعبين لكل شوط، وتُقفل قبل المباراة بعشر دقائق، ثم تظهر للجميع في نافذة المباراة وعلى شاشة العرض.</p>'],
   [['رابط', 'روابط', 'شاشه', 'تلفزيون'], () => '<p>رابط الدوري: murtqa-juniors-joker.vercel.app<br>رابط شاشة العرض: murtqa-juniors-joker.vercel.app/tv</p>']
 ];
