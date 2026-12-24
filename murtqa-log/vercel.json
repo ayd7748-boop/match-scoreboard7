@@ -1,4 +1,5 @@
 {
+  "functions": { "api/auth.js": { "maxDuration": 60 } },
   "rewrites": [
     { "source": "/juniors", "destination": "/index.html" },
     { "source": "/juniors-joker", "destination": "/index.html" },

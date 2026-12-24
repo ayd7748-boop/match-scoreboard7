@@ -410,3 +410,5 @@ body.light #ai-panel,html.light #ai-panel{background:#fff}
 
 .du-wrap{overflow-x:auto}.du-t{width:100%;border-collapse:separate;border-spacing:4px;text-align:center;font-size:.9rem}
 .du-t th,.du-t td{padding:8px 6px;border-radius:10px;white-space:nowrap}.du-t td{background:rgba(148,163,184,.1);opacity:.75}.du-t td.on{background:rgba(45,212,191,.16);opacity:1;font-weight:700}.du-t td span{display:block}
+.ai-by{font-size:.72rem;opacity:.65;margin-top:8px}
+.ai-wait{display:flex;gap:5px;width:fit-content}.ai-wait i{width:8px;height:8px;border-radius:50%;background:#2dd4bf;animation:aiDot 1s infinite alternate}.ai-wait i:nth-child(2){animation-delay:.2s}.ai-wait i:nth-child(3){animation-delay:.4s}@keyframes aiDot{from{opacity:.25}to{opacity:1}}@media(prefers-reduced-motion:reduce){.ai-wait i{animation:none}}

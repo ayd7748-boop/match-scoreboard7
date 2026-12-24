@@ -2732,7 +2732,7 @@ function aiReply(q){
 function aiChips(){ return (can('manager') ? [['📋 وش عليّ؟', 'وش علي'], ['📝 اختصر الأسبوع', 'اختصر لي الأسبوع'], ['📣 اكتب منشور', 'اكتب منشور'], ['❓ كيف أسوي…', 'مساعدة']] : [['🏆 الترتيب', 'الترتيب'], ['⚽ الهداف', 'مين الهداف'], ['📅 المباراة الجاية', 'متى المباراة الجاية'], ['📝 آخر النتائج', 'اختصر لي الأسبوع'], ['❓ كيف يُحسب البطل', 'كيف يحسب البطل']]); }
 function vAI(){
   const b = $('#ai-body'); if (!b) return;
-  b.innerHTML = `<div id="ai-log">${AI.log.length ? '' : `<div class="ai-msg"><div class="ai-a"><p>أهلًا! أنا مساعد دوري مرتقى 👋</p>${can('manager') ? '<p>اسألني أو الصق رسائل الواتساب (أهداف وبطاقات) وأنا أسجلها.</p>' : AI_MENU}</div></div>`}${AI.log.map(x => `<div class="ai-msg"><div class="ai-u">${esc(x.q).replace(/\n/g, '<br>')}</div><div class="ai-a">${x.html}</div></div>`).join('')}</div>
+  b.innerHTML = `<div id="ai-log">${AI.log.length ? '' : `<div class="ai-msg"><div class="ai-a"><p>أهلًا! أنا مساعد دوري مرتقى 👋</p>${can('manager') ? '<p>اسألني أو الصق رسائل الواتساب (أهداف وبطاقات) وأنا أسجلها.</p>' : AI_MENU}</div></div>`}${AI.log.map(x => `<div class="ai-msg"><div class="ai-u">${esc(x.q).replace(/\n/g, '<br>')}</div><div class="ai-a">${x.html}${x.brain ? '<div class="ai-by">🧠 إجابة بالذكاء الاصطناعي، وقد تخطئ</div>' : ''}</div></div>`).join('')}${CX.busy ? `<div class="ai-msg"><div class="ai-u">${esc(CX.busy).replace(/\n/g, '<br>')}</div><div class="ai-a ai-wait"><i></i><i></i><i></i></div></div>` : ''}</div>
     <div id="ai-drafts">${can('manager') ? AI.drafts.map((m, k) => aiDraftHTML(m, k)).join('') : ''}</div>`;
   $('#ai-chips').innerHTML = aiChips().map(([l, q]) => `<button class="btn sm" data-aq="${esc(q)}">${l}</button>`).join('');
   $$('[data-aq]').forEach(x => x.onclick = () => aiAsk(x.dataset.aq));
@@ -3173,9 +3173,26 @@ function cCan(){ const ok = (k) => k.need === 'team' ? (!!S.team || can('manager
   return (can('manager') || S.team ? '' : AI_MENU) + `<p><b>قل لي الأمر بكلامك وأنا أنفذه بعد تأكيدك.</b> اضغط أي مثال ليُكتب لك وعدّله:</p>` + G.map(([t, ids]) => { const L = ids.map(i => CMD.find(k => k.id === i)).filter(k => k && ok(k) && (k.id !== 'auc-req' || S.team)); return L.length ? `<p><b>${t}</b></p><div class="ai-opts">${L.map(k => `<button class="btn sm" data-afill="${esc(k.ex)}">${esc(k.ex)}</button>`).join('')}</div>` : ''; }).join('') + (can('manager') ? '<p>والصق رسائل الواتساب (أهداف وبطاقات) وأحولها لنتيجة كاملة.</p>' : ''); }
 function cGuess(q){ const W = cFix(cN(q)).split(' ').map(bare).filter(w => w.length > 2), L = CMD.filter(k => !k.need || (k.need === 'team' ? S.team || can('manager') : can(k.need))).map(k => [k, nz(k.ex).split(' ').map(bare).filter(w => W.includes(w)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 4);
   return `<p>ما فهمت قصدك تمامًا.${L.length ? ' هل تقصد شيئًا مثل هذا؟ اضغط المثال وعدّله:' : ''}</p>` + (L.length ? `<div class="ai-opts">${L.map(([k]) => `<button class="btn sm" data-afill="${esc(k.ex)}">${esc(k.ex)}</button>`).join('')}</div>` : '') + '<div class="ai-opts"><button class="btn sm gold" data-aq="وش تقدر تسوي">📖 كل ما أقدر أسويه</button></div>'; }
+/* ---------- the Claude brain (api/_ai.js): answers freely, and turns a request into the commands above, which still need confirmation ---------- */
+const aiMd = (s) => { let h = '', ul = false; esc(s).split(/\n/).forEach(l => { l = l.trim().replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); const li = /^[-•]\s+/.test(l); if (li !== ul){ h += li ? '<ul class="ai-ul">' : '</ul>'; ul = li; } if (l) h += li ? `<li>${l.replace(/^[-•]\s+/, '')}</li>` : `<p>${l}</p>`; }); return h + (ul ? '</ul>' : ''); };
+const aiPlain = (x) => { const d = new DOMParser().parseFromString(String(x.html || '').replace(/<\/(p|li)>/g, '\n'), 'text/html').body.textContent.trim(), p = x.plan; return (d + (p ? ` [عُرض أمر: ${p.multi ? p.multi.map(k => k.title).join('، ') : p.title} — ${{ done:'نُفذ', cancel:'أُلغي', fail:'فشل' }[p.st] || 'لم يؤكد'}]` : '') + (x.ask ? ' ' + x.ask.text : '')).slice(0, 900); };
+async function cBrain(q){
+  if (CX.noAI) return null; let j;
+  try{ j = await api('auth', { method:'POST', noLogout:true, body:{ op:'ai', site:S.site, q, history:AI.log.slice(-6).map(x => ({ q:x.q, a:aiPlain(x) })) } }); }
+  catch(e){ if (/^ai-(off|key)$/.test(e.message)) CX.noAI = true; return null; }     // the built-in assistant answers instead
+  const R = []; for (const l of j.commands || []) R.push([l, await cUnderstand(l)]);
+  const html = aiMd(j.reply), PL = R.filter(x => x[1] && x[1].plan).map(x => x[1].plan), said = R.filter(x => x[1] && x[1].html).map(x => x[1].html).join(''), asks = R.filter(x => x[1] && x[1].ask), bad = R.filter(x => !x[1]);
+  if (R.length === 1 && asks.length) return Object.assign({}, asks[0][1], { html, brain:1, base:asks[0][0] });
+  const left = bad.concat(asks).map(x => x[0]);
+  const out = { brain:1, copy:j.reply, html:html + said + (left.length ? `<p>⚠️ هذا الجزء ما قدرت أجهزه، فاكتبه وحده:</p><ul class="ai-ul">${left.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '') + (!R.length && j.reply.length > 160 ? '<button class="btn sm" data-acopy2>📋 نسخ</button>' : '') };
+  if (PL.length === 1) out.plan = PL[0];
+  else if (PL.length) Object.assign(out, P_(`${PL.length} أوامر`, PL.map(p => `<b>${esc(p.title)}</b><br>${p.lines.join('<br>')}${p.warn ? '<br>⚠️ ' + esc(p.warn) : ''}`), null, { multi:PL, danger:PL.some(p => p.danger) }));
+  return out;
+}
+const CANNED = /^(وش علي|وش تقدر تسوي|تراجع|سجل دخول|تسجيل خروج|فعل التنبيهات)$/;   // instant, no need to think
 /* ---------- conversation ---------- */
 async function cFresh(){ if (Date.now() - CX.at < 15000) return; CX.at = Date.now(); try{ const [j] = await Promise.all([api('matches?site=' + encodeURIComponent(S.site)), loadCfg()]); S.matches = j.matches || S.matches; }catch(e){} }
-const cEntry = (q, r) => { const x = { q, html:r.html || '', copy:r.copy, plan:r.plan || null, ask:r.ask || null }; CX.pend = r.ask ? { cmd:r.cmd, slots:r.slots || {}, slot:r.ask.slot, q:r.base || q } : null; return x; };
+const cEntry = (q, r) => { const x = { q, html:r.html || '', copy:r.copy, plan:r.plan || null, ask:r.ask || null, brain:r.brain }; CX.pend = r.ask ? { cmd:r.cmd, slots:r.slots || {}, slot:r.ask.slot, q:r.base || q } : null; return x; };
 async function cReply(q){
   const n = cN(q), last = AI.log[AI.log.length - 1], lines = String(q).split(/\n|\sثم\s|\sوبعدين\s|\sوبعدها\s/).map(x => x.trim()).filter(Boolean);
   for (let i = 0; S.site && !S.cfg && i < 40; i++) await new Promise(r => setTimeout(r, 150));
@@ -3191,6 +3208,7 @@ async function cReply(q){
     const other = isAsk(n) ? null : await cUnderstand(q); if (other) return other; if (!isAsk(n)) return { html:`<p>ما عرفت «${esc(q.slice(0, 60))}». اكتب الأمر كاملًا من جديد.</p>` }; }
   const evLines = lines.filter(x => aiType(x)).length, paste = (evLines > 1 || (evLines && /ضد/.test(n))) && lines.length > 1 && !lines.every(x => cW(cN(x), V.del + '|' + V.less)) && /(ضد|هدف)/.test(n) && !lines.every(x => cW(cN(x), 'اضف|ضيف|احذف|امسح'));
   if (paste) return aiReply(q);
+  if (!CANNED.test(n)){ const r = await cBrain(q); if (r) return r; }
   if (/(وش علي|ايش علي|مهامي|وش ناقص|وش باقي علي|وش المطلوب)/.test(n) && can('manager')) return { html:aiTodo() };
   if (/(اختصر|ملخص|لخص|كيف الدوري|وش صار)/.test(n)) return { html:aiSummary() };
   if (/(منشور|رساله للمجموعه|بوست)/.test(n)) return aiReply(q);
@@ -3219,6 +3237,7 @@ vAI = function(){
   const keep = AI.log.map(x => x.html); AI.log.forEach((x, i) => { x.html = keep[i] + askHTML(x, i) + planHTML(x, i); }); try{ _vAI1(); }finally{ AI.log.forEach((x, i) => { x.html = keep[i]; }); }
   const b = $('#ai-body'); if (!b) return;
   if (!AI.log.length && can('manager')){ const a = $('#ai-log .ai-a', b); if (a) a.innerHTML = '<p>أهلًا! أنا مساعد دوري مرتقى 👋</p><p>قل لي الأمر بكلامك، وأنا أعرض لك التغيير وأنفذه بعد تأكيدك. مثل:</p><div class="ai-opts">' + ['bal', 'fx-add', 'transfer', 'ev-add', 'pl-add'].map(k => CMD.find(x => x.id === k).ex).map(e => `<button class="btn sm" data-afill="${esc(e)}">${esc(e)}</button>`).join('') + '</div>'; }
+  $$('[data-acopy2]', b).forEach(x => x.onclick = async () => { const i = [...b.querySelectorAll('.ai-msg')].indexOf(x.closest('.ai-msg')); try{ await navigator.clipboard.writeText(AI.log[i].copy.replace(/\*\*/g, '')); toast('✓ تم النسخ'); }catch(e){ toast('انسخ النص يدويًا'); } });
   $$('[data-cok]', b).forEach(x => x.onclick = () => cRun(AI.log[+x.dataset.cok]));
   $$('[data-cno]', b).forEach(x => x.onclick = () => { AI.log[+x.dataset.cno].plan.st = 'cancel'; vAI(); });
   $$('[data-apick]', b).forEach(x => x.onclick = () => aiAsk(x.dataset.apick, x.dataset.al));
@@ -3227,7 +3246,7 @@ vAI = function(){
 };
 aiChips = function(){ return can('manager') ? [['📖 وش تقدر تسوي؟', 'وش تقدر تسوي'], ['📋 وش عليّ؟', 'وش علي'], ['📝 اختصر الأسبوع', 'اختصر لي الأسبوع'], ['📣 اكتب منشور', 'اكتب منشور'], ['↩ تراجع', 'تراجع']] : [['🏆 الترتيب', 'الترتيب'], ['⚽ الهداف', 'مين الهداف'], ['📅 المباراة الجاية', 'متى المباراة الجاية'], ['📝 آخر النتائج', 'اختصر لي الأسبوع'], ['❓ كيف يُحسب البطل', 'كيف يحسب البطل']]; };
 aiAsk = async function(q, label){
-  q = String(q || '').trim(); if (!q || CX.busy) return; CX.busy = true; const t = $('#ai-q'); if (t){ t.value = ''; t.style.height = 'auto'; }
+  q = String(q || '').trim(); if (!q || CX.busy) return; CX.busy = String(label || q).slice(0, 300); const t = $('#ai-q'); if (t){ t.value = ''; t.style.height = 'auto'; } vAI();
   try{ const r = await cReply(q); if (r){ const sh = label || q; AI.log.push(Object.assign(cEntry(q, r), { q:sh.length > 300 ? sh.slice(0, 300) + '…' : sh })); if (AI.log.length > 40) AI.log.shift(); } }
   catch(e){ CX.pend = null; AI.log.push({ q:label || q, html:`<p>تعذر تنفيذ الطلب: ${esc(e.message)}</p>` }); }
   finally{ CX.busy = false; vAI(); }
