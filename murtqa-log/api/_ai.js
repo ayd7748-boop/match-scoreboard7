@@ -107,16 +107,18 @@ async function groq(key, data, ask) {
   for (const [model, extra] of FREE) {
     const r = await post('https://api.groq.com/openai/v1/chat/completions', { authorization: 'Bearer ' + key }, Object.assign({ model, temperature: 0.3, max_completion_tokens: 1600, messages: [{ role: 'system', content: RULES + '\n\n' + data }, { role: 'user', content: ask }],
       response_format: { type: 'json_schema', json_schema: { name: 'answer', strict: true, schema: SCHEMA } } }, extra), 15000);
-    if (badKey(r.status) && r.status === 401) return { error: 'ai-key' };
+    if (r.status === 401) { console.error('ai groq: the key was rejected (401). Looks like a Groq key:', /^gsk_\w{40,}$/.test(key)); return { error: 'ai-key' }; }
     if (!r.ok) { limited = limited || r.status === 429; console.error('ai groq', model, r.status, JSON.stringify(r.j && r.j.error)); continue; }
     const c = (r.j.choices || [])[0] || {}, out = c.finish_reason === 'stop' ? good((c.message || {}).content) : null;
     if (out) return { out };
+    console.error('ai groq', model, 'unusable answer', c.finish_reason);
   }
   return { error: limited ? 'ai-limit' : 'ai-down' };
 }
 
 module.exports = async (req, res, b) => {
-  const paid = process.env.ANTHROPIC_API_KEY, free = process.env.GROQ_API_KEY;
+  const clean = (k) => String(k || '').replace(/[^\x21-\x7e]|["'`]/g, '');   // a pasted key often brings spaces or quotes along
+  const paid = clean(process.env.ANTHROPIC_API_KEY), free = clean(process.env.GROQ_API_KEY);
   if (!paid && !free) return res.status(503).json({ error: 'ai-off' });
   const role = L.roleOf(req, b), site = L.str(b.site, 40), q = L.str(b.q, paid ? 3000 : 1200).trim(), staff = L.atLeast(role, 'manager'), me = L.teamOf(role);
   if (!L.SITES.includes(site) || !q) return res.status(400).json({ error: 'bad-request' });
