@@ -3176,11 +3176,14 @@ function cGuess(q){ const W = cFix(cN(q)).split(' ').map(bare).filter(w => w.len
 /* ---------- the language model (api/_ai.js): answers freely, and turns a request into the commands above, which still need confirmation ---------- */
 const aiMd = (s) => { let h = '', ul = false; esc(s).split(/\n/).forEach(l => { l = l.trim().replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); const li = /^[-•]\s+/.test(l); if (li !== ul){ h += li ? '<ul class="ai-ul">' : '</ul>'; ul = li; } if (l) h += li ? `<li>${l.replace(/^[-•]\s+/, '')}</li>` : `<p>${l}</p>`; }); return h + (ul ? '</ul>' : ''); };
 const aiPlain = (x) => { const d = new DOMParser().parseFromString(String(x.html || '').replace(/<\/(p|li)>/g, '\n'), 'text/html').body.textContent.trim(), p = x.plan; return (d + (p ? ` [عُرض أمر: ${p.multi ? p.multi.map(k => k.title).join('، ') : p.title} — ${{ done:'نُفذ', cancel:'أُلغي', fail:'فشل' }[p.st] || 'لم يؤكد'}]` : '') + (x.ask ? ' ' + x.ask.text : '')).slice(0, 900); };
+const AI_THINK = /(حلل|تحليل|اقترح|رايك|تتوقع|اكتب|قارن|اشرح|فكره|افكار)/;
 async function cBrain(q){
   if (CX.noAI) return null; let j;
   try{ j = await api('auth', { method:'POST', noLogout:true, body:{ op:'ai', site:S.site, q, history:AI.log.slice(-6).map(x => ({ q:x.q, a:aiPlain(x) })) } }); }
   catch(e){ if (/^ai-(off|key)$/.test(e.message)) CX.noAI = true; return null; }     // the built-in assistant answers instead
   const R = []; for (const l of j.commands || []) R.push([l, await cUnderstand(l)]);
+  // the model refused or gave nothing usable for a clear order from the staff: the site's own engine prepares it
+  const nq = cN(q); if (can('manager') && !isAsk(nq) && !/^(لو|اذا)\s/.test(nq) && !AI_THINK.test(nq) && !R.some(x => x[1]) && (R.length || /صلاحي|تسجيل الدخول|تسجيل دخول|سجل دخول/.test(j.reply) || !/[؟?]/.test(j.reply))){ const own = await cUnderstand(q); if (own && (own.plan || own.ask)) return own; }
   const html = aiMd(j.reply), PL = R.filter(x => x[1] && x[1].plan).map(x => x[1].plan), said = R.filter(x => x[1] && x[1].html).map(x => x[1].html).join(''), asks = R.filter(x => x[1] && x[1].ask), bad = R.filter(x => !x[1]);
   if (R.length === 1 && asks.length) return Object.assign({}, asks[0][1], { html, brain:1, base:asks[0][0] });
   const left = bad.concat(asks).map(x => x[0]);
@@ -3210,7 +3213,7 @@ async function cReply(q){
   if (paste) return aiReply(q);
   // short and clear messages are answered here at once; the rest goes to the model, whose free allowance is limited
   if (!CANNED.test(n) && lines.length < 2 && !CX.noAI){
-    const w = n.split(' ').length, chip = aiChips().some(x => cN(x[1]) === n), free = !isAsk(n) && !/^(لو|اذا)\s/.test(n), hard = /(حلل|تحليل|اقترح|رايك|تتوقع|اكتب|قارن|اشرح|فكره|افكار|وكل |وكذلك|وبعد)/.test(n);
+    const w = n.split(' ').length, chip = aiChips().some(x => cN(x[1]) === n), free = !isAsk(n) && !/^(لو|اذا)\s/.test(n), hard = AI_THINK.test(n) || /(وكل |وكذلك|وبعد)/.test(n);
     if (!chip && (hard || w > 8 || !(free ? CMD.some(k => k.test(cCtx(q).n, cCtx(q))) : cAnswer(q) || (w < 5 && AI_PUB.some(h => h[0].some(k => n.includes(nz(k)))))))){ const r = await cBrain(q); if (r) return r; }
   } else if (lines.length > 1 && !CX.noAI){ const r = await cBrain(q); if (r) return r; }
   if (/(وش علي|ايش علي|مهامي|وش ناقص|وش باقي علي|وش المطلوب)/.test(n) && can('manager')) return { html:aiTodo() };
