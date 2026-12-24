@@ -183,7 +183,7 @@ async function getCfg(site) {
   const out = JSON.parse(JSON.stringify(Object.assign({}, DEFAULT_CFG, c || {})));
   out.eco = Object.assign(defEco(site), out.eco || {});
   out.game = Object.assign(defGame(site), out.game || {});
-  out.transfers = Array.isArray(out.transfers) ? out.transfers : [];
+  out.transfers = (Array.isArray(out.transfers) ? out.transfers : []).map((t) => Object.assign({}, t, { back: +t.back || 0 }));   // older transfers: no share
   out.adj = Array.isArray(out.adj) ? out.adj : [];
   out.auctions = Array.isArray(out.auctions) ? out.auctions : [];
   if (out.vote && !(out.vote.match && Date.parse(out.vote.until) > Date.now() - 864e5)) out.vote = null;
@@ -247,6 +247,8 @@ async function finishedMatches(site) {
   for (let i = 1; i < flat.length; i += 2) { try { const m = JSON.parse(flat[i]); if (m.status === 'finished') ms.push(m); } catch (e) {} }
   return ms;
 }
+// 25% of a transfer's price goes to the team that gave the player, the rest to management
+const sellCut = (price, from) => (from ? Math.round((+price || 0) * 0.25) : 0);
 function balances(cfg, ms) {
   const e = cfg.eco || {}, B = {}, add = (n, a) => { if (n in B) B[n] += +a || 0; };
   (cfg.order || Object.keys(cfg.teams || {})).forEach((n) => { B[n] = +e.start || 0; });
@@ -259,7 +261,7 @@ function balances(cfg, ms) {
     if (+e.goal && gl) add(t, +e.goal * gl);
     if (+e.clean && !mine.some((x) => ['yellow', 'red', 'blue'].includes(x.type))) add(t, +e.clean);
   }));
-  (cfg.transfers || []).forEach((t) => { if (!t.price) return; add(t.to, -t.price); });
+  (cfg.transfers || []).forEach((t) => { if (!t.price) return; add(t.to, -t.price); if (t.back && t.from) add(t.from, t.back); });
   (cfg.adj || []).forEach((a) => add(a.team, a.amount));
   return B;
 }
@@ -310,7 +312,7 @@ const aucParties = (a) => a.by ? [a.by, a.from] : [a.from, ...(a.bids || []).map
 const fmt = (n) => Math.round(+n || 0).toLocaleString('en-US');
 // light "cron": runs at most once a minute per link while people use the site
 // - one hour left on an auction -> alert both teams
-// - deadline passed on an auto auction -> award it to the highest bid (money to league management)
+// - deadline passed on an auto auction -> award it to the highest bid (25% to the player's team, the rest to management; all of it to management when his team keeps him)
 // - Tuesday with no upcoming matches -> remind management
 async function tick(site) {
   if (!SITES.includes(site)) return;
@@ -328,7 +330,7 @@ async function tick(site) {
         if (top) {
           a.winner = top.team; a.price = top.amount; a.kept = top.team === a.from;
           if (a.kept) (cfg.adj = cfg.adj || []).push({ id: 'j' + now, t: new Date(now).toISOString(), team: a.from, amount: -top.amount, note: `🔨 احتفاظ بـ ${a.player} في المزاد` });
-          else { const f = fx.find((q) => q.id === a.fixture); (cfg.transfers = cfg.transfers || []).push({ id: 't' + now, t: new Date(now).toISOString(), player: a.player, from: a.from, to: top.team, price: top.amount, fixture: f && (f.t1 === top.team || f.t2 === top.team) ? a.fixture : '', league: true }); }
+          else { const f = fx.find((q) => q.id === a.fixture); (cfg.transfers = cfg.transfers || []).push({ id: 't' + now, t: new Date(now).toISOString(), player: a.player, from: a.from, to: top.team, price: top.amount, back: sellCut(top.amount, a.from), fixture: f && (f.t1 === top.team || f.t2 === top.team) ? a.fixture : '', league: true }); }
           await notifyTeams(site, aucParties(a), { title: '🏁 انتهى المزاد', body: a.kept ? `${a.player} بقي مع ${a.from} بـ ${fmt(top.amount)}` : `${a.player} رسى على ${top.team} بـ ${fmt(top.amount)}`, url });
         } else { a.winner = ''; a.price = 0; await notifyTeams(site, aucParties(a), { title: '🔨 انتهى المزاد بدون عروض', body: `مزاد ${a.player} انتهى ولا أحد زاود`, url }); }
         await audit('auto', 'auction-auto ' + a.player, site);
@@ -361,4 +363,4 @@ async function notifyKey(hash, payload) {
   } catch (e) { return 0; }
 }
 
-module.exports = { notifyTeams, notifyStaff, aucParties, tick, teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
+module.exports = { notifyTeams, notifyStaff, aucParties, tick, teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, sellCut, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
