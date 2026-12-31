@@ -3257,6 +3257,8 @@ async function cReply(q){
     const other = isAsk(n) ? null : await cUnderstand(q); if (other) return other; if (!isAsk(n)) return { html:`<p>ما عرفت «${esc(q.slice(0, 60))}». اكتب الأمر كاملًا من جديد.</p>` }; }
   const evLines = lines.filter(x => aiType(x)).length, paste = (evLines > 1 || (evLines && /ضد/.test(n))) && lines.length > 1 && !lines.every(x => cW(cN(x), V.del + '|' + V.less)) && /(ضد|هدف)/.test(n) && !lines.every(x => cW(cN(x), 'اضف|ضيف|احذف|امسح'));
   if (paste) return aiReply(q);
+  // a clear order from the staff that the site's own engine knows is prepared here (exact, with confirm), whatever its length; the model only answers in words
+  if (!CANNED.test(n) && lines.length < 2 && can('manager') && !isAsk(n) && !/^(لو|اذا)\s/.test(n) && !AI_THINK.test(n) && CMD.some(k => (!k.need || can(k.need)) && k.test(cCtx(q).n, cCtx(q)))){ const own = await cUnderstand(q); if (own && (own.plan || own.ask)) return own; }
   // short and clear messages are answered here at once; the rest goes to the model, whose free allowance is limited
   if (!CANNED.test(n) && lines.length < 2 && !CX.noAI){
     const w = n.split(' ').length, chip = aiChips().some(x => cN(x[1]) === n), free = !isAsk(n) && !/^(لو|اذا)\s/.test(n), hard = AI_THINK.test(n) || /(وكل |وكذلك|وبعد)/.test(n);
