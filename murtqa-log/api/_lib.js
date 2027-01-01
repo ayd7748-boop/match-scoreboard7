@@ -357,11 +357,62 @@ async function tick(site) {
     if (changed) await setJSON('cfg:' + site, cfg);
   }
   const r = new Date(now + 3 * 3600e3);
+  try { await reminders(site, cfg, now, r); } catch (e) {}
+  try { await weeklySnap(now); } catch (e) {}
   if (r.getUTCDay() === 2 && r.getUTCHours() >= 12) {
     const up = (await getJSON('fixtures', [])).some((f) => f && (!f.site || f.site === site) && Date.parse(f.date) > now);
     if (!up && (await finishedMatches(site)).length && await redis(['SET', `remind:${site}:${Math.floor(now / 6048e5)}`, '1', 'NX', 'EX', String(8 * 86400)]))
       await notifyStaff(site, { title: '📅 مباريات الخميس', body: 'ما انضافت مباريات الخميس الجاي — جهّزها من تبويب المباريات', url: '/#' + site + '/matches' });
   }
+}
+// Riyadh date of a time
+const rDay = (ms) => new Date(ms + 108e5).toISOString().slice(0, 10);
+// fixtures of the last 60 days whose time passed without a recorded result
+async function missedFixtures(site, now) {
+  now = now || Date.now();
+  const ms = await finishedMatches(site), fx = await getJSON('fixtures', []);
+  return fx.filter((f) => f && f.id && (!f.site || f.site === site)).filter((f) => { const t = Date.parse(f.date), end = t + (f.noTime ? 864e5 : 3 * 3600e3); return end < now && t > now - 60 * 864e5; })
+    .filter((f) => !ms.some((m) => m.fixture === f.id || (rDay(Date.parse(m.date)) === rDay(Date.parse(f.date)) && [m.t1, m.t2].includes(f.t1) && [m.t1, m.t2].includes(f.t2))));
+}
+// phone reminders: Tuesday auction window, lineups on match day, matches that were missed
+async function reminders(site, cfg, now, r) {
+  cfg = cfg || {}; const once = async (k, days) => !!(await redis(['SET', k, '1', 'NX', 'EX', String(days * 86400)]));
+  const teams = cfg.order || Object.keys(cfg.teams || {});
+  if (cfg.eco && cfg.eco.on && r.getUTCDay() === 2 && r.getUTCHours() >= 21 && await once(`remind-auc:${site}:${aucWeek(now)}`, 8))
+    await notifyTeams(site, teams, { title: '🔨 طلبات المزاد مفتوحة', body: 'من الحين لين الساعة 12 بالليل — كل فريق له لاعب واحد في الأسبوع', url: '/#' + site + '/transfers', tag: 'auc-open' });
+  if (r.getUTCHours() >= 8) {
+    const today = (await getJSON('fixtures', [])).filter((f) => f && (!f.site || f.site === site) && rDay(Date.parse(f.date)) === rDay(now) && Date.parse(f.date) > now);
+    if (today.length && await once(`remind-lu:${site}:${rDay(now)}`, 2)) {
+      const playing = [...new Set(today.flatMap((f) => [f.t1, f.t2]))];
+      if (cfg.game && cfg.game.luStaff) await notifyStaff(site, { title: '🧩 تشكيلات اليوم', body: `نزّلوا تشكيلة ${playing.join(' و')} قبل المباريات`, url: '/#' + site + '/lineup', tag: 'lu-day' });
+      else await notifyTeams(site, playing, { title: '🧩 نزّل تشكيلة فريقك', body: 'عندكم مباراة اليوم — نزّل التشكيلة قبل ما تنقفل', url: '/#' + site + '/lineup', tag: 'lu-day' });
+    }
+  }
+  for (const f of await missedFixtures(site, now))
+    if (await once(`missed:${f.id}:${f.date}`, 70)) await notifyStaff(site, { title: '⚠️ مباراة فات موعدها', body: `${f.t1} × ${f.t2} ما انسجلت لها نتيجة — أجّلها أو سجّل نتيجتها`, url: '/#' + site + '/admin' });
+}
+// ---- backups: a copy of all league data kept on the server (last 8), made every week and before a restore ----
+const SNAP_H = ['uacc', 'uname', 'tacc'];
+async function snapshotData() {
+  const out = { v: 3, at: new Date().toISOString(), cfgs: {}, fixtures: await getJSON('fixtures', []), matches: {}, hashes: {} };
+  for (const s of SITES) out.cfgs[s] = await getJSON('cfg:' + s, null);
+  for (const s of SITES) { const flat = (await redis(['HGETALL', 'm:' + s])) || []; out.matches[s] = []; for (let i = 1; i < flat.length; i += 2) { try { out.matches[s].push(JSON.parse(flat[i])); } catch (e) {} } }
+  for (const h of SNAP_H) out.hashes[h] = (await redis(['HGETALL', h])) || [];
+  return out;
+}
+async function saveSnap(why) {
+  const d = await snapshotData(); d.why = why || '';
+  await redis(['LPUSH', 'snaps', JSON.stringify(d)]); await redis(['LTRIM', 'snaps', 0, 7]);
+  return d;
+}
+async function weeklySnap(now) { if (await redis(['SET', 'snapwk:' + aucWeek(now), '1', 'NX', 'EX', String(9 * 86400)])) await saveSnap('أسبوعية تلقائية'); }
+async function restoreSnap(d) {
+  for (const s of SITES) if (d.cfgs && d.cfgs[s]) await setJSON('cfg:' + s, d.cfgs[s]);
+  if (Array.isArray(d.fixtures)) await setJSON('fixtures', d.fixtures);
+  let n = 0;
+  for (const s of SITES) if (d.matches && Array.isArray(d.matches[s])) { await redis(['DEL', 'm:' + s]); for (const m of d.matches[s]) if (m && m.id) { await redis(['HSET', 'm:' + s, m.id, JSON.stringify(m)]); n++; } }
+  for (const h of SNAP_H) if (d.hashes && Array.isArray(d.hashes[h])) { await redis(['DEL', h]); const f = d.hashes[h]; for (let i = 0; i + 1 < f.length; i += 2) await redis(['HSET', h, f[i], f[i + 1]]); }
+  return n;
 }
 async function notifyKey(hash, payload) {
   try {
@@ -419,6 +470,8 @@ async function fullNames(m) {
 }
 // what visitors may not see: money (balances, transfers, auctions, prices)
 function publicCfg(cfg) {
+  // visitors see the order by balance (the champion is the richest team) but never the amounts
+  if (cfg.eco && cfg.eco.on && cfg.balances) { const B = cfg.balances; cfg.balRank = Object.keys(B).sort((a, b) => B[b] - B[a]); }
   cfg.eco = Object.assign({}, cfg.eco, { on: false }); delete cfg.balances; delete cfg.fund;
   cfg.transfers = []; cfg.adj = []; cfg.auctions = [];
   Object.values(cfg.teams || {}).forEach((t) => (t.players || []).forEach((p) => { delete p.price; delete p.from; }));
@@ -436,4 +489,4 @@ async function aucClaim(site, team, player, ms) {
 }
 const aucReqOpen = (d) => { const r = new Date((d || Date.now()) + 3 * 3600e3); return r.getUTCDay() === 2 && r.getUTCHours() >= 21; };
 
-module.exports = { aucWeek, aucClaim, userOf, userAcc, userAccounts, passHash, member, nameMap, fullNames, publicCfg, aucReqOpen, notifyTeams, notifyStaff, aucParties, tick, teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, sellCut, adjAmount, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
+module.exports = { missedFixtures, reminders, saveSnap, restoreSnap, aucWeek, aucClaim, userOf, userAcc, userAccounts, passHash, member, nameMap, fullNames, publicCfg, aucReqOpen, notifyTeams, notifyStaff, aucParties, tick, teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, sellCut, adjAmount, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };

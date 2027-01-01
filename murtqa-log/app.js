@@ -86,8 +86,9 @@ function standings(by){
     else if (m.s2 > m.s1){ b.w++; a.l++; b.pts += P.w; a.pts += P.l; b.form.push('W'); a.form.push('L'); }
     else { a.d++; b.d++; a.pts += P.d; b.pts += P.d; a.form.push('D'); b.form.push('D'); }
   });
-  const on = S.cfg && eco().on; Object.values(T).forEach(r => { r.bal = on ? balance(r.team) : 0; });
-  return Object.values(T).sort((x, y) => (on && by !== 'pts' ? y.bal - x.bal : 0) || y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || x.team.localeCompare(y.team, 'ar'));
+  const on = S.cfg && eco().on, BR = !on && S.cfg && Array.isArray(S.cfg.balRank) && S.cfg.balRank.length ? S.cfg.balRank : null; Object.values(T).forEach(r => { r.bal = on ? balance(r.team) : 0; });
+  const bi = (n) => { const i = BR.indexOf(n); return i < 0 ? 99 : i; };
+  return Object.values(T).sort((x, y) => (on && by !== 'pts' ? y.bal - x.bal : 0) || (BR && by !== 'pts' ? bi(x.team) - bi(y.team) : 0) || y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf || x.team.localeCompare(y.team, 'ar'));
 }
 function playerStats(){
   const P = {};
@@ -463,7 +464,7 @@ function vMatches(){
   let html = `<div class="bar"><input type="search" id="q" placeholder="ابحث باسم فريق أو لاعب..." value="${esc(S.q)}">
     <button class="pill ${!S.filt ? 'on' : ''}" data-f="">الكل</button><button class="pill ${S.filt === 'finished' ? 'on' : ''}" data-f="finished">منتهية</button><button class="pill ${S.filt === 'live' ? 'on' : ''}" data-f="live">مباشرة</button>
     ${can('manager') ? '<button class="btn gold sm" id="add-m">➕ إضافة مباراة</button>' : ''}</div>`;
-  if (!ms.length) html += `<div class="empty">${S.matches.length ? 'لا توجد نتائج مطابقة.' : 'لا توجد مباريات مسجلة لهذا الرابط بعد.<br>تُضاف كل مباراة هنا تلقائيًا من لحظة بدايتها.'}</div>`;
+  if (!ms.length) html += `<div class="empty">${S.matches.length ? 'لا توجد نتائج مطابقة.' : 'لا توجد مباريات مسجلة بعد.<br>تُضاف كل مباراة هنا تلقائيًا من لحظة بدايتها.'}</div>`;
   let last = '';
   ms.forEach((m, i) => {
     const d = dateKey(m.date); if (d !== last){ html += `<div class="day">📅 ${esc(d)}</div>`; last = d; }
@@ -534,7 +535,7 @@ function buildLineup(){
     const freeNew = [];
     let n = 1; while (S.cfg.teams['تشكيلة ' + n]) n++;
     sh.innerHTML = `<div class="sh-top"><h2 style="margin:0">⭐ تشكيلة مخصصة</h2><button class="x" data-x>✕</button></div>
-      <p class="note" style="margin-top:0">اختر لاعبين من أي فريق — تُحفظ كتشكيلة لهذا الرابط وتظهر في المباريات والإحصائيات.</p>
+      <p class="note" style="margin-top:0">اختر لاعبين من أي فريق — تُحفظ كتشكيلة في الدوري وتظهر في المباريات والإحصائيات.</p>
       <div class="grid2"><div class="fld"><label>اسم التشكيلة</label><input id="lu-name" value="تشكيلة ${n}"></div><div class="fld"><label>اللون</label><input id="lu-color" type="color" value="#a855f7" style="height:44px;padding:4px"></div></div>
       <div class="sec-title"><h2 style="font-size:1rem">اللاعبون المختارون: <span id="lu-count">0</span></h2></div>
       ${real.map(t => `<div class="card-box"><h4 class="row">${logo(t)} ${esc(t)}</h4><div class="players">${((S.cfg.teams[t] || {}).players || []).map(p => `<button class="pl" data-t="${esc(t)}" data-p="${esc(p.name)}" style="position:relative">${avatar(p.name, t)}<div class="nb">${p.num ? '#' + p.num : ''}</div><div class="nm">${esc(p.name)}</div><span class="chk" style="position:absolute;top:8px;left:8px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:900;border:2px solid var(--line)"></span></button>`).join('')}</div></div>`).join('')}
@@ -657,8 +658,8 @@ function editMatch(m){
 
 /* ---------------- standings ---------------- */
 function vTable(){
-  const byP = eco().on && S.rankBy === 'pts', st = standings(byP ? 'pts' : ''), P = pts();
-  let html = `${eco().on ? `<div class="bar"><button class="pill ${byP ? '' : 'on'}" data-rk="">💰 الترتيب بالرصيد</button><button class="pill ${byP ? 'on' : ''}" data-rk="pts">🏆 الترتيب بالنقاط</button></div>` : ''}<div class="sec-title"><h2>${byP ? '🏆 الترتيب بالنقاط' : eco().on ? '💰 الترتيب بالرصيد' : '🏆 جدول الترتيب'}</h2><span class="note">${byP ? `الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l} — ثم فارق الأهداف • بطل الدوري يتحدد بالرصيد` : eco().on ? '💰 صاحب أعلى رصيد هو بطل الدوري • عند التساوي: النقاط ثم فارق الأهداف' : `الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l} — ثم فارق الأهداف ثم الأهداف المسجلة`}</span></div>
+  const RB = eco().on || !!(S.cfg && (S.cfg.balRank || []).length), byP = RB && S.rankBy === 'pts', st = standings(byP ? 'pts' : ''), P = pts();
+  let html = `${!eco().on && RB && !byP ? '<p class="note" style="margin:0 0 8px">🔒 مبالغ الأرصدة تظهر للأعضاء فقط.</p>' : ''}${RB ? `<div class="bar"><button class="pill ${byP ? '' : 'on'}" data-rk="">💰 الترتيب بالرصيد</button><button class="pill ${byP ? 'on' : ''}" data-rk="pts">🏆 الترتيب بالنقاط</button></div>` : ''}<div class="sec-title"><h2>${byP ? '🏆 الترتيب بالنقاط' : RB ? '💰 الترتيب بالرصيد' : '🏆 جدول الترتيب'}</h2><span class="note">${byP ? `الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l} — ثم فارق الأهداف • بطل الدوري يتحدد بالرصيد` : RB ? '💰 صاحب أعلى رصيد هو بطل الدوري • عند التساوي: النقاط ثم فارق الأهداف' : `الفوز ${P.w} • التعادل ${P.d} • الخسارة ${P.l} — ثم فارق الأهداف ثم الأهداف المسجلة`}</span></div>
     <div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th style="text-align:right">الفريق</th><th>لعب</th><th>فوز</th><th>تعادل</th><th>خسارة</th><th>له</th><th>عليه</th><th>الفارق</th><th>آخر النتائج</th><th>النقاط</th>${eco().on ? '<th>💰 الرصيد</th>' : ''}</tr></thead><tbody>`;
   st.forEach((r, i) => {
     html += `<tr class="click ${i === 0 && r.p ? 'top' : ''}" data-team="${esc(r.team)}"><td>${i === 0 && r.p ? (byP ? '🥇' : '🏆') : i + 1}</td><td class="nm"><div>${logo(r.team)}${esc(r.team)}</div></td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}</td><td>${r.ga}</td><td>${r.gf - r.ga > 0 ? '+' : ''}${r.gf - r.ga}</td>
@@ -703,7 +704,7 @@ function teamRecord(n){ return standings().find(t => t.team === n) || { p:0, w:0
 function vTeams(){
   const names = S.cfg ? (S.cfg.order || Object.keys(S.cfg.teams)) : [];
   const st = standings();
-  let html = `<div class="sec-title"><h2>👥 فرق ${esc(siteLabel(S.site))}</h2>${can('manager') ? '<div class="row"><button class="btn sm" id="copy-t">📋 نسخ الفرق من رابط آخر</button><button class="btn teal sm" id="add-lu">⭐ فريق من لاعبين موجودين</button><button class="btn gold sm" id="add-t">➕ فريق جديد</button></div>' : ''}</div><div class="teams">`;
+  let html = `<div class="sec-title"><h2>👥 فرق ${esc(siteLabel(S.site))}</h2>${can('manager') ? '<div class="row"><button class="btn teal sm" id="add-lu">⭐ فريق من لاعبين موجودين</button><button class="btn gold sm" id="add-t">➕ فريق جديد</button></div>' : ''}</div><div class="teams">`;
   names.forEach((n, i) => {
     const r = teamRecord(n), rk = st.findIndex(t => t.team === n) + 1, t = teamInfo(n) || {};
     html += `<button class="team" data-team="${esc(n)}" style="--tc:${esc(t.color || '#24e7cf')}55;animation-delay:${i * .06}s"><span class="rk">#${rk}</span>${logo(n)}<div class="nm">${esc(n)}</div>
@@ -907,7 +908,7 @@ async function vAdmin(){
   const P = pts(), allPlayers = [];
   Object.entries(S.cfg.teams).forEach(([t, v]) => (v.players || []).forEach(p => allPlayers.push({ t, n:p.name })));
   const best = S.cfg.best || {};
-  let html = `<p class="note" style="margin-top:0">⚙️ أفضل لاعب والنقاط والخصوصية خاصة بهذا الرابط (${esc(siteLabel(S.site))} — ${esc((SITES.find(s => s.id === S.site) || {}).url || '')}). الرموز السرية واحدة لكل الروابط.</p><div class="card-box"><h4>👑 أفضل لاعب في الدوري</h4><p class="note">اتركه "تلقائي" ليُحسب من الأهداف والمميز والبطاقات، أو اختر لاعبًا بنفسك.</p>
+  let html = `<div class="card-box"><h4>👑 أفضل لاعب في الدوري</h4><p class="note">اتركه "تلقائي" ليُحسب من الأهداف والمميز والبطاقات، أو اختر لاعبًا بنفسك.</p>
     <div class="row"><select id="a-best" style="flex:1;min-width:200px"><option value="">تلقائي</option>${allPlayers.map(p => `<option value="${esc(p.t + '|' + p.n)}" ${best.name === p.n && best.team === p.t ? 'selected' : ''}>${esc(p.n)} — ${esc(p.t)}</option>`).join('')}</select>
     <input id="a-bnote" placeholder="سبب الاختيار (اختياري)" value="${esc(best.note || '')}" style="flex:1;min-width:180px"><button class="btn gold" id="a-bsave">حفظ</button></div></div>`;
   { const tv = S.cfg.tv || {}, sp = tv.sponsors || [];
@@ -2264,7 +2265,7 @@ function renderPush(){
 }
 const u8 = (s) => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
 async function togglePush(){
-  if (!S.site){ toast('اختر الرابط أولًا'); return; }
+  if (!S.site){ toast('افتح الدوري أولًا'); return; }
   const b = $('#push-btn'); b.disabled = true;
   try{
     const reg = await navigator.serviceWorker.register('/push-sw.js'); await navigator.serviceWorker.ready;
@@ -3439,7 +3440,7 @@ vAdmin = async function(){
   const load = async () => { let L = [];
     try{ L = (await api('admin?what=uaccs')).accounts || []; }catch(e){ $('#ua-list').textContent = 'تعذر التحميل: ' + e.message; return; }
     L.sort((a, b) => (a.st === 'wait' ? 0 : 1) - (b.st === 'wait' ? 0 : 1) || String(b.t).localeCompare(String(a.t)));
-    const w = L.filter(a => a.st === 'wait').length; $('#ua-n').textContent = w ? `— ${w} ينتظر موافقتك` : '';
+    const w = L.filter(a => a.st === 'wait').length; $('#ua-n').textContent = w ? `— ${w} ينتظر موافقتك` : ''; S.uWait = w; S.uWaitAt = Date.now(); adminBadge();
     $('#ua-list').innerHTML = L.length ? L.map(a => `<div><span>${a.kind === 'player' ? '⚽' : '👨‍👦'} <b>${esc(a.kind === 'player' ? a.player : a.name)}</b> — ${esc(a.kind === 'player' ? a.team : a.rel)} <small class="note">${esc(leagueLabel(a.site))} • <span dir="ltr">@${esc(a.user)}</span> • ${esc(new Date(a.t).toLocaleDateString(DLOC))} • ${ST[a.st] || a.st}</small></span>
       <span class="row">${a.st !== 'ok' ? `<button class="btn sm gold" data-ua="${esc(a.id)}" data-st="ok">✅ قبول</button>` : ''}${a.st === 'wait' ? `<button class="btn sm" data-ua="${esc(a.id)}" data-st="no">❌ رفض</button>` : ''}<button class="btn sm red" data-ua="${esc(a.id)}" data-st="del">🗑</button></span></div>`).join('') : 'لا توجد حسابات بعد.';
     $$('[data-ua]').forEach(b => b.onclick = async () => { const st = b.dataset.st; if (st === 'del' && !confirm('حذف هذا الحساب نهائيًا؟ صاحبه يقدر ينشئ حساب جديد بعدين.')) return;
@@ -3454,6 +3455,93 @@ requestAuction = function(){ if (!aucReqOpen()){ toast('⏰ ' + AUC_TIME, 5000);
 { const k = CMD.find(x => x.id === 'auc-req'); if (k){ const r0 = k.run; k.run = (c) => aucReqOpen() ? r0(c) : SAY('⏰ ' + AUC_TIME + '.'); } }
 // the staff can lock the lineup board and set the teams' lineups themselves
 const luStaff = () => !!game().luStaff;
+/* ================= 🛠️ تنبيه المباريات الفائتة + التحديث التلقائي + النسخ على السيرفر + شارة الحسابات ================= */
+// new accounts waiting for the admin: a number on the admin tab
+function adminBadge(){
+  const b = $('#tab-row [data-t="admin"]'); if (!b) return;
+  let n = b.querySelector('.ua-badge'); const w = can('admin') ? (S.uWait || 0) : 0;
+  if (!w){ if (n) n.remove(); return; }
+  if (!n){ n = document.createElement('span'); n.className = 'ua-badge'; n.style.cssText = 'display:inline-block;min-width:18px;padding:0 5px;margin-inline-start:6px;border-radius:9px;background:#e53935;color:#fff;font-size:.75em;line-height:18px;text-align:center'; b.appendChild(n); }
+  n.textContent = w; b.title = w + ' حساب ينتظر موافقتك';
+}
+async function loadWait(force){
+  if (!can('admin') || (!force && S.uWaitAt && Date.now() - S.uWaitAt < 60e3)) return adminBadge();
+  S.uWaitAt = Date.now();
+  try{ S.uWait = ((await api('admin?what=uaccs')).accounts || []).filter(a => a.st === 'wait').length; }catch(e){}
+  adminBadge();
+}
+const _renderTabsD = renderTabs;
+renderTabs = function(){ _renderTabsD(); loadWait(); };
+
+// matches whose time passed without a result: the staff see them with a quick postpone
+function missedBox(){
+  if (!can('manager') || !S.site || !['matches', 'admin'].includes(S.tab) || $('#miss-box')) return;
+  const L = missedFx(); if (!L.length) return;
+  const v = $('#view'); if (!v) return;
+  v.insertAdjacentHTML('afterbegin', `<div class="card-box" id="miss-box" style="border-color:#e0b13a;margin-bottom:12px"><h4>⚠️ مباريات فات موعدها بدون نتيجة (${L.length})</h4>
+    <p class="note" style="margin-top:0">إذا انلعبت سجّل نتيجتها من «➕ إضافة مباراة»، وإذا ما انلعبت أجّلها لموعد جديد.</p>
+    ${L.map(f => `<div class="row" style="justify-content:space-between;align-items:center;margin:6px 0"><span><b>${esc(fxName(f))}</b> <small class="note">— كانت ${esc(fxWhen(f))}</small></span><button class="btn sm gold" data-mv="${esc(f.id)}">📅 تأجيل</button></div>`).join('')}</div>`);
+  $$('[data-mv]').forEach(b => b.onclick = () => postponeFx(b.dataset.mv));
+}
+function postponeFx(id){
+  const f = S.fixtures.find(x => x.id === id); if (!f) return;
+  const old = new Date(f.date), nd = new Date(); nd.setDate(nd.getDate() + ((4 - nd.getDay() + 7) % 7 || 7));   // next Thursday
+  const p2 = (n) => String(n).padStart(2, '0'), hh = f.noTime ? '16:00' : `${p2(old.getHours())}:${p2(old.getMinutes())}`;
+  const sh = sheet2(`<h2 style="margin:0 0 6px">📅 تأجيل مباراة</h2><p class="note" style="margin-top:0">${esc(fxName(f))} — كانت ${esc(fxWhen(f))}</p>
+    <div class="grid2"><div class="fld"><label>اليوم الجديد</label><input type="date" id="pp-d" value="${nd.getFullYear()}-${p2(nd.getMonth() + 1)}-${p2(nd.getDate())}"></div><div class="fld"><label>الساعة</label><input type="time" id="pp-t" value="${hh}"></div></div>
+    <p class="note">مهام المجموعات تبقى مع المباراة.</p><div class="acts"><button class="btn gold" id="pp-ok">✅ تأجيل</button><button class="btn" data-close>إلغاء</button></div>`);
+  $('#pp-ok', sh).onclick = async () => {
+    const d = $('#pp-d', sh).value, t = $('#pp-t', sh).value || '16:00'; if (!d){ toast('اختر اليوم'); return; }
+    const when = new Date(`${d}T${t}:00+03:00`); if (!(when > new Date())){ toast('اختر موعد جاي مو فات'); return; }
+    const list = S.fixtures.map(x => x.id === id ? Object.assign({}, x, { date:when.toISOString(), noTime:false }) : x);
+    $('#pp-ok', sh).disabled = true;
+    try{ const j = await api('fixtures', { method:'PUT', body:{ fixtures:list } }); S.fixtures = j.fixtures; closeSheet2(); toast('✓ تم التأجيل إلى ' + fxWhen(S.fixtures.find(x => x.id === id) || { date:when.toISOString() })); render(); }
+    catch(e){ $('#pp-ok', sh).disabled = false; toast('تعذر الحفظ: ' + e.message); }
+  };
+}
+const _vMatchesD = vMatches;
+vMatches = function(){ const r = _vMatchesD.apply(this, arguments); missedBox(); return r; };
+
+// server copies (every week automatically) in the admin backup box
+const _vAdminD = vAdmin;
+vAdmin = async function(){
+  await _vAdminD(); missedBox();
+  if (!can('admin') || $('#snap-box') || !$('#bk')) return;
+  $('#bk').closest('.card-box').insertAdjacentHTML('beforeend', `<div id="snap-box" style="margin-top:12px"><h4 style="margin:0 0 4px">🗄️ نسخ محفوظة على السيرفر</h4>
+    <p class="note" style="margin-top:0">تنحفظ نسخة تلقائيًا كل أسبوع (آخر 8 نسخ): الفرق والأرصدة والمواعيد والمباريات وحسابات الأعضاء والفرق. قبل أي رجوع تنحفظ نسخة من الوضع الحالي، فتقدر تتراجع.</p>
+    <div class="row" style="margin-bottom:8px"><button class="btn sm teal" id="snap-now">➕ احفظ نسخة الحين</button></div><div id="snap-list" class="audit note">جاري التحميل...</div></div>`);
+  const load = async () => { let L = [];
+    try{ L = (await api('admin?what=snaps')).snaps || []; }catch(e){ $('#snap-list').textContent = 'تعذر التحميل: ' + e.message; return; }
+    $('#snap-list').innerHTML = L.length ? L.map(x => `<div><span>${new Date(x.at).toLocaleString(DLOC)} <small>(${esc(x.why)})</small> — ${x.matches} مباراة • ${x.fixtures} موعد • ${x.accounts} حساب</span><span><button class="btn sm" data-snap="${x.i}">↩ رجوع لها</button></span></div>`).join('') : 'لا توجد نسخ بعد — أول نسخة تنحفظ تلقائيًا خلال دقائق.';
+    $$('[data-snap]').forEach(b => b.onclick = async () => {
+      const x = L[+b.dataset.snap];
+      if (!(await confirmBox('رجوع لنسخة', `يرجع كل شيء مثل ما كان ${new Date(x.at).toLocaleString(DLOC)}: الفرق والأرصدة والمواعيد والمباريات والحسابات. الوضع الحالي ينحفظ قبلها كنسخة، فتقدر تتراجع. متابعة؟`, 'رجوع'))) return;
+      b.disabled = true;
+      try{ const j = await api('admin', { method:'POST', body:{ op:'snap-restore', index:x.i } }); toast(`✓ رجع الموقع لنسخة ${new Date(j.at).toLocaleString(DLOC)}`); setTimeout(() => location.reload(), 900); }
+      catch(e){ b.disabled = false; toast('تعذر: ' + e.message); }
+    });
+  };
+  $('#snap-now').onclick = async () => { try{ await api('admin', { method:'POST', body:{ op:'snap-now' } }); toast('✓ انحفظت نسخة'); load(); }catch(e){ toast(e.message); } };
+  load();
+};
+
+// a new version of the site was published: reload on return to the tab, or offer it
+const APP_V = '6a208e798c';
+let verSeen = false;
+async function checkVer(){
+  if (APP_V.startsWith('__')) return;   // not a built copy
+  let v = ''; try{ v = (await (await fetch('/version.txt?t=' + Date.now(), { cache:'no-store' })).text()).trim(); }catch(e){ return; }
+  if (!/^[0-9a-f]{6,16}$/.test(v) || v === APP_V) return;
+  const busy = $('.show') || ['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement || {}).tagName) || ($('#ai-panel') && $('#ai-panel').classList.contains('open'));
+  if (!busy && document.visibilityState === 'visible' && verSeen) { location.reload(); return; }
+  verSeen = true;
+  if ($('#ver-bar')) return;
+  document.body.insertAdjacentHTML('beforeend', '<button id="ver-bar" style="position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:9999;padding:10px 18px;border-radius:22px;border:0;background:#e0b13a;color:#1a1400;font:700 15px Tajawal,sans-serif;box-shadow:0 6px 20px #0006;cursor:pointer">🔄 فيه تحديث جديد للموقع — اضغط للتحديث</button>');
+  $('#ver-bar').onclick = () => location.reload();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVer(); });
+setInterval(checkVer, 3 * 60e3); setTimeout(checkVer, 15e3);
+
 /* ================= /حسابات الأعضاء ================= */
 })();
 

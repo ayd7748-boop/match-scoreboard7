@@ -1,13 +1,15 @@
 // GET  /api/admin?what=audit|backup|codes    admin
 // POST /api/admin {op:'code', role, code}    admin  (set/clear a role code)
 // POST /api/admin {op:'restore', data}       admin  (restore a backup)
+// GET  /api/admin?what=snaps|missed          admin  server copies (weekly) / matches that were missed
+// POST /api/admin {op:'snap-now'|'snap-restore', index}   admin  make a server copy / go back to one (the current state is saved first)
 // GET  /api/admin?what=uaccs                 admin  member accounts (students and others)
 // POST /api/admin {op:'uacc', id, st:'ok'|'no'|'del'}   admin  accept, reject or delete a member account
 const L = require('./_lib');
 module.exports = L.wrap(async (req, res) => {
   const b = L.body(req);
   const role = L.roleOf(req, b);
-  const teamOp = (req.method === 'GET' && req.query.what === 'taccs') || (req.method === 'POST' && ['tacc-add', 'tacc-del'].includes(b.op));
+  const teamOp = (req.method === 'GET' && ['taccs', 'missed'].includes(req.query.what)) || (req.method === 'POST' && ['tacc-add', 'tacc-del'].includes(b.op));
   if (!L.atLeast(role, teamOp ? 'manager' : 'admin')) return res.status(401).json({ error: teamOp ? 'need-code' : 'need-admin' });
   if (req.method === 'GET') {
     const what = req.query.what;
@@ -16,6 +18,8 @@ module.exports = L.wrap(async (req, res) => {
     if (what === 'taccs') return res.status(200).json({ accounts: (await L.teamAccounts()).filter((a) => !req.query.site || a.site === req.query.site).map(({ h, ...a }) => a) });
     if (what === 'uaccs') return res.status(200).json({ accounts: (await L.userAccounts()).map(({ h, ...a }) => a) });
     if (what === 'trash') return res.status(200).json({ trash: ((await L.redis(['LRANGE', 'trash', 0, 99])) || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean) });
+    if (what === 'snaps') return res.status(200).json({ snaps: ((await L.redis(['LRANGE', 'snaps', 0, 7])) || []).map((x, i) => { try { const d = JSON.parse(x); return { i, at: d.at, why: d.why || '', matches: Object.values(d.matches || {}).reduce((s, l) => s + l.length, 0), fixtures: (d.fixtures || []).length, accounts: ((d.hashes || {}).uacc || []).length / 2 }; } catch (e) { return null; } }).filter(Boolean) });
+    if (what === 'missed') return res.status(200).json({ missed: await L.missedFixtures(L.str(req.query.site, 40)) });
     if (what === 'backup') {
       const out = { v: 2, at: new Date().toISOString(), cfgs: {}, fixtures: await L.getJSON('fixtures', []), matches: {} };
       for (const s of L.SITES) out.cfgs[s] = await L.getCfg(s);
@@ -68,6 +72,16 @@ module.exports = L.wrap(async (req, res) => {
       for (const s of L.SITES) for (const m of ((d.matches || {})[s] || [])) { if (m && m.id) { await L.redis(['HSET', 'm:' + s, m.id, JSON.stringify(m)]); n++; } }
       await L.audit(role, 'restore', n + ' matches');
       return res.status(200).json({ ok: true, matches: n });
+    }
+    if (b.op === 'snap-now') { const d = await L.saveSnap('يدوية'); await L.audit(role, 'backup', 'server copy'); return res.status(200).json({ ok: true, at: d.at }); }
+    if (b.op === 'snap-restore') {
+      const list = (await L.redis(['LRANGE', 'snaps', 0, 7])) || [], x = list[Number(b.index)];
+      if (!x) return res.status(404).json({ error: 'not found' });
+      const d = JSON.parse(x);
+      await L.saveSnap('قبل الاسترجاع');   // the restore itself can be undone
+      const n = await L.restoreSnap(d);
+      await L.audit(role, 'restore', 'server copy of ' + d.at + ' (' + n + ' matches)');
+      return res.status(200).json({ ok: true, matches: n, at: d.at });
     }
     if (b.op === 'untrash') {
       const list = (await L.redis(['LRANGE', 'trash', 0, 99])) || [];
