@@ -47,6 +47,7 @@ module.exports = L.wrap(async (req, res) => {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method' });
   const x = b.lineup || {}, f = resolve(team, L.str(x.fixture, 30));
   if (f && now >= lockAt(f) && !L.atLeast(role, 'manager')) return res.status(409).json({ error: 'locked' });
+  if (!L.atLeast(role, 'manager') && ((await L.getCfg(site)).game || {}).luStaff) return res.status(409).json({ error: 'staff-lineup' });   // the staff set the lineups themselves
   const old = await L.getJSON(key, null);
   if (old && old.fixture && (!f || old.fixture !== f.id)) { const of = fixtures.find((y) => y.id === old.fixture); if (of && now >= lockAt(of) && !(await L.getJSON(`lux:${of.id}:${team}`, null))) await L.setJSON(`lux:${of.id}:${team}`, old); }
   const half = (h) => ({ form: L.str((h || {}).form, 12), slots: (Array.isArray((h || {}).slots) ? h.slots : []).slice(0, 8).map((v) => L.str(v, 60)),

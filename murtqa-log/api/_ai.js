@@ -22,7 +22,8 @@ const commandsFor = (role) => CMDS.all.concat(L.teamOf(role) ? CMDS.team : [], L
 
 // everything this person is allowed to see, already counted so the model does not have to count
 async function facts(site, role, max) {
-  const cfg = await L.getCfg(site), ms = (await L.finishedMatches(site)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const cfg = await L.getCfg(site), ms = (await L.finishedMatches(site)).sort((a, b) => String(a.date).localeCompare(String(b.date))), mem = await L.member(role);
+  if (!mem) L.publicCfg(cfg);   // visitors: no money, and short names below
   const staff = L.atLeast(role, 'manager'), me = L.teamOf(role), e = cfg.eco || {}, P = {}, T = {};
   const teams = Object.entries(cfg.teams || {}).filter(([, t]) => !t.custom);
   const home = {}; teams.forEach(([n, t]) => { T[n] = { لعب: 0, فاز: 0, تعادل: 0, خسر: 0, له: 0, عليه: 0 }; (t.players || []).forEach((p) => { home[p.name] = n; }); });
@@ -60,6 +61,7 @@ async function facts(site, role, max) {
     ...(staff ? [sec('مهام المجموعات', Object.entries(cfg.duties || {}).sort().slice(-4).map(([d, m]) => `${d}: ${Object.entries(m).map(([t, x]) => t + ' ' + x).join('، ')}`))] : []),
   ].join('\n');
   let last = 12, txt = build(last); while (txt.length > max && last > 2) txt = build(last -= 2);
+  if (!mem) txt = (await L.nameMap()).text(txt);
   return txt.slice(0, max * 1.3);
 }
 

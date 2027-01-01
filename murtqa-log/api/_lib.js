@@ -215,7 +215,10 @@ function wrap(fn) {
   return async (req, res) => {
     if (cors(req, res)) return;
     res.setHeader('Cache-Control', 'no-store');
-    try { await fn(req, res); }
+    try {
+      if (!(await member(roleOf(req, body(req))))) { const M = await nameMap(), send = res.json.bind(res); res.json = (o) => send(o && typeof o === 'object' && !res.ownName ? M.short(o) : o); }   // visitors: short names everywhere
+      await fn(req, res);
+    }
     catch (e) { res.status(e.code || 500).json({ error: String(e.message || e) }); }
   };
 }
@@ -378,4 +381,51 @@ async function notifyKey(hash, payload) {
   } catch (e) { return 0; }
 }
 
-module.exports = { notifyTeams, notifyStaff, aucParties, tick, teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, sellCut, adjAmount, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
+/* ---------- member accounts: students and others sign up, the admin accepts them ---------- */
+const userOf = (role) => (typeof role === 'string' && role.startsWith('user|') ? role.slice(5) : null);
+async function userAcc(id) { if (!id) return null; const v = await redis(['HGET', 'uacc', id]); try { return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+async function userAccounts() { const flat = (await redis(['HGETALL', 'uacc'])) || [], out = []; for (let i = 1; i < flat.length; i += 2) { try { out.push(JSON.parse(flat[i])); } catch (e) {} } return out.sort((a, b) => String(b.t).localeCompare(String(a.t))); }
+const passHash = (id, pass) => crypto.scryptSync(String(pass), 'murtqa-user|' + id, 32).toString('hex');
+// staff, team accounts and accepted member accounts see everything meant for members
+async function member(role) { if (atLeast(role, 'operator') || teamOf(role)) return true; const a = await userAcc(userOf(role)); return !!(a && a.st === 'ok'); }
+
+/* ---------- visitors see a short name (first name, longer only when two players share it) ---------- */
+let NM = null;
+async function nameMap() {
+  if (NM && Date.now() - NM.at < 60e3) return NM;
+  const all = new Set(), add = (n) => { n = String(n || '').trim(); if (/\s/.test(n)) all.add(n); };
+  for (const s of SITES) {
+    const c = (await getJSON('cfg:' + s, null)) || {};
+    Object.values(c.teams || {}).forEach((t) => (t.players || []).forEach((p) => add(p.name)));
+    (c.free || []).forEach((p) => add(p.name)); (c.transfers || []).forEach((t) => add(t.player)); (c.auctions || []).forEach((a) => add(a.player));
+    const flat = (await redis(['HGETALL', 'm:' + s])) || [];
+    for (let i = 1; i < flat.length; i += 2) { try { (JSON.parse(flat[i]).events || []).forEach((e) => { add(e.player); add(e.og); }); } catch (e) {} }
+  }
+  const list = [...all], W = list.map((n) => n.split(/\s+/)), toS = {}, toF = {};
+  list.forEach((n, i) => { const w = W[i]; let k = 1; while (k < w.length && W.some((v, j) => j !== i && v.slice(0, k).join(' ') === w.slice(0, k).join(' '))) k++; const sh = w.slice(0, k).join(' '); if (sh !== n) { toS[n] = sh; toF[sh] = n; } });
+  const keys = Object.keys(toS).sort((a, b) => b.length - a.length);
+  const RE = keys.length ? new RegExp(keys.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g') : null;
+  const txt = (v) => (typeof v === 'string' && RE && v.length > 3 ? v.replace(RE, (m) => toS[m] || m) : v);
+  const walk = (o) => (Array.isArray(o) ? o.map(walk) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [txt(k), walk(v)])) : txt(o));
+  NM = { at: Date.now(), short: walk, text: txt, full: (v) => toF[String(v || '').trim()] || v };
+  return NM;
+}
+// a device that read the short names (the match sites read the roster without logging in) sends them back: store the full name
+async function fullNames(m) {
+  const M = await nameMap();
+  (m.events || []).forEach((e) => { if (e.player) e.player = M.full(e.player); if (e.og) e.og = M.full(e.og); });
+  if (m.present) ['t1', 't2'].forEach((k) => { m.present[k] = (m.present[k] || []).map(M.full); });
+  return m;
+}
+// what visitors may not see: money (balances, transfers, auctions, prices)
+function publicCfg(cfg) {
+  cfg.eco = Object.assign({}, cfg.eco, { on: false }); delete cfg.balances; delete cfg.fund;
+  cfg.transfers = []; cfg.adj = []; cfg.auctions = [];
+  Object.values(cfg.teams || {}).forEach((t) => (t.players || []).forEach((p) => { delete p.price; delete p.from; }));
+  (cfg.free || []).forEach((p) => { delete p.price; });
+  return cfg;
+}
+// auction requests: Tuesday 9 pm to midnight, Riyadh time
+const aucReqOpen = (d) => { const r = new Date((d || Date.now()) + 3 * 3600e3); return r.getUTCDay() === 2 && r.getUTCHours() >= 21; };
+
+module.exports = { userOf, userAcc, userAccounts, passHash, member, nameMap, fullNames, publicCfg, aucReqOpen, notifyTeams, notifyStaff, aucParties, tick, teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, sellCut, adjAmount, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };

@@ -15,7 +15,7 @@ module.exports = L.wrap(async (req, res) => {
   }
   if (req.method === 'POST') {
     if (!v || !(Date.parse(v.until) > Date.now())) return res.status(409).json({ error: 'closed' });
-    const player = L.str(b.player, 60).trim();
+    const player = (await L.nameMap()).full(L.str(b.player, 60).trim());
     const ok = [v.t1, v.t2].some((t) => ((cfg.teams[t] || {}).players || []).some((p) => p.name === player));
     if (!player || !ok) return res.status(400).json({ error: 'player' });
     const dev = L.str(b.dev, 40).replace(/[^a-z0-9]/gi, '');

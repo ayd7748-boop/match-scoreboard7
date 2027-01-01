@@ -12,11 +12,12 @@ module.exports = L.wrap(async (req, res) => {
     const fixtures = (await L.getJSON('fixtures', [])).filter(f => f && f.id).map(f => Object.assign(f, { tournament: L.renameLeague(f.tournament) }));
     if (!L.atLeast(role, 'manager')) { delete cfg.duties; fixtures.forEach(f => { f.note = String(f.note || '').replace(/\s*(?:•\s*)?المهام:.*$/, '').trim(); }); }   // group duties are for the staff only
     if (!L.atLeast(role, 'manager')) { const me = L.teamOf(role); cfg.auctions = me && me.site === site ? (cfg.auctions || []).filter((a) => !a.by || a.by === me.team || a.from === me.team) : []; }
+    const mem = await L.member(role); if (!mem) L.publicCfg(cfg);   // money is for members only
     if (!cfg.showPhotos && !L.atLeast(role, 'manager')) {
       for (const t of Object.values(cfg.teams)) (t.players || []).forEach(p => { delete p.photo; });
       (cfg.free || []).forEach(p => { delete p.photo; });
     }
-    return res.status(200).json({ cfg, fixtures, role: role || null });
+    return res.status(200).json({ cfg, fixtures, role: role || null, member: mem });
   }
   if (req.method === 'PUT') {
     if (!L.atLeast(role, 'manager')) return res.status(401).json({ error: 'need-code' });
@@ -67,10 +68,11 @@ module.exports = L.wrap(async (req, res) => {
     delete next.suspended; delete next.cardWarn; delete next.balances;
     if (L.atLeast(role, 'admin')) {
       if (n.eco) { const e = n.eco, o = { on: !!e.on }; for (const k of ['start', 'win', 'draw', 'loss', 'yellow', 'red', 'blue', 'goal', 'clean', 'duty']) o[k] = L.num(e[k], 1e9); next.eco = o; }
-      if (n.game) next.game = { half: Math.max(1, L.num(n.game.half, 90)), cards: !!n.game.cards, blue: !!n.game.blue, var: !!n.game.var, pens: !!n.game.pens, suspY: L.num(n.game.suspY, 9), suspR: L.num(n.game.suspR, 9) };
+      if (n.game) next.game = { half: Math.max(1, L.num(n.game.half, 90)), cards: !!n.game.cards, blue: !!n.game.blue, var: !!n.game.var, pens: !!n.game.pens, suspY: L.num(n.game.suspY, 9), suspR: L.num(n.game.suspR, 9), luStaff: !!n.game.luStaff };
       if (n.points) next.points = { w: L.num(n.points.w, 10), d: L.num(n.points.d, 10), l: L.num(n.points.l, 10) };
       if (typeof n.showPhotos === 'boolean') next.showPhotos = n.showPhotos;
     }
+    else if (n.game && typeof n.game.luStaff === 'boolean') next.game = Object.assign({}, cur.game, { luStaff: n.game.luStaff });   // the league management may lock the lineup board
     await L.setJSON('cfg:' + b.site, next);
     try {   // tell the two teams when management opens / awards their auction
       const was = new Map((cur.auctions || []).map((a) => [a.id, a])), url = '/#' + b.site + '/transfers', fmt = (n) => Math.round(+n || 0).toLocaleString('en-US');

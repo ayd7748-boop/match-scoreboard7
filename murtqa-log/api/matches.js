@@ -29,7 +29,7 @@ module.exports = L.wrap(async (req, res) => {
     const admin = req.method === 'PUT';
     if (!L.atLeast(role, admin ? 'manager' : 'operator')) return res.status(401).json({ error: 'need-code' });
     if (!L.SITES.includes(b.site) || !b.match) return res.status(400).json({ error: 'bad request' });
-    const m = L.cleanMatch(b.match);
+    const m = await L.fullNames(L.cleanMatch(b.match));
     if (!m.id) m.id = 'a' + Date.now();
     const key = 'm:' + b.site;
     if (!admin && (await L.redis(['SISMEMBER', 'del:' + b.site, m.id]))) return res.status(200).json({ ok: true, deleted: true });

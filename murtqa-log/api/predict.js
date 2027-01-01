@@ -1,11 +1,13 @@
 // Audience score predictions
-// GET  /api/predict?site=&dev=        open fixtures (+ how people predicted), my predictions, leaderboard
-// POST /api/predict {site, fixture, dev, name, s1, s2}   until kick-off
+// GET  /api/predict?site=               members only: open fixtures (+ how people predicted), my predictions, leaderboard
+// POST /api/predict {site, fixture, s1, s2}   an accepted member account: one prediction per match (can be changed until kick-off)
 const L = require('./_lib');
 module.exports = L.wrap(async (req, res) => {
   const b = L.body(req), q = req.method === 'GET' ? req.query : b;
   const site = L.str(q.site, 40); if (!L.SITES.includes(site)) return res.status(400).json({ error: 'site' });
-  const dev = L.str(q.dev, 40).replace(/[^a-z0-9]/gi, '');
+  const role = L.roleOf(req, b), uid = L.userOf(role), acc = uid ? await L.userAcc(uid) : null;
+  if (!(await L.member(role))) return res.status(401).json({ error: 'need-member' });
+  const dev = acc && acc.st === 'ok' ? 'u:' + acc.id : '-';   // the key of this person's predictions
   const fx = (await L.getJSON('fixtures', [])).filter((f) => f && f.id && (!f.site || f.site === site));
   const flat = (await L.redis(['HGETALL', 'm:' + site])) || [], ms = [];
   for (let i = 1; i < flat.length; i += 2) { try { ms.push(JSON.parse(flat[i])); } catch (e) {} }
@@ -15,9 +17,8 @@ module.exports = L.wrap(async (req, res) => {
   if (req.method === 'POST') {
     const f = fx.find((x) => x.id === L.str(b.fixture, 30));
     if (!f || !open(f)) return res.status(409).json({ error: 'closed' });
-    const name = L.str(b.name, 30).trim(), s1 = L.num(b.s1, 30), s2 = L.num(b.s2, 30);
-    if (dev.length < 8) return res.status(400).json({ error: 'device' });
-    if (name.length < 2) return res.status(400).json({ error: 'name' });
+    if (dev === '-') return res.status(401).json({ error: 'need-account' });
+    const name = acc.kind === 'player' ? acc.player : acc.name, s1 = L.num(b.s1, 30), s2 = L.num(b.s2, 30);
     if (!(await L.rateLimit(req, 'pred', 40, 86400))) return res.status(429).json({ error: 'too-many' });
     await L.redis(['HSET', `pred:${site}:${f.id}`, dev, JSON.stringify({ name, s1, s2, t: new Date().toISOString() })]);
     await L.redis(['SADD', 'predf:' + site, f.id]);

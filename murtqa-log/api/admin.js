@@ -1,6 +1,8 @@
 // GET  /api/admin?what=audit|backup|codes    admin
 // POST /api/admin {op:'code', role, code}    admin  (set/clear a role code)
 // POST /api/admin {op:'restore', data}       admin  (restore a backup)
+// GET  /api/admin?what=uaccs                 admin  member accounts (students and others)
+// POST /api/admin {op:'uacc', id, st:'ok'|'no'|'del'}   admin  accept, reject or delete a member account
 const L = require('./_lib');
 module.exports = L.wrap(async (req, res) => {
   const b = L.body(req);
@@ -12,6 +14,7 @@ module.exports = L.wrap(async (req, res) => {
     if (what === 'audit') return res.status(200).json({ audit: ((await L.redis(['LRANGE', 'audit', 0, 199])) || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean) });
     if (what === 'codes') { const c = await L.allCodes(); return res.status(200).json({ set: { admin: !!c.admin, manager: !!c.manager, operator: !!c.operator }, master: !!process.env.DELETE_PIN }); }
     if (what === 'taccs') return res.status(200).json({ accounts: (await L.teamAccounts()).filter((a) => !req.query.site || a.site === req.query.site).map(({ h, ...a }) => a) });
+    if (what === 'uaccs') return res.status(200).json({ accounts: (await L.userAccounts()).map(({ h, ...a }) => a) });
     if (what === 'trash') return res.status(200).json({ trash: ((await L.redis(['LRANGE', 'trash', 0, 99])) || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean) });
     if (what === 'backup') {
       const out = { v: 2, at: new Date().toISOString(), cfgs: {}, fixtures: await L.getJSON('fixtures', []), matches: {} };
@@ -44,6 +47,16 @@ module.exports = L.wrap(async (req, res) => {
     if (b.op === 'tacc-del') {
       await L.redis(['HDEL', 'tacc', L.str(b.id, 40)]);
       await L.audit(role, 'team-account', 'delete ' + L.str(b.id, 40));
+      return res.status(200).json({ ok: true });
+    }
+    if (b.op === 'uacc') {
+      const a = await L.userAcc(L.str(b.id, 40)); if (!a) return res.status(404).json({ error: 'not found' });
+      const who = a.kind === 'player' ? a.player : a.name;
+      if (b.st === 'del') { await L.redis(['HDEL', 'uacc', a.id]); await L.redis(['HDEL', 'uname', a.user]); await L.audit(role, 'member-account', 'delete ' + who); return res.status(200).json({ ok: true }); }
+      if (!['ok', 'no'].includes(b.st)) return res.status(400).json({ error: 'st' });
+      a.st = b.st; a.at = new Date().toISOString();
+      await L.redis(['HSET', 'uacc', a.id, JSON.stringify(a)]);
+      await L.audit(role, 'member-account', (b.st === 'ok' ? 'accept ' : 'reject ') + who);
       return res.status(200).json({ ok: true });
     }
     if (b.op === 'restore') {

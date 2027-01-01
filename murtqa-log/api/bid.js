@@ -1,6 +1,6 @@
 // Team accounts and auctions
 // POST /api/bid {site, auction, amount}                 bid (only the requesting team and the player's team; until the deadline)
-// POST /api/bid {site, op:'request', player, from}      ask management to open an auction on a player of another team
+// POST /api/bid {site, op:'request', player, from}      ask management to open an auction on a player of another team (Tuesday 9 pm - midnight, Riyadh)
 // POST /api/bid {site, op:'cancel', auction}            withdraw your own pending request
 const L = require('./_lib');
 module.exports = L.wrap(async (req, res) => {
@@ -17,6 +17,7 @@ module.exports = L.wrap(async (req, res) => {
   const save = async (what) => { cfg.auctions = cfg.auctions.slice(-100); await L.setJSON('cfg:' + site, cfg); await L.audit('team|' + me.team, what, site); return res.status(200).json({ ok: true, auctions: mine() }); };
 
   if (b.op === 'request') {
+    if (!L.aucReqOpen()) return res.status(409).json({ error: 'req-time' });   // requests: Tuesday 9 pm to midnight only
     const player = L.str(b.player, 60).trim(), from = L.str(b.from, 40);
     const t = (cfg.teams || {})[from];
     if (!player || !from || from === me.team || !t || !(t.players || []).some((p) => p.name === player)) return res.status(400).json({ error: 'player' });
