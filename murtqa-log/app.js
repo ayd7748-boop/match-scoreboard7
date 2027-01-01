@@ -988,7 +988,7 @@ async function vAdmin(){
     $$('[data-ut]').forEach(b => b.onclick = async () => { try{ await api('admin', { method:'POST', body:{ op:'untrash', index:+b.dataset.ut } }); toast('✓ تم الاسترجاع'); load(); }catch(e){ toast(e.message); } });
     const a = await api('admin?what=audit');
     const AN = { login:'دخول', 'edit-match':'تعديل مباراة', 'add-match':'إضافة مباراة', 'delete-match':'حذف مباراة', 'edit-config':'تعديل الفرق/الإعدادات', 'edit-fixtures':'تعديل المواعيد', 'set-code':'تغيير رمز', backup:'نسخة احتياطية', restore:'استرجاع', 'restore-match':'استرجاع مباراة' };
-    $('#audit').innerHTML = a.audit.length ? a.audit.map(x => `<div><span>${esc(ROLE_NAME[x.role] || x.role)} — ${esc(AN[x.action] || x.action)} <small>${esc(x.detail)}</small></span><span>${new Date(x.t).toLocaleString(DLOC)}</span></div>`).join('') : 'لا يوجد نشاط بعد';
+    $('#audit').innerHTML = a.audit.length ? a.audit.map(x => { const r = auditLine(x); return `<div><span>${r.who} — <b>${esc(r.what)}</b>${r.detail ? ` <small>${esc(r.detail)}</small>` : ''}</span><span title="${esc(new Date(x.t).toLocaleString(DLOC))}">${esc(agoTxt(x.t))}</span></div>`; }).join('') : 'لا يوجد نشاط بعد';
   }catch(e){}
 }
 
@@ -3365,7 +3365,7 @@ function immDraw(){
 addEventListener('scroll', () => { if ($('#imm')) requestAnimationFrame(immDraw); }, { passive:true });
 
 (async () => {
-  try{ const j = await api('matches'); S.counts = j.counts || {}; renderSites(); }catch(e){}
+  if (!$('#sites')) {} else try{ const j = await api('matches'); S.counts = j.counts || {}; renderSites(); }catch(e){}   // one league now: no cards, no counts request
   await loadCfg();
   const h = decodeURIComponent(location.hash.slice(1)).split('/');
   if (FIXED){
@@ -3391,6 +3391,7 @@ addEventListener('scroll', () => { if ($('#imm')) requestAnimationFrame(immDraw)
     if (h[1] === 'player' && h[3]) openPlayer(h[3], h[2]);
     if (h[1] === 'vote') openVote();
     if (h[1] === 'team' && h[2]) openTeam(h[2]);
+    if (h[1] === 'designs' && h[2] && can('manager') && TPL.some(t => t[0] === h[2])){ S.tpl = h[2]; render(); }   // link from the "results design ready" notification
   }
 })();
 setInterval(() => { if (document.hidden || $('#ov').classList.contains('show') || $('#ov2').classList.contains('show') || ['designs','admin'].includes(S.tab) || ($('#ai-panel') && $('#ai-panel').classList.contains('open')) || ($('#ov3') && $('#ov3').classList.contains('show')) || (document.activeElement && document.activeElement.matches('#view input'))) return; if (S.site) load(); }, 20000);
@@ -3526,7 +3527,7 @@ vAdmin = async function(){
 };
 
 // a new version of the site was published: reload on return to the tab, or offer it
-const APP_V = 'ae5fb43dae';
+const APP_V = 'f8fa3ca269';
 let verSeen = false;
 async function checkVer(){
   if (APP_V.startsWith('__')) return;   // not a built copy
@@ -3644,6 +3645,50 @@ openPlayer = function(name, team){
   row.insertAdjacentHTML('afterbegin', `<button class="btn teal" id="pl-card">🖼️ بطاقة اللاعب</button>${pushOK() && S.site ? `<button class="btn" id="pl-fol">${follows().includes(S.site + '|' + name) ? '🔔 متابَع — إيقاف' : '🔔 تابع اللاعب'}</button>` : ''}`);
   $('#pl-card').onclick = (e) => playerCard(name, team, e.currentTarget);
   const f = $('#pl-fol'); if (f) f.onclick = () => toggleFollow(name, f);
+};
+
+/* ================= 🩺 فحص النظام + سجل النشاط بلغة مفهومة ================= */
+function agoTxt(t){
+  const s = Math.max(0, (Date.now() - new Date(t).getTime()) / 1000);
+  const ar = (n, one, two, few) => n === 1 ? one : n === 2 ? two : n <= 10 ? n + ' ' + few : n + ' ' + one;
+  if (s < 60) return 'الحين'; if (s < 3600) return 'قبل ' + ar(Math.round(s / 60), 'دقيقة', 'دقيقتين', 'دقائق'); if (s < 86400) return 'قبل ' + ar(Math.round(s / 3600), 'ساعة', 'ساعتين', 'ساعات');
+  if (s < 7 * 86400) return 'قبل ' + ar(Math.round(s / 86400), 'يوم', 'يومين', 'أيام'); return new Date(t).toLocaleDateString(DLOC, { day:'numeric', month:'long' });
+}
+const AUD_ACT = { login:'دخل', 'edit-match':'عدّل مباراة', 'add-match':'أضاف مباراة', 'delete-match':'حذف مباراة', 'edit-config':'عدّل', 'edit-fixtures':'عدّل المواعيد', 'set-code':'غيّر رمز دخول', backup:'نسخة احتياطية', restore:'رجّع نسخة', 'restore-match':'استرجع مباراة محذوفة', signup:'طلب حساب جديد', 'member-account':'حسابات الأعضاء', 'team-account':'حسابات الفرق', 'season-end':'أنهى الموسم' };
+const AUD_TX = [
+  [/^teams\/players$/, 'الفرق واللاعبين'], [/^balance settings$/, 'نظام الأرصدة'], [/^tv screen settings$/, 'إعدادات الشاشة'], [/^close vote$/, 'أغلق التصويت'], [/^best player$/, 'أفضل لاعب'],
+  [/^points$/, 'نظام النقاط'], [/^photos visibility$/, 'إظهار الصور'], [/^players without team$/, 'اللاعبين بدون فريق'], [/^player prices$/, 'أسعار اللاعبين'],
+  [/^match settings: (\d+) min$/, 'إعدادات المباراة (الشوط $1 دقيقة)'], [/^add player (.+)$/, 'أضاف اللاعب $1'], [/^cancel transfer (.+)$/, 'ألغى انتقال $1'], [/^transfer (.+): (.+) > (.+)$/, 'انتقال $1 من $2 إلى $3'],
+  [/^approve auction (.+)$/, 'اعتمد مزاد $1'], [/^reject auction request$/, 'رفض طلب مزاد'], [/^cancel auction$/, 'ألغى مزاد'], [/^delete balance edit (.+)$/, 'حذف تعديل رصيد $1'], [/^delete keep (.+)$/, 'حذف احتفاظ $1'],
+  [/^photos (.+): (\d+)$/, 'صور $1 ($2)'], [/^best from vote(.*)$/, 'رجل المباراة من تصويت الجمهور$1'], [/^copy teams from .*$/, 'نسخ الفرق'], [/^custom lineup (.*)$/, 'تشكيلة مخصصة $1'],
+  [/^(\d+) fixtures$/, '$1 موعد'], [/^team account$/, 'بحساب الفريق'], [/^from match-scoreboard\d+$|^log site$/, ''], [/^accept (.+)$/, 'وافق على $1'], [/^reject (.+)$/, 'رفض $1'], [/^delete (.+)$/, 'حذف $1'],
+  [/^temporary password (.+)$/, 'كلمة مؤقتة لـ $1'], [/^add (.+)$/, 'أضاف حساب لفريق $1'], [/^server copy of (\S+) \((\d+) matches\)$/, 'نسخة على السيرفر ($2 مباراة)'], [/^server copy$/, 'نسخة على السيرفر'], [/^(\d+) matches$/, '$1 مباراة'],
+  [/^manager( \(cleared\))?$/, 'إدارة الدوري'], [/^operator( \(cleared\))?$/, 'مشغّل المباريات'], [/^admin( \(cleared\))?$/, 'مسؤول النظام الإضافي'], [/^(.+) → (.+) \(champion (.+)\)$/, 'موسم $1 ← $2 (البطل $3)'],
+];
+function auditLine(x){
+  const role = String(x.role || ''), parts = role.split('|');
+  const who = role.startsWith('team|') ? '🛡️ فريق ' + esc(parts[2] || '') : role.startsWith('user|') ? '👤 عضو' : role === 'auto' ? '⚙️ النظام' : role === 'visitor' ? '👥 زائر' : '👤 ' + esc(ROLE_NAME[role] || role);
+  let act = String(x.action || ''), detail = String(x.detail || '').replace(/^match-scoreboard\d+:\s*/, '').replace(/^match-scoreboard\d+$/, '');
+  let m;
+  if ((m = /^bid (.+) (\d+)$/.exec(act))) return { who, what:'زاود على ' + m[1], detail: Number(m[2]).toLocaleString('en-US') };
+  if ((m = /^auction-auto (.+)$/.exec(act))) return { who, what:'انتهى مزاد ' + m[1] + ' تلقائيًا', detail:'' };
+  for (const [re, to] of AUD_TX) if (re.test(detail)) { detail = detail.replace(re, to); break; }
+  if (/(cleared)/.test(String(x.detail)) && act === 'set-code') act = 'ألغى رمز دخول';
+  return { who, what: AUD_ACT[act] || act, detail };
+}
+// system check
+const _vAdminH = vAdmin;
+vAdmin = async function(){
+  await _vAdminH();
+  const view = $('#view'); if (!view || S.tab !== 'admin' || !can('admin') || $('#hc-box')) return;
+  view.insertAdjacentHTML('afterbegin', `<div class="card-box" id="hc-box"><h4>🩺 فحص النظام</h4><p class="note" style="margin-top:0">يفحص التنبيهات والنسخ والمساعد والرموز والحسابات والبيانات، ويقولك وش يحتاج انتباه.</p><div class="row"><button class="btn teal" id="hc-go">🩺 افحص الحين</button></div><div id="hc-out" style="margin-top:8px"></div></div>`);
+  $('#hc-go').onclick = async () => {
+    const b = $('#hc-go'); b.disabled = true; $('#hc-out').innerHTML = '<p class="note">جاري الفحص...</p>';
+    try{ const L = (await api('admin?what=health&site=' + encodeURIComponent(S.site))).checks || [], bad = L.filter(c => !c.ok).length;
+      $('#hc-out').innerHTML = `<p style="margin:4px 0 8px;font-weight:800">${bad ? `⚠️ ${bad} ${bad > 2 ? 'أشياء تحتاج' : 'شيء يحتاج'} انتباه` : '✅ كل شيء سليم'}</p><div class="raw">` + L.sort((a, c) => (a.ok ? 1 : 0) - (c.ok ? 1 : 0)).map(c => `<div><span>${c.ok ? '✅' : '⚠️'} <b>${esc(c.t)}</b></span><span style="text-align:left;max-width:65%">${esc(c.d)}</span></div>`).join('') + '</div>'; }
+    catch(e){ $('#hc-out').innerHTML = '<p class="note">تعذر الفحص: ' + esc(e.message) + '</p>'; }
+    finally{ b.disabled = false; }
+  };
 };
 
 /* ================= /حسابات الأعضاء ================= */

@@ -397,6 +397,16 @@ async function reminders(site, cfg, now, r) {
       else await notifyTeams(site, playing, { title: '🧩 نزّل تشكيلة فريقك', body: 'عندكم مباراة اليوم — نزّل التشكيلة قبل ما تنقفل', url: '/#' + site + '/lineup', tag: 'lu-day' });
     }
   }
+  // a match day is over: the results to everyone, and the staff get the results design ready to post
+  const day = rDay(now), todays = (await getJSON('fixtures', [])).filter((f) => f && (!f.site || f.site === site) && rDay(Date.parse(f.date)) === day);
+  if (todays.length) {
+    const ms = await finishedMatches(site), res = todays.sort((a, b) => String(a.date).localeCompare(String(b.date))).map((f) => ms.find((m) => m.fixture === f.id || (rDay(Date.parse(m.date)) === day && [m.t1, m.t2].includes(f.t1) && [m.t1, m.t2].includes(f.t2))));
+    if (res.every(Boolean) && await once(`round:${site}:${day}`, 3)) {
+      const body = res.map((m) => `${m.t1} ${m.s1}-${m.s2} ${m.t2}`).join(' • ');
+      await notify(site, { title: '🏁 نتائج الجولة', body, url: '/#' + site + '/matches', tag: 'round-' + day });
+      await notifyStaff(site, { title: '🎨 تصميم نتائج الجولة جاهز', body: 'افتحه وانشره — ' + body, url: '/#' + site + '/designs/results', tag: 'round-d-' + day });
+    }
+  }
   for (const f of await missedFixtures(site, now))
     if (await once(`missed:${f.id}:${f.date}`, 70)) await notifyStaff(site, { title: '⚠️ مباراة فات موعدها', body: `${f.t1} × ${f.t2} ما انسجلت لها نتيجة — أجّلها أو سجّل نتيجتها`, url: '/#' + site + '/admin' });
 }
@@ -442,6 +452,35 @@ async function endSeason(site, name) {
   for (const k of ['m:', 'predf:', 'live:', 'del:']) await redis(['DEL', k + site]);
   await setJSON('fixtures', fx.filter((f) => !mine(f) || Date.parse(f.date) > now));
   return { champion, name: old, matches: all.length, next: next.seasonName };
+}
+// system check for the admin: each line is ok / warn with a short explanation
+async function health(site) {
+  const out = [], add = (ok, t, d) => out.push({ ok, t, d: d || '' });
+  const cfg = await getCfg(site), teams = cfg.order || Object.keys(cfg.teams || {});
+  try { await redis(['SET', 'health:ping', '1', 'EX', '60']); add(true, 'قاعدة البيانات', 'شغالة'); } catch (e) { add(false, 'قاعدة البيانات', 'ما ترد: ' + e.message); }
+  try { await vapid(); const s = await pushStats(site), none = teams.filter((t) => !s.teams[t]);
+    add(s.all > 0, 'التنبيهات', s.all ? `${s.all} جهاز مفعّل` : 'ولا جهاز مفعّل — التذكيرات ما توصل لأحد');
+    add(s.staff > 0, 'تنبيهات الإدارة', s.staff ? `${s.staff} جهاز` : 'ولا جهاز إداري — تنبيهات المباريات الفائتة والطلبات ما توصلكم');
+    if (cfg.eco && cfg.eco.on) add(!none.length, 'تنبيهات الفرق', none.length ? 'بدون تنبيهات: ' + none.join('، ') : 'كل الفرق عندها جهاز على الأقل');
+  } catch (e) { add(false, 'التنبيهات', 'مفاتيح التنبيهات فيها مشكلة: ' + e.message); }
+  const snap = ((await redis(['LRANGE', 'snaps', 0, 0])) || [])[0]; let at = 0; try { at = Date.parse(JSON.parse(snap).at); } catch (e) {}
+  add(at && Date.now() - at < 8 * 864e5, 'النسخ الاحتياطية', at ? 'آخر نسخة قبل ' + Math.max(0, Math.round((Date.now() - at) / 864e5)) + ' يوم' : 'ما فيه نسخة محفوظة');
+  const paid = !!String(process.env.ANTHROPIC_API_KEY || '').trim(), free = !!String(process.env.GROQ_API_KEY || '').trim();
+  add(paid || free, 'المساعد الذكي', paid ? 'شغال (Claude)' : free ? 'شغال (المجاني)' : 'ما فيه مفتاح — يرد بالردود الجاهزة فقط');
+  const c = await allCodes(); add(!!(c.manager && c.operator), 'رموز الدخول', c.manager && c.operator ? 'رمز الإدارة ورمز المشغّل مضبوطة' : 'ناقص: ' + [!c.manager && 'رمز إدارة الدوري', !c.operator && 'رمز مشغّل المباريات'].filter(Boolean).join(' و'));
+  const acc = (await teamAccounts()).filter((a) => a.site === site), noAcc = teams.filter((t) => !acc.some((a) => a.team === t));
+  if (cfg.eco && cfg.eco.on) add(!noAcc.length, 'حسابات الفرق', noAcc.length ? 'بدون حساب: ' + noAcc.join('، ') : 'كل فريق له حساب');
+  const wait = (await userAccounts()).filter((a) => a.st === 'wait').length; add(!wait, 'طلبات الحسابات', wait ? `${wait} ينتظر موافقتك` : 'ما فيه طلبات معلّقة');
+  const missed = await missedFixtures(site); add(!missed.length, 'المباريات الفائتة', missed.length ? missed.map((f) => `${f.t1} × ${f.t2} (${rDay(Date.parse(f.date))})`).join('، ') : 'كل المباريات اللي فات موعدها لها نتيجة');
+  const fx = (await getJSON('fixtures', [])).filter((f) => f && (!f.site || f.site === site)), up = fx.filter((f) => Date.parse(f.date) > Date.now());
+  add(up.length > 0, 'المباريات القادمة', up.length ? `${up.length} مباراة قادمة، أقربها ${rDay(Math.min(...up.map((f) => Date.parse(f.date))))}` : 'ما فيه مباريات قادمة مضافة');
+  const badT = [...new Set(fx.flatMap((f) => [f.t1, f.t2]).filter((t) => t && !cfg.teams[t]))]; add(!badT.length, 'أسماء الفرق في المواعيد', badT.length ? 'فرق غير موجودة: ' + badT.join('، ') : 'سليمة');
+  const roster = new Set(); Object.values(cfg.teams || {}).forEach((t) => (t.players || []).forEach((p) => roster.add(p.name))); (cfg.free || []).forEach((p) => roster.add(p.name)); (cfg.transfers || []).forEach((t) => roster.add(t.player));
+  const ms = await finishedMatches(site), lost = [...new Set(ms.flatMap((m) => (m.events || []).map((e) => e.player)).filter((n) => n && !roster.has(n)))];
+  add(!lost.length, 'أسماء اللاعبين في المباريات', lost.length ? 'أسماء ما لها لاعب في الفرق (إحصائياتها ما تنحسب صح): ' + lost.join('، ') : 'كل الأسماء مطابقة');
+  const dup = fx.filter((f, i) => fx.some((g, j) => j < i && g.date === f.date && g.t1 === f.t1 && g.t2 === f.t2)); add(!dup.length, 'مواعيد مكررة', dup.length ? dup.map((f) => `${f.t1} × ${f.t2}`).join('، ') : 'ما فيه');
+  add(!!process.env.DELETE_PIN, 'الرمز الرئيسي', process.env.DELETE_PIN ? 'مضبوط في إعدادات الاستضافة' : 'غير مضبوط — لو نسيت رمز المسؤول ما فيه طريقة رجوع');
+  return out;
 }
 async function notifyKey(hash, payload) {
   try {
@@ -519,4 +558,4 @@ async function aucClaim(site, team, player, ms) {
 }
 const aucReqOpen = (d) => { const r = new Date((d || Date.now()) + 3 * 3600e3); return r.getUTCDay() === 2 && r.getUTCHours() >= 21; };
 
-module.exports = { rDay, notifyFollow, pushStats, endSeason, missedFixtures, reminders, saveSnap, restoreSnap, aucWeek, aucClaim, userOf, userAcc, userAccounts, passHash, member, nameMap, fullNames, publicCfg, aucReqOpen, notifyTeams, notifyStaff, aucParties, tick, teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, sellCut, adjAmount, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
+module.exports = { health, rDay, notifyFollow, pushStats, endSeason, missedFixtures, reminders, saveSnap, restoreSnap, aucWeek, aucClaim, userOf, userAcc, userAccounts, passHash, member, nameMap, fullNames, publicCfg, aucReqOpen, notifyTeams, notifyStaff, aucParties, tick, teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, sellCut, adjAmount, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };

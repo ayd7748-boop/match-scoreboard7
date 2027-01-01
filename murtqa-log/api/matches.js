@@ -60,6 +60,7 @@ module.exports = L.wrap(async (req, res) => {
         for (const [k, c] of Object.entries(A)) if (c > (Bp[k] || 0)) { const t = k.split('|')[0], pl = k.slice(t.length + 1); await L.notifyFollow(b.site, pl, { title: `${TX[t][0]} ${pl} ${TX[t][1]}`, body: vs, url, tag: 'f-' + m.id + '-' + k + '-' + c }); }
       } catch (e) {}
     }
+    if (m.status === 'finished') { try { await L.redis(['DEL', 'tick:' + b.site]); await L.tick(b.site); } catch (e) {} }   // the round summary goes out right after the last match
     if (admin) await L.audit(role, p ? 'edit-match' : 'add-match', `${b.site}: ${m.t1} ${m.s1}-${m.s2} ${m.t2}`);
     return res.status(200).json({ ok: true, id: m.id });
   }

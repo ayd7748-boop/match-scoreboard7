@@ -18,6 +18,7 @@ module.exports = L.wrap(async (req, res) => {
     if (what === 'taccs') return res.status(200).json({ accounts: (await L.teamAccounts()).filter((a) => !req.query.site || a.site === req.query.site).map(({ h, ...a }) => a) });
     if (what === 'uaccs') return res.status(200).json({ accounts: (await L.userAccounts()).map(({ h, ...a }) => a) });
     if (what === 'trash') return res.status(200).json({ trash: ((await L.redis(['LRANGE', 'trash', 0, 99])) || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean) });
+    if (what === 'health') return res.status(200).json({ checks: await L.health(L.str(req.query.site, 40)) });
     if (what === 'snaps') return res.status(200).json({ snaps: ((await L.redis(['LRANGE', 'snaps', 0, 7])) || []).map((x, i) => { try { const d = JSON.parse(x); return { i, at: d.at, why: d.why || '', matches: Object.values(d.matches || {}).reduce((s, l) => s + l.length, 0), fixtures: (d.fixtures || []).length, accounts: ((d.hashes || {}).uacc || []).length / 2 }; } catch (e) { return null; } }).filter(Boolean) });
     if (what === 'missed') return res.status(200).json({ missed: await L.missedFixtures(L.str(req.query.site, 40)) });
     if (what === 'backup') {
