@@ -7,6 +7,7 @@ const SITES = [
   { id:'match-scoreboard8', name:'البرنامجين', prog:['youth','junior'], joker:false, url:'murtqa-programs.vercel.app' },
   { id:'match-scoreboard9', name:'البرنامجين', prog:['youth','junior'], joker:true, url:'murtqa-programs-joker.vercel.app' },
 ];
+const ONLY = 'match-scoreboard7';   // the league the stats site shows
 const SLUG = { 'juniors':'match-scoreboard6', 'juniors-joker':'match-scoreboard7', 'programs':'match-scoreboard8', 'programs-joker':'match-scoreboard9' };
 const FIXED = SLUG[location.pathname.replace(/^\/+|\/+$/g, '')] || '';
 const MERGED = { 'match-scoreboard6':'https://murtqa-juniors.vercel.app', 'match-scoreboard7':'https://murtqa-juniors-joker.vercel.app', 'match-scoreboard8':'https://murtqa-programs.vercel.app', 'match-scoreboard9':'https://murtqa-programs-joker.vercel.app' };
@@ -3373,6 +3374,9 @@ addEventListener('scroll', () => { if ($('#imm')) requestAnimationFrame(immDraw)
     if (h[0] === 'team' && h[1]) openTeam(h[1]);
     return;
   }
+  // only one league is played (juniors with the special cards): no league cards, it opens directly; old links to other leagues land here too
+  if ($('#sites')) $('#sites').remove();
+  if (h[0] !== ONLY){ if (SITES.some(s => s.id === h[0])) h[0] = ONLY; else h.unshift(ONLY); }
   if (SITES.some(s => s.id === h[0])){
     if (h[1] && TABS.some(t => t[0] === h[1])) S.tab = h[1];
     await choose(h[0]);
@@ -3390,7 +3394,7 @@ async function signupDialog(){
   const sh = sheet2(`<h2 style="margin:0 0 4px;text-align:center">✨ حساب جديد</h2>
     <p class="note" style="text-align:center;margin-top:0">ترسل الطلب، والإدارة تراجعه وتقبله، وبعدها تدخل باسم المستخدم وكلمة المرور.</p>
     <div style="display:flex;gap:8px;justify-content:center;margin-bottom:10px;flex-wrap:wrap"><button class="pill on" data-sk="player">⚽ طالب في الدوري</button><button class="pill" data-sk="other">👨‍👦 ولي أمر / مشرف / غيره</button></div>
-    <div class="fld"><label>الدوري</label><select id="sg-s">${SITES.map(x => `<option value="${x.id}" ${x.id === (S.site || FIXED) ? 'selected' : ''}>${esc(leagueLabel(x.id))}</option>`).join('')}</select></div>
+    <div class="fld" style="display:none"><label>الدوري</label><select id="sg-s">${SITES.filter(x => x.id === (FIXED || ONLY)).map(x => `<option value="${x.id}" ${x.id === (FIXED || ONLY) ? 'selected' : ''}>${esc(leagueLabel(x.id))}</option>`).join('')}</select></div>
     <div id="sg-pl" class="grid2" style="margin-top:8px"><div class="fld"><label>فريقك</label><select id="sg-t"></select></div><div class="fld"><label>اسمك</label><select id="sg-p"></select></div></div>
     <div id="sg-ot" class="grid2" style="margin-top:8px;display:none"><div class="fld"><label>الاسم الكامل</label><input id="sg-n" maxlength="40" placeholder="الاسم الأول واسم العائلة"></div><div class="fld"><label>الصفة</label><input id="sg-r" maxlength="30" placeholder="مثال: ولي أمر الطالب فلان"></div></div>
     <div class="grid2" style="margin-top:8px"><div class="fld"><label>اسم المستخدم</label><input id="sg-u" maxlength="20" dir="ltr" autocomplete="username" placeholder="مثل: ziyad10"></div><div class="fld"><label>كلمة المرور (6 أحرف أو أكثر)</label><input id="sg-w" type="password" autocomplete="new-password"></div></div>
