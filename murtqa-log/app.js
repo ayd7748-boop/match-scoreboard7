@@ -3013,6 +3013,8 @@ function cPlayer(n, inTeams){
   const top = C.filter(c => Math.abs(c.s - C[0].s) < .01); return top.length === 1 ? top[0] : { amb:top.slice(0, 6) };
 }
 const upFx = () => nextFixtures().up;
+// matches of the last 60 days whose date passed but that were never played (postponed on the day)
+const missedFx = () => nextFixtures().old.filter(f => Date.parse(f.date) > Date.now() - 60 * 864e5 && !S.matches.some(m => m.fixture === f.id || (dateOnly(m.date) === dateOnly(f.date) && [m.t1, m.t2].includes(f.t1) && [m.t1, m.t2].includes(f.t2))));
 const fxName = (f) => `${f.t1} × ${f.t2}`;
 const fxWhen = (f) => dateKey(f.date) + (f.noTime ? '' : ' ' + timeOf(f.date));
 /* ---------- plans ---------- */
@@ -3121,7 +3123,7 @@ const CMD = [
     return P_('انتقال لمباراة واحدة', [`<b>${esc(p.name)}</b>: من ${esc(p.team || NOTEAM)} إلى <b>${esc(to)}</b>`, 'المباراة: ' + (f ? esc(fxName(f) + ' — ' + dateKey(f.date)) : 'القادمة للفريق'), price ? `المبلغ: <b>${money(price)}</b>: ${splitTxt(price, p.team)}` : 'بدون مبلغ', ...(price ? [balLine(to, -price)] : []), ...(sellCut(price, p.team) ? [balLine(p.team, sellCut(price, p.team))] : [])], () => cCfg(['transfers'], x => { (x.transfers = x.transfers || []).push({ id:cid('t'), t:new Date().toISOString(), player:p.name, from:p.team, to, price, back:sellCut(price, p.team), fixture:f ? f.id : '' }); }, `transfer ${p.name} > ${to}`)); } },
 /* fixtures */
 { id:'fx-del', need:'manager', ex:'الغ مباراة الوطن والأجيال القادمة', test:(n, c) => cW(n, V.del) && /(مباراه|موعد|المباراه|مواعيد)/.test(n) && !/(نتيجه|هدف|كرت|بطاقه|المسجله|المنتهيه)/.test(n) && (/(موعد|القادم|الجاي|مواعيد)/.test(n) || !!c.upFor()), run:c => { const L = c.upList(); if (!L.length) return SAY('لا توجد مباراة قادمة بهذا الوصف.'); if (L.length > 1) return ASK('fx', 'أي مباراة تلغي؟', L.map(f => [`${fxName(f)} — ${fxWhen(f)}`, f.id])); const f = L[0]; return P_('إلغاء مباراة قادمة', [`<b>${esc(fxName(f))}</b>`, esc(fxWhen(f))], () => cFx(S.fixtures.filter(x => x.id !== f.id)), { danger:true }); } },
-{ id:'fx-move', need:'manager', ex:'أجل مباراة الوطن إلى الأحد الساعة 5', test:(n, c) => (cW(n, 'اجل|اجلي|تاجيل|قدم|اخر') && /(مباراه|المباراه|موعد)/.test(n)) || (cW(n, V.set + '|انقل') && /(مباراه|المباراه|موعد|وقت)/.test(n) && !/(نتيجه|مده)/.test(n) && !!(c.date() || c.time() || /(موعد|وقت|ملعب|مكان)/.test(n)) && upFx().length > 0 && !(c.tms.length > 1 && !c.upFor())), run:c => { const L = c.upList(); if (!L.length) return SAY('لا توجد مباراة قادمة بهذا الوصف.'); if (L.length > 1) return ASK('fx', 'أي مباراة تقصد؟', L.map(f => [`${fxName(f)} — ${fxWhen(f)}`, f.id])); const f = L[0], d = c.date(), t = c.time(); if (!d && !t) return ASK('when', `متى الموعد الجديد لمباراة ${fxName(f)}؟ مثال: الأحد الساعة 5`);
+{ id:'fx-move', need:'manager', ex:'أجل مباراة الوطن إلى الأحد الساعة 5', test:(n, c) => (cW(n, 'اجل|اجلي|تاجيل|قدم|اخر') && /(مباراه|المباراه|موعد)/.test(n)) || (cW(n, V.set + '|انقل') && /(مباراه|المباراه|موعد|وقت)/.test(n) && !/(نتيجه|مده)/.test(n) && !!(c.date() || c.time() || /(موعد|وقت|ملعب|مكان)/.test(n)) && upFx().length > 0 && !(c.tms.length > 1 && !c.upFor())), run:c => { const L0 = c.upList(), L = L0.length ? L0 : c.missList(); if (!L.length) return SAY('لا توجد مباراة قادمة أو فائتة بهذا الوصف.'); if (L.length > 1) return ASK('fx', 'أي مباراة تقصد؟', L.map(f => [`${fxName(f)} — ${fxWhen(f)}${L0.length ? '' : ' (فات موعدها ولم تُلعب)'}`, f.id])); const f = L[0], d = c.date(), t = c.time(); if (!d && !t) return ASK('when', `متى الموعد الجديد لمباراة ${fxName(f)}؟ مثال: الأحد الساعة 5`);
     const x = new Date(d || f.date), o = new Date(f.date); if (t) x.setHours(t.h, t.mi, 0, 0); else x.setHours(o.getHours(), o.getMinutes(), 0, 0); const g = Object.assign({}, f, { date:x.toISOString(), noTime:t ? false : f.noTime }); return P_('تغيير موعد مباراة', [`<b>${esc(fxName(f))}</b>`, 'من: ' + esc(fxWhen(f)), 'إلى: <b>' + esc(fxWhen(g)) + '</b>'], () => cFx(S.fixtures.map(q => q.id === f.id ? g : q))); } },
 /* results and events */
 { id:'ev-del', need:'manager', ex:'احذف هدف يزيد', test:n => cW(n, V.del + '|اسقط') && !!cEv(n), run:c => { const ty = cEv(c.n); let p = c.player(); if (!p) return ASK('player', 'حدث أي لاعب أحذف؟'); if (p.amb){ const h = p.amb.filter(a => cMatch(c.n, c.tms, a).some(m => (m.events || []).some(e => e.type === ty && (e.player === a.name || e.og === a.name)))); if (h.length === 1) p = h[0]; else return h.length ? pickP({ amb:h }) : SAY(`لا يوجد ${EVN[ty]} مسجلة بهذا الاسم.`); } const m = cMatch(c.n, c.tms, p).find(m => (m.events || []).some(e => e.type === ty && (e.player === p.name || e.og === p.name))); if (!m) return SAY(`ما لقيت ${EVN[ty]} باسم ${esc(p.name)}.`);
@@ -3186,7 +3188,9 @@ function cCtx(q, s){
   c.reason = () => { const r = q.split(RSN)[1]; return r ? r.trim().slice(0, 80) : ''; };
   c.score = () => { const m = cDig(q).match(/(?:^|\s)(\d{1,2})\s*[-–:]\s*(\d{1,2})(?=\s|$|[.،])/); if (m && !/ساع/.test(c.n) && !(/:/.test(m[0]) && (m[2].length === 2 || /(عصر|مساء|المغرب|العشاء|الظهر|بكره|اليوم)/.test(c.n)))) return [+m[1], +m[2]]; if (c.tms.length === 2 && !/(ساع|عصر|مساء|المغرب|العشاء|بكره|خصم|اخصم|مزاد|رقم|سعر)/.test(c.n)){ const a = c.n.match(/(?:^|\s)(\d{1,2})(?=\s|$)/g); if (a && a.length === 2) return a.map(Number); } return null; };
   c.scoreFor = (t1, t2) => { const s = c.score(), hi = Math.max(...s), lo = Math.min(...s); let a = c.tms[0], x = s[0], y = s[1]; if (/(فاز|فوز|غلب|هزم|كسب)/.test(c.n)){ x = hi; y = lo; } else if (/(خسر|خساره|انهزم)/.test(c.n)){ x = lo; y = hi; } return a === t1 ? [x, y] : [y, x]; };
-  c.upList = () => { if (s.fx) return upFx().filter(f => f.id === s.fx); const U = upFx(); return c.tms.length > 1 ? U.filter(f => c.tms.includes(f.t1) && c.tms.includes(f.t2)) : c.tms.length ? U.filter(f => c.tms.includes(f.t1) || c.tms.includes(f.t2)) : U; };
+  const byTeams = (U) => c.tms.length > 1 ? U.filter(f => c.tms.includes(f.t1) && c.tms.includes(f.t2)) : c.tms.length ? U.filter(f => c.tms.includes(f.t1) || c.tms.includes(f.t2)) : U;
+  c.upList = () => { if (s.fx) return upFx().concat(missedFx()).filter(f => f.id === s.fx); return byTeams(upFx()); };
+  c.missList = () => byTeams(missedFx());
   c.upFor = () => c.tms.length ? c.upList()[0] : null;
   return c;
 }
@@ -3246,6 +3250,7 @@ function cGuess(q){ const W = cFix(cN(q)).split(' ').map(bare).filter(w => w.len
 const aiMd = (s) => { let h = '', ul = false; esc(s).split(/\n/).forEach(l => { l = l.trim().replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); const li = /^[-•]\s+/.test(l); if (li !== ul){ h += li ? '<ul class="ai-ul">' : '</ul>'; ul = li; } if (l) h += li ? `<li>${l.replace(/^[-•]\s+/, '')}</li>` : `<p>${l}</p>`; }); return h + (ul ? '</ul>' : ''); };
 const aiPlain = (x) => { const d = new DOMParser().parseFromString(String(x.html || '').replace(/<\/(p|li)>/g, '\n'), 'text/html').body.textContent.trim(), p = x.plan; return (d + (p ? ` [عُرض أمر: ${p.multi ? p.multi.map(k => k.title).join('، ') : p.title} — ${{ done:'نُفذ', cancel:'أُلغي', fail:'فشل' }[p.st] || 'لم يؤكد'}]` : '') + (x.ask ? ' ' + x.ask.text : '')).slice(0, 900); };
 const AI_THINK = /(حلل|تحليل|اقترح|رايك|تتوقع|اكتب|قارن|اشرح|فكره|افكار)/;
+const AI_DONE = /(^|[\s،.!:])(تم|تمت|تمّ|تمّت)(\s|$)|(^|\s)(قمت|نفذت|نفّذت|أجلت|اجلت|سجلت|سجّلت|حذفت|أضفت|اضفت|عدلت|عدّلت|نقلت|خصمت|غيرت|غيّرت|ألغيت|الغيت|أضفنا|سجلنا)(\s|$)/;   // "done" words
 async function cBrain(q){
   if (CX.noAI) return null; let j;
   try{ j = await api('auth', { method:'POST', noLogout:true, body:{ op:'ai', site:S.site, q, history:AI.log.slice(-6).map(x => ({ q:x.q, a:aiPlain(x) })) } }); }
@@ -3253,6 +3258,7 @@ async function cBrain(q){
   const R = []; for (const l of j.commands || []) R.push([l, await cUnderstand(l)]);
   // the model refused or gave nothing usable for a clear order from the staff: the site's own engine prepares it
   const nq = cN(q); if (can('manager') && !isAsk(nq) && !/^(لو|اذا)\s/.test(nq) && !AI_THINK.test(nq) && !R.some(x => x[1]) && (R.length || /صلاحي|تسجيل الدخول|تسجيل دخول|سجل دخول/.test(j.reply) || !/[؟?]/.test(j.reply))){ const own = await cUnderstand(q); if (own && (own.plan || own.ask)) return own; }
+  if ((R.length || (can('manager') && !isAsk(nq))) && AI_DONE.test(j.reply)) j.reply = R.some(x => x[1] && x[1].plan) ? 'جهزت لك التغيير — ما يتغير شيء إلا بعد ما تضغط ✅ تأكيد.' : 'ما غيّرت شيء.' + (R.length ? '' : ' اكتب الأمر كامل (مثل: أجل مباراة الوطن والأجيال إلى الخميس الساعة 4) وأنا أجهزه لك.');
   const html = aiMd(j.reply), PL = R.filter(x => x[1] && x[1].plan).map(x => x[1].plan), said = R.filter(x => x[1] && x[1].html).map(x => x[1].html).join(''), asks = R.filter(x => x[1] && x[1].ask), bad = R.filter(x => !x[1]);
   if (R.length === 1 && asks.length) return Object.assign({}, asks[0][1], { html, brain:1, base:asks[0][0] });
   const left = bad.concat(asks).map(x => x[0]);
@@ -3281,7 +3287,7 @@ async function cReply(q){
   const evLines = lines.filter(x => aiType(x)).length, paste = (evLines > 1 || (evLines && /ضد/.test(n))) && lines.length > 1 && !lines.every(x => cW(cN(x), V.del + '|' + V.less)) && /(ضد|هدف)/.test(n) && !lines.every(x => cW(cN(x), 'اضف|ضيف|احذف|امسح'));
   if (paste) return aiReply(q);
   // a clear order from the staff that the site's own engine knows is prepared here (exact, with confirm), whatever its length; the model only answers in words
-  if (!CANNED.test(n) && lines.length < 2 && can('manager') && !isAsk(n) && !/^(لو|اذا)\s/.test(n) && !AI_THINK.test(n) && CMD.some(k => (!k.need || can(k.need)) && k.test(cCtx(q).n, cCtx(q)))){ const own = await cUnderstand(q); if (own && (own.plan || own.ask)) return own; }
+  if (!CANNED.test(n) && lines.length < 2 && can('manager') && !isAsk(n) && !/^(لو|اذا)\s/.test(n) && !AI_THINK.test(n) && CMD.some(k => (!k.need || can(k.need)) && k.test(cCtx(q).n, cCtx(q)))){ const own = await cUnderstand(q); if (own && (own.plan || own.ask || own.html)) return own; }
   // short and clear messages are answered here at once; the rest goes to the model, whose free allowance is limited
   if (!CANNED.test(n) && lines.length < 2 && !CX.noAI){
     const w = n.split(' ').length, chip = aiChips().some(x => cN(x[1]) === n), free = !isAsk(n) && !/^(لو|اذا)\s/.test(n), hard = AI_THINK.test(n) || /(وكل |وكذلك|وبعد)/.test(n);
