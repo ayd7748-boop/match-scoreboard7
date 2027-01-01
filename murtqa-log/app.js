@@ -683,7 +683,7 @@ function vStats(){
   let html = `<div class="sec-title"><h2>🌟 جوائز الدوري</h2></div><div class="awards">
     ${card('⚽ هدّاف البطولة', g, g && g.g, 'هدف', 0)}
     ${card(b && b.chosen ? '👑 أفضل لاعب (اختيار الإدارة)' : '👑 أفضل لاعب', b, b && b.g, 'هدف', 1)}
-    ${card('⭐ أكثر لاعب مميز', s, s && s.star, 'مرة', 2)}
+    ${game().cards !== false ? card('⭐ أكثر لاعب مميز', s, s && s.star, 'مرة', 2) : ''}
     ${card('🟨 أكثر إنذارات', y, y && y.y, 'إنذار', 3)}
     ${card('🟥 أكثر طرد', r, r && r.r, 'طرد', 4)}
     <div class="award" style="animation-delay:.35s">${attack ? logo(attack.team) : '<span class="av">—</span>'}<div><div class="k">🔥 أقوى هجوم</div><div class="v">${attack ? esc(attack.team) : '—'}</div><div class="s">${attack ? attack.gf + ' هدف' : ''}</div></div></div>
@@ -691,8 +691,8 @@ function vStats(){
   </div>`;
   const list = ps.slice().sort((a, c) => c.g - a.g || c.star - a.star || a.r - c.r || a.y - c.y);
   html += `<div class="sec-title"><h2>📊 إحصائيات اللاعبين</h2></div>`;
-  html += list.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th style="text-align:right">اللاعب</th><th>الفريق</th><th>مباريات</th><th>⚽</th><th>⭐</th><th>🟨</th><th>🟥</th>${game().blue !== false ? '<th>🟦</th>' : ''}</tr></thead><tbody>
-    ${list.map((p, i) => `<tr class="click ${i === 0 && p.g ? 'top' : ''}" data-pl="${esc(p.name)}" data-tm="${esc(p.team)}"><td>${i + 1}</td><td class="nm"><div>${avatar(p.name, p.team)}${esc(p.name)}</div></td><td>${esc(p.team)}</td><td>${p.mp}</td><td class="pts">${p.g}</td><td>${p.star}</td><td>${p.y}</td><td>${p.r}</td>${game().blue !== false ? `<td>${p.b}</td>` : ''}</tr>`).join('')}</tbody></table></div>`
+  html += list.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th style="text-align:right">اللاعب</th><th>الفريق</th><th>مباريات</th><th>⚽</th>${game().cards !== false ? '<th>⭐</th>' : ''}<th>🟨</th><th>🟥</th>${game().blue !== false ? '<th>🟦</th>' : ''}</tr></thead><tbody>
+    ${list.map((p, i) => `<tr class="click ${i === 0 && p.g ? 'top' : ''}" data-pl="${esc(p.name)}" data-tm="${esc(p.team)}"><td>${i + 1}</td><td class="nm"><div>${avatar(p.name, p.team)}${esc(p.name)}</div></td><td>${esc(p.team)}</td><td>${p.mp}</td><td class="pts">${p.g}</td>${game().cards !== false ? `<td>${p.star}</td>` : ''}<td>${p.y}</td><td>${p.r}</td>${game().blue !== false ? `<td>${p.b}</td>` : ''}</tr>`).join('')}</tbody></table></div>`
     : '<div class="empty">تظهر الإحصائيات عند تسجيل أهداف وبطاقات مع اختيار اسم اللاعب في المباراة.</div>';
   $('#view').innerHTML = html;
   $$('[data-pl]').forEach(r => r.onclick = () => openPlayer(r.dataset.pl, r.dataset.tm));
@@ -752,7 +752,7 @@ function openPlayer(name, team){
   finished().forEach(m => (m.events || []).forEach(e => { if (e.player === name && e.type === 'goal') goals.push({ m, e }); }));
   sheet2(`<div style="text-align:center">${avatar(name, team, '')}
     <h2 style="margin:10px 0 2px">${esc(name)}</h2><div class="note">${esc(team || NOTEAM)}${p.num ? ' • #' + p.num : ''}${p.pos ? ' • ' + esc(p.pos) : ''}</div>
-    <div class="info" style="margin-top:12px"><span>مباريات <b>${s.mp}</b></span><span>⚽ <b>${s.g}</b></span><span>⭐ <b>${s.star}</b></span><span>🟨 <b>${s.y}</b></span><span>🟥 <b>${s.r}</b></span>${game().blue !== false ? `<span>🟦 <b>${s.b}</b></span>` : ''}${eco().on ? `<span>💰 السعر <b>${priceOf(name, team) ? money(priceOf(name, team)) : 'غير محدد'}</b></span>` : ''}</div>
+    <div class="info" style="margin-top:12px"><span>مباريات <b>${s.mp}</b></span><span>⚽ <b>${s.g}</b></span>${game().cards !== false ? `<span>⭐ <b>${s.star}</b></span>` : ''}<span>🟨 <b>${s.y}</b></span><span>🟥 <b>${s.r}</b></span>${game().blue !== false ? `<span>🟦 <b>${s.b}</b></span>` : ''}${eco().on ? `<span>💰 السعر <b>${priceOf(name, team) ? money(priceOf(name, team)) : 'غير محدد'}</b></span>` : ''}</div>
     ${eco().on && can('manager') ? `<div class="row" style="justify-content:center;margin-bottom:10px"><input id="op-c" type="number" min="0" step="1000" value="${priceOf(name, team) || ''}" placeholder="سعر اللاعب" style="width:140px"><button class="btn teal sm" id="op-cs">💾 حفظ السعر</button><button class="btn gold sm" id="op-tr">🔁 انتقال</button></div>` : ''}
     ${goals.length ? `<div class="raw" style="text-align:right">${goals.map(x => `<div><span>⚽ ضد ${esc(x.e.team === 2 ? x.m.t1 : x.m.t2)} ${x.e.min ? `(د ${x.e.min})` : ''}</span><span>${esc(new Date(x.m.date).toLocaleDateString(DLOC))}</span></div>`).join('')}</div>` : ''}
     <div class="row" style="justify-content:center;margin-top:12px">${can('manager') ? '<button class="btn gold" id="dzp">🎨 تصميم للاعب</button>' : ''}<button class="btn" data-close>إغلاق</button></div></div>`);
@@ -1561,7 +1561,7 @@ async function drawBody(c){
     fitTxt(x, p.name, W / 2, y, W - 140, 64, 900, PAL.fg); y += 52;
     txt(x, p.team || '', W / 2, y, '800 36px Tajawal', PAL.accent); y += 150;
     if (big != null){ txt(x, String(big), W / 2, y, '700 130px "Chakra Petch"', gold(x, y - 120, y), { blur:40 }); txt(x, unit, W / 2, y + 48, '900 36px Tajawal', PAL.fg); y += 88; }
-    const chips = [['مباريات', p.mp || 0], ['⭐ مميز', p.star || 0], ['🟨', p.y || 0], ['🟥', p.r || 0]];
+    const chips = [['مباريات', p.mp || 0]].concat(game().cards !== false ? [['⭐ مميز', p.star || 0]] : []).concat([['🟨', p.y || 0], ['🟥', p.r || 0]]);
     const cw = 190, gap = 18, sx = W / 2 + (chips.length * cw + (chips.length - 1) * gap) / 2;
     if (chipsOn && y + 100 < H - footH() + 10){ chips.forEach((ch, i) => { const X = sx - (i + 1) * cw - i * gap, c = CARD(x, X, y, cw, 100, 22, false);
       txt(x, String(ch[1]), X + cw / 2, y + 52, '700 44px "Chakra Petch"', c.ink, { shadow:false }); txt(x, ch[0], X + cw / 2, y + 86, '800 24px Tajawal', c.sub, { shadow:false }); }); y += 100; }
