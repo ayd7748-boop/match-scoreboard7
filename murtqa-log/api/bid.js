@@ -1,6 +1,6 @@
 // Team accounts and auctions
 // POST /api/bid {site, auction, amount}                 bid (only the requesting team and the player's team; until the deadline)
-// POST /api/bid {site, op:'request', player, from}      ask management to open an auction on a player of another team (Tuesday 9 pm - midnight, Riyadh)
+// POST /api/bid {site, op:'request', player, from}      ask management to open an auction on a player of another team (Tuesday 9 pm - midnight, Riyadh; once a week per team)
 // POST /api/bid {site, op:'cancel', auction}            withdraw your own pending request
 const L = require('./_lib');
 module.exports = L.wrap(async (req, res) => {
@@ -28,6 +28,8 @@ module.exports = L.wrap(async (req, res) => {
       if (after < 2) return res.status(409).json({ error: 'cooldown' });
     }
     if (cfg.auctions.filter((a) => a.req && a.by === me.team).length >= 3) return res.status(409).json({ error: 'too-many-requests' });
+    const week = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);   // the Tuesday of this week's window (Riyadh date)
+    if (!(await L.redis(['SET', `aucreq:${site}:${me.team}:${week}`, player, 'NX', 'EX', 8 * 86400]))) return res.status(409).json({ error: 'week-used' });   // one request per team a week
     cfg.auctions.push({ id: 'u' + Date.now().toString(36), t: new Date().toISOString(), player, from, fixture: '', min: 0, open: false, req: true, by: me.team, until: '', winner: '', price: 0, bids: [] });
     await L.notifyStaff(site, { title: '📨 طلب مزاد جديد', body: `${me.team} يطلب مزاد على ${player} (${from})`, url: '/#' + site + '/transfers' });
     return save('auction-request ' + player);
