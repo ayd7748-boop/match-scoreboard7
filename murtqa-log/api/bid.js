@@ -1,6 +1,6 @@
 // Team accounts and auctions
 // POST /api/bid {site, auction, amount}                 bid (only the requesting team and the player's team; until the deadline)
-// POST /api/bid {site, op:'request', player, from}      ask management to open an auction on a player of another team (Tuesday 9 pm - midnight, Riyadh; once a week per team)
+// POST /api/bid {site, op:'request', player, from}      ask management to open an auction on a player of another team (Tuesday 9 pm - midnight, Riyadh). A team goes after one player of another team a week: request or bid, won or lost
 // POST /api/bid {site, op:'cancel', auction}            withdraw your own pending request
 const L = require('./_lib');
 module.exports = L.wrap(async (req, res) => {
@@ -28,8 +28,7 @@ module.exports = L.wrap(async (req, res) => {
       if (after < 2) return res.status(409).json({ error: 'cooldown' });
     }
     if (cfg.auctions.filter((a) => a.req && a.by === me.team).length >= 3) return res.status(409).json({ error: 'too-many-requests' });
-    const week = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);   // the Tuesday of this week's window (Riyadh date)
-    if (!(await L.redis(['SET', `aucreq:${site}:${me.team}:${week}`, player, 'NX', 'EX', 8 * 86400]))) return res.status(409).json({ error: 'week-used' });   // one request per team a week
+    if (!(await L.aucClaim(site, me.team, player))) return res.status(409).json({ error: 'week-player' });   // one player a week, won or lost
     cfg.auctions.push({ id: 'u' + Date.now().toString(36), t: new Date().toISOString(), player, from, fixture: '', min: 0, open: false, req: true, by: me.team, until: '', winner: '', price: 0, bids: [] });
     await L.notifyStaff(site, { title: '📨 طلب مزاد جديد', body: `${me.team} يطلب مزاد على ${player} (${from})`, url: '/#' + site + '/transfers' });
     return save('auction-request ' + player);
@@ -43,6 +42,7 @@ module.exports = L.wrap(async (req, res) => {
   if (!a || !a.open) return res.status(409).json({ error: 'closed' });
   if (a.until && Date.parse(a.until) <= Date.now()) return res.status(409).json({ error: 'ended' });
   if (a.by ? ![a.by, a.from].includes(me.team) : a.from === me.team) return res.status(403).json({ error: 'not-yours' });
+  if (a.from !== me.team && !(await L.aucClaim(site, me.team, a.player, Date.parse(a.t) || Date.now()))) return res.status(409).json({ error: 'week-player' });
   const amount = L.num(b.amount, 1e9), top = (a.bids || []).reduce((m, x) => Math.max(m, +x.amount || 0), 0);
   if (!amount || amount < (top ? top + 1 : (+a.min || 0))) return res.status(409).json({ error: 'low', top, min: +a.min || 0 });
   const full = await L.getCfg(site), bal = L.balances(full, await L.finishedMatches(site))[me.team];

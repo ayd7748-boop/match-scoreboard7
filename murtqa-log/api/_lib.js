@@ -426,6 +426,14 @@ function publicCfg(cfg) {
   return cfg;
 }
 // auction requests: Tuesday 9 pm to midnight, Riyadh time
+// the week of an auction starts on Tuesday (Riyadh date of that Tuesday)
+const aucWeek = (ms) => { const r = new Date((ms || Date.now()) + 3 * 3600e3); r.setUTCDate(r.getUTCDate() - ((r.getUTCDay() + 5) % 7)); return r.toISOString().slice(0, 10); };
+// a team goes after one player of another team a week (request or bid), won or lost; defending its own player is free
+async function aucClaim(site, team, player, ms) {
+  const k = `aucwk:${site}:${team}:${aucWeek(ms)}`;
+  if (await redis(['SET', k, player, 'NX', 'EX', 15 * 86400])) return true;
+  return (await redis(['GET', k])) === player;
+}
 const aucReqOpen = (d) => { const r = new Date((d || Date.now()) + 3 * 3600e3); return r.getUTCDay() === 2 && r.getUTCHours() >= 21; };
 
-module.exports = { userOf, userAcc, userAccounts, passHash, member, nameMap, fullNames, publicCfg, aucReqOpen, notifyTeams, notifyStaff, aucParties, tick, teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, sellCut, adjAmount, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
+module.exports = { aucWeek, aucClaim, userOf, userAcc, userAccounts, passHash, member, nameMap, fullNames, publicCfg, aucReqOpen, notifyTeams, notifyStaff, aucParties, tick, teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, sellCut, adjAmount, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
