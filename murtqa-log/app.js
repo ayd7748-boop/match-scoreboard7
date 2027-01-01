@@ -3365,7 +3365,7 @@ function immDraw(){
 addEventListener('scroll', () => { if ($('#imm')) requestAnimationFrame(immDraw); }, { passive:true });
 
 (async () => {
-  if (!$('#sites')) {} else try{ const j = await api('matches'); S.counts = j.counts || {}; renderSites(); }catch(e){}   // one league now: no cards, no counts request
+  // one league now: no league cards, so no request for their match counts
   await loadCfg();
   const h = decodeURIComponent(location.hash.slice(1)).split('/');
   if (FIXED){
@@ -3527,7 +3527,7 @@ vAdmin = async function(){
 };
 
 // a new version of the site was published: reload on return to the tab, or offer it
-const APP_V = 'f8fa3ca269';
+const APP_V = '787775ad3b';
 let verSeen = false;
 async function checkVer(){
   if (APP_V.startsWith('__')) return;   // not a built copy
