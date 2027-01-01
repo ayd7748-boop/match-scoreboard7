@@ -57,6 +57,12 @@ module.exports = L.wrap(async (req, res) => {
       const a = await L.userAcc(L.str(b.id, 40)); if (!a) return res.status(404).json({ error: 'not found' });
       const who = a.kind === 'player' ? a.player : a.name;
       if (b.st === 'del') { await L.redis(['HDEL', 'uacc', a.id]); await L.redis(['HDEL', 'uname', a.user]); await L.audit(role, 'member-account', 'delete ' + who); return res.status(200).json({ ok: true }); }
+      if (b.st === 'reset') {   // a temporary password the admin gives the student; they change it at the next login
+        const temp = L.sha(Math.random() + '|' + Date.now() + '|' + (await L.salt())).replace(/[^a-z0-9]/g, '').slice(0, 8);
+        a.h = L.passHash(a.id, temp); a.tmp = true; await L.redis(['HSET', 'uacc', a.id, JSON.stringify(a)]);
+        await L.audit(role, 'member-account', 'temporary password ' + who);
+        return res.status(200).json({ ok: true, temp, user: a.user });
+      }
       if (!['ok', 'no'].includes(b.st)) return res.status(400).json({ error: 'st' });
       a.st = b.st; a.at = new Date().toISOString();
       await L.redis(['HSET', 'uacc', a.id, JSON.stringify(a)]);
@@ -72,6 +78,13 @@ module.exports = L.wrap(async (req, res) => {
       for (const s of L.SITES) for (const m of ((d.matches || {})[s] || [])) { if (m && m.id) { await L.redis(['HSET', 'm:' + s, m.id, JSON.stringify(m)]); n++; } }
       await L.audit(role, 'restore', n + ' matches');
       return res.status(200).json({ ok: true, matches: n });
+    }
+    if (b.op === 'season-end') {
+      const site = L.str(b.site, 40); if (!L.SITES.includes(site)) return res.status(400).json({ error: 'site' });
+      await L.saveSnap('قبل إنهاء الموسم');   // can be undone from the server copies
+      const r = await L.endSeason(site, L.str(b.name, 30));
+      await L.audit(role, 'season-end', `${site}: ${r.name} → ${r.next} (champion ${r.champion || '-'})`);
+      return res.status(200).json(Object.assign({ ok: true }, r));
     }
     if (b.op === 'snap-now') { const d = await L.saveSnap('يدوية'); await L.audit(role, 'backup', 'server copy'); return res.status(200).json({ ok: true, at: d.at }); }
     if (b.op === 'snap-restore') {

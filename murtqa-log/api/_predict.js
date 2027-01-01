@@ -43,5 +43,11 @@ module.exports = L.wrap(async (req, res) => {
     if (!mine[f.id]) { const p = (await all(f.id))[dev]; if (p) mine[f.id] = p; }
   }
   const top = Object.values(board).sort((a, c) => c.pts - a.pts || c.exact - a.exact).slice(0, 50);
-  return res.status(200).json({ upcoming, mine, board: top });
+  // the best predictors of each match day (the last 4 weeks)
+  const W = {};
+  for (const id of ids) { const m = played(id); if (!m || m.status !== 'finished') continue; const day = L.rDay(Date.parse(m.date)), r = Math.sign(m.s1 - m.s2), P = await all(id);
+    Object.entries(P).forEach(([d, p]) => { const w = W[day] || (W[day] = {}), x = w[d] || (w[d] = { name: p.name, pts: 0, exact: 0, n: 0, me: d === dev }); x.n++;
+      if (p.s1 === m.s1 && p.s2 === m.s2) { x.pts += 3; x.exact++; } else if (Math.sign(p.s1 - p.s2) === r) x.pts += 1; }); }
+  const weeks = Object.keys(W).sort().reverse().slice(0, 4).map((day) => ({ day, top: Object.values(W[day]).filter((x) => x.pts > 0).sort((a, c) => c.pts - a.pts || c.exact - a.exact).slice(0, 3) }));
+  return res.status(200).json({ upcoming, mine, board: top, weeks });
 });

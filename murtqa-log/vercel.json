@@ -1,9 +1,41 @@
 {
-  "functions": { "api/auth.js": { "maxDuration": 60 } },
+  "functions": {
+    "api/auth.js": {
+      "maxDuration": 60
+    }
+  },
   "rewrites": [
-    { "source": "/juniors", "destination": "/index.html" },
-    { "source": "/juniors-joker", "destination": "/index.html" },
-    { "source": "/programs", "destination": "/index.html" },
-    { "source": "/programs-joker", "destination": "/index.html" }
+    {
+      "source": "/api/vote",
+      "destination": "/api/league?fn=vote"
+    },
+    {
+      "source": "/api/predict",
+      "destination": "/api/league?fn=predict"
+    },
+    {
+      "source": "/api/bid",
+      "destination": "/api/league?fn=bid"
+    },
+    {
+      "source": "/api/fixtures",
+      "destination": "/api/league?fn=fixtures"
+    },
+    {
+      "source": "/juniors",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/juniors-joker",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/programs",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/programs-joker",
+      "destination": "/index.html"
+    }
   ]
 }

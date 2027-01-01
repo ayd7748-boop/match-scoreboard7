@@ -317,7 +317,7 @@ function newTransfer(name, team){
 function renderAuth(){
   const b = $('#auth-btn');
   if (S.role){ b.className = 'auth on'; b.innerHTML = S.team ? `🛡️ فريق ${esc(S.team.team)} • خروج` : `👤 ${ROLE_NAME[S.role]} • خروج`; }
-  else if (S.user){ b.className = 'auth on'; b.innerHTML = `👤 ${esc(String(S.user.name || 'حسابي').split(' ')[0])} • خروج`; }
+  else if (S.user){ b.className = 'auth on'; b.innerHTML = `👤 ${esc(String(S.user.name || 'حسابي').split(' ')[0])} ▾`; }
   else { b.className = 'auth'; b.innerHTML = '👤 دخول / حساب جديد'; }
 }
 async function okHash(s){ try{ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('murtqa|' + s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }catch(e){ return ''; } }
@@ -340,7 +340,7 @@ function loginDialog(mode){
     const go = async () => { if (!U.value.trim() || !P.value){ $('#umsg', sh).textContent = 'اكتب اسم المستخدم وكلمة المرور'; return; } $('#uok', sh).disabled = true;
       try{ const j = await api('auth', { method:'POST', body:{ op:'ulogin', user:U.value.trim(), pass:P.value }, noLogout:true });
         ls.set('mlog-utok', j.token); ls.set('mlog-user', JSON.stringify(j.user)); ss.set('mlog-tok', null); S.token = j.token; setRole(j.role); S.member = true;
-        closeSheet2(); renderAuth(); renderTabs(); toast('✓ أهلًا ' + String(j.user.name).split(' ')[0] + ' 👋'); if (S.site) load(); }
+        closeSheet2(); renderAuth(); renderTabs(); toast('✓ أهلًا ' + String(j.user.name).split(' ')[0] + ' 👋'); if (S.site) load(); if (j.tmp) setTimeout(() => passDialog(true), 400); }
       catch(e){ $('#umsg', sh).textContent = e.message === 'pending' ? '⏳ حسابك ينتظر موافقة الإدارة' : e.message === 'rejected' ? 'الإدارة لم توافق على هذا الحساب' : e.status === 429 ? 'محاولات كثيرة — انتظر 10 دقائق.' : e.status === 401 ? 'اسم المستخدم أو كلمة المرور غير صحيحة' : 'تعذر الدخول: ' + e.message; }
       finally{ const b = $('#uok', sh); if (b) b.disabled = false; } };
     $('#uok', sh).onclick = go; P.onkeydown = (e) => { if (e.key === 'Enter') go(); };
@@ -368,7 +368,7 @@ function loginDialog(mode){
   };
   $('#lok', sh).onclick = go; inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
 }
-$('#auth-btn').onclick = () => (S.role || S.user) ? logout() : loginDialog();
+$('#auth-btn').onclick = () => (S.role || S.user) ? logout() : loginDialog();   // members get a menu (below)
 
 /* ---------------- overlays ---------------- */
 function sheet(html){ const ov = $('#ov'), sh = $('#sheet'); sh.innerHTML = html; ov.classList.add('show'); ov.scrollTop = 0; bindClose(sh, closeSheet); return sh; }
@@ -2186,7 +2186,7 @@ async function vPredict(){
       <div class="pr-row"><div class="pr-t">${logo(u.t1)}<b>${esc(u.t1)}</b></div><input data-s="1" inputmode="numeric" maxlength="2" value="${m.s1 != null ? m.s1 : ''}" data-digits="1"><span>-</span><input data-s="2" inputmode="numeric" maxlength="2" value="${m.s2 != null ? m.s2 : ''}" data-digits="1"><div class="pr-t">${logo(u.t2)}<b>${esc(u.t2)}</b></div></div>
       <div class="row" style="justify-content:center;margin-top:10px"><button class="btn gold sm" data-save>${j.mine[u.id] ? '✏️ تعديل توقعي' : '💾 حفظ توقعي'}</button></div>
       ${u.n ? `<div class="pr-bar"><i style="width:${pc(u.w1)}%"></i><i style="width:${pc(u.d)}%"></i><i style="width:${pc(u.w2)}%"></i></div><div class="note" style="text-align:center">فوز ${esc(u.t1)} ${pc(u.w1)}% • تعادل ${pc(u.d)}% • فوز ${esc(u.t2)} ${pc(u.w2)}% — ${u.n} توقع</div>` : '<div class="note" style="text-align:center;margin-top:6px">كن أول من يتوقع!</div>'}</div>`; }).join('') : '<div class="empty">لا توجد مباريات قادمة مفتوحة للتوقع الآن.</div>';
-  html += `<div class="sec-title" style="margin-top:18px"><h2>🏆 ترتيب المتوقعين</h2></div>` + (j.board.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th style="text-align:right">الاسم</th><th>توقعات</th><th>بالضبط</th><th>النقاط</th></tr></thead><tbody>${j.board.map((b, i) => `<tr class="${b.me ? 'top' : ''}"><td>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</td><td class="nm">${esc(b.name)}${b.me ? ' (أنت)' : ''}</td><td>${b.n}</td><td>${b.exact}</td><td class="pts">${b.pts}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">يظهر الترتيب بعد أول مباراة فيها توقعات.</div>');
+  html += (j.weeks || []).filter(w => w.top.length).map((w, i) => `<div class="card-box" style="margin-top:14px;${i ? '' : 'border-color:#e0b13a'}"><h4 style="margin:0 0 6px">${i ? '📅' : '🏅'} ${i ? 'أفضل المتوقعين' : 'بطل التوقعات'} — ${esc(new Date(w.day + 'T12:00:00Z').toLocaleDateString(DLOC, { weekday:'long', day:'numeric', month:'long' }))}</h4>${w.top.map((x, k) => `<div class="row" style="justify-content:space-between"><span>${['🥇', '🥈', '🥉'][k]} <b>${esc(x.name)}</b>${x.me ? ' (أنت)' : ''}</span><span>${x.pts} نقطة${x.exact ? ` • ${x.exact} بالضبط` : ''}</span></div>`).join('')}</div>`).slice(0, 2).join('') + `<div class="sec-title" style="margin-top:18px"><h2>🏆 ترتيب المتوقعين في الموسم</h2></div>` + (j.board.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>#</th><th style="text-align:right">الاسم</th><th>توقعات</th><th>بالضبط</th><th>النقاط</th></tr></thead><tbody>${j.board.map((b, i) => `<tr class="${b.me ? 'top' : ''}"><td>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</td><td class="nm">${esc(b.name)}${b.me ? ' (أنت)' : ''}</td><td>${b.n}</td><td>${b.exact}</td><td class="pts">${b.pts}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">يظهر الترتيب بعد أول مباراة فيها توقعات.</div>');
   v.innerHTML = html + '</div>';
   if (!S.user) $$('.pr [data-save], .pr input').forEach(x => { x.disabled = true; if (x.matches('[data-save]')) x.closest('.row').remove(); });
   $$('.pr [data-save]').forEach(b => b.onclick = async () => {
@@ -3346,7 +3346,7 @@ vMatches = function(){
   const st = standings(), on = eco().on, lead = st[0], up = nextFixtures().up[0], n = T.length;
   const w = n > 6 ? 118 : 140, R = Math.round((w / 2) / Math.tan(Math.PI / n) + (n > 6 ? 50 : 120));
   v.insertAdjacentHTML('afterbegin', `<section class="imm" id="imm" aria-label="واجهة الدوري"><div class="imm-st">
-    <div class="imm-txt"><small>دوري مرتقى الاحترافي · الموسم 2026</small><h2>${lead ? 'المتصدر: ' + esc(lead.team) : 'الدوري'}</h2>
+    <div class="imm-txt"><small>دوري مرتقى الاحترافي · الموسم ${esc((S.cfg && S.cfg.seasonName) || '2026')}</small><h2>${lead ? 'المتصدر: ' + esc(lead.team) : 'الدوري'}</h2>
       <p>${lead ? (on ? 'برصيد <b>' + money(lead.bal) + '</b>' : '<b>' + lead.pts + '</b> نقطة') + (st[1] && on ? ' · يتقدم بفارق ' + money(lead.bal - st[1].bal) : '') : ''}</p>
       ${up ? `<p class="imm-nx">⏱️ القادمة: ${esc(up.t1)} × ${esc(up.t2)} — ${esc(dateKey(up.date))}</p>` : ''}</div>
     <div class="imm-sc"><div class="imm-floor"></div><div class="imm-ring" style="--w:${w}px">${st.filter(r => T.includes(r.team)).map((r, i, arr) => `<div class="imm-m ${i === 0 ? 'lead' : ''}" style="transform:rotateY(${(360 / arr.length) * i}deg) translateZ(${R}px)">
@@ -3442,7 +3442,7 @@ vAdmin = async function(){
     L.sort((a, b) => (a.st === 'wait' ? 0 : 1) - (b.st === 'wait' ? 0 : 1) || String(b.t).localeCompare(String(a.t)));
     const w = L.filter(a => a.st === 'wait').length; $('#ua-n').textContent = w ? `— ${w} ينتظر موافقتك` : ''; S.uWait = w; S.uWaitAt = Date.now(); adminBadge();
     $('#ua-list').innerHTML = L.length ? L.map(a => `<div><span>${a.kind === 'player' ? '⚽' : '👨‍👦'} <b>${esc(a.kind === 'player' ? a.player : a.name)}</b> — ${esc(a.kind === 'player' ? a.team : a.rel)} <small class="note">${esc(leagueLabel(a.site))} • <span dir="ltr">@${esc(a.user)}</span> • ${esc(new Date(a.t).toLocaleDateString(DLOC))} • ${ST[a.st] || a.st}</small></span>
-      <span class="row">${a.st !== 'ok' ? `<button class="btn sm gold" data-ua="${esc(a.id)}" data-st="ok">✅ قبول</button>` : ''}${a.st === 'wait' ? `<button class="btn sm" data-ua="${esc(a.id)}" data-st="no">❌ رفض</button>` : ''}<button class="btn sm red" data-ua="${esc(a.id)}" data-st="del">🗑</button></span></div>`).join('') : 'لا توجد حسابات بعد.';
+      <span class="row">${a.st === 'ok' ? `<button class="btn sm" data-pw="${esc(a.id)}">🔑 كلمة مؤقتة</button>` : ''}${a.st !== 'ok' ? `<button class="btn sm gold" data-ua="${esc(a.id)}" data-st="ok">✅ قبول</button>` : ''}${a.st === 'wait' ? `<button class="btn sm" data-ua="${esc(a.id)}" data-st="no">❌ رفض</button>` : ''}<button class="btn sm red" data-ua="${esc(a.id)}" data-st="del">🗑</button></span></div>`).join('') : 'لا توجد حسابات بعد.';
     $$('[data-ua]').forEach(b => b.onclick = async () => { const st = b.dataset.st; if (st === 'del' && !confirm('حذف هذا الحساب نهائيًا؟ صاحبه يقدر ينشئ حساب جديد بعدين.')) return;
       b.disabled = true; try{ await api('admin', { method:'POST', body:{ op:'uacc', id:b.dataset.ua, st } }); toast(st === 'ok' ? '✓ تم قبول الحساب' : st === 'no' ? 'تم الرفض' : 'تم الحذف'); load(); }catch(e){ b.disabled = false; toast('تعذر: ' + e.message); } }); };
   load();
@@ -3526,7 +3526,7 @@ vAdmin = async function(){
 };
 
 // a new version of the site was published: reload on return to the tab, or offer it
-const APP_V = '6a208e798c';
+const APP_V = 'ae5fb43dae';
 let verSeen = false;
 async function checkVer(){
   if (APP_V.startsWith('__')) return;   // not a built copy
@@ -3541,6 +3541,110 @@ async function checkVer(){
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVer(); });
 setInterval(checkVer, 3 * 60e3); setTimeout(checkVer, 15e3);
+
+/* ================= 🆕 كلمة مرور مؤقتة + من فعّل التنبيهات + إنهاء الموسم + متابعة لاعب + بطل التوقعات + بطاقة اللاعب ================= */
+// members: change the password (required after a temporary one from the admin)
+function passDialog(forced){
+  const sh = sheet2(`<h2 style="margin:0 0 4px;text-align:center">🔑 ${forced ? 'اختر كلمة مرور جديدة' : 'تغيير كلمة المرور'}</h2>
+    ${forced ? '<p class="note" style="text-align:center;margin-top:0">دخلت بكلمة مؤقتة من الإدارة — اختر كلمة خاصة فيك.</p>' : ''}
+    <div class="fld"><label>${forced ? 'الكلمة المؤقتة' : 'كلمة المرور الحالية'}</label><input type="password" id="pw-o" autocomplete="current-password"></div>
+    <div class="fld" style="margin-top:8px"><label>الكلمة الجديدة (6 أحرف أو أكثر)</label><input type="password" id="pw-n" autocomplete="new-password"></div>
+    <p class="note" id="pw-msg" style="text-align:center"></p><div class="acts"><button class="btn gold" id="pw-ok">💾 حفظ</button><button class="btn" data-close>${forced ? 'بعدين' : 'إلغاء'}</button></div>`);
+  $('#pw-ok', sh).onclick = async () => { const o = $('#pw-o', sh).value, n = $('#pw-n', sh).value, msg = (t) => { $('#pw-msg', sh).textContent = t; };
+    if (n.length < 6) return msg('الكلمة الجديدة 6 أحرف أو أكثر'); if (n === o) return msg('اختر كلمة غير المؤقتة');
+    try{ await api('auth', { method:'POST', body:{ op:'upass', old:o, pass:n }, noLogout:true }); closeSheet2(); toast('✓ تم تغيير كلمة المرور'); }
+    catch(e){ msg(e.status === 401 ? 'الكلمة الحالية غير صحيحة' : e.status === 429 ? 'محاولات كثيرة — انتظر 10 دقائق' : 'تعذر الحفظ: ' + e.message); } };
+}
+function userMenu(){
+  const sh = sheet2(`<h2 style="margin:0 0 10px;text-align:center">👤 ${esc(S.user.name)}</h2><div class="acts" style="flex-direction:column;gap:8px"><button class="btn" id="um-pw">🔑 تغيير كلمة المرور</button><button class="btn" id="um-out">🚪 خروج</button><button class="btn" data-close>إغلاق</button></div>`);
+  $('#um-pw', sh).onclick = () => passDialog(false); $('#um-out', sh).onclick = () => { closeSheet2(); logout(); };
+}
+$('#auth-btn').onclick = () => S.user ? userMenu() : S.role ? logout() : loginDialog();
+// the admin gives a member a temporary password
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-pw]'); if (!b) return;
+  if (!(await confirmBox('كلمة مرور مؤقتة', 'تطلع كلمة مؤقتة تعطيها للعضو، وكلمته القديمة ما تعود تشتغل. بعد ما يدخل يختار كلمة جديدة.', 'إنشاء'))) return;
+  try{ const j = await api('admin', { method:'POST', body:{ op:'uacc', id:b.dataset.pw, st:'reset' } });
+    sheet2(`<div style="text-align:center"><h2 style="margin:0 0 6px">🔑 الكلمة المؤقتة</h2><p class="note">أعطها للعضو (تظهر مرة وحدة):</p>
+      <div style="font:700 1.3rem 'Chakra Petch',monospace;direction:ltr;margin:8px 0">اسم المستخدم: ${esc(j.user)}<br>الكلمة: <span style="color:#e0b13a">${esc(j.temp)}</span></div>
+      <p class="note">أول ما يدخل بيطلب منه يختار كلمة جديدة.</p><div class="acts"><button class="btn" data-close>تم</button></div></div>`); }
+  catch(err){ toast('تعذر: ' + err.message); }
+});
+
+// admin extras: who has notifications, closing the season
+const _vAdminE = vAdmin;
+vAdmin = async function(){
+  await _vAdminE();
+  const view = $('#view'); if (!view || S.tab !== 'admin' || !can('manager')) return;
+  if (!$('#pst-box')){
+    view.insertAdjacentHTML('beforeend', `<div class="card-box" id="pst-box"><h4>📱 مين مفعّل التنبيهات</h4><p class="note" style="margin-top:0">التذكيرات (المزاد، التشكيلة، الأهداف) توصل بس للأجهزة اللي ضغطت «🔔 فعّل التنبيهات». الفريق لازم يفعّلها وهو داخل بحساب الفريق.</p><div id="pst" class="raw">جاري التحميل...</div></div>`);
+    try{ const j = await api('push?stats=1&site=' + encodeURIComponent(S.site));
+      $('#pst').innerHTML = `<div><span>كل الأجهزة</span><b>${j.all}</b></div><div><span>الإدارة</span><b>${j.staff}</b></div>` + Object.entries(j.teams).map(([t, n]) => `<div><span>${logo(t)} ${esc(t)}</span><b>${n ? n + ' جهاز' : '⚠️ ولا جهاز'}</b></div>`).join(''); }
+    catch(e){ $('#pst').textContent = 'تعذر التحميل: ' + e.message; }
+  }
+  if (can('admin') && !$('#se-box')){
+    const st = standings(), ch = st[0] && st[0].p ? st[0] : null, cur = (S.cfg && S.cfg.seasonName) || '2026', nx = /^\d+$/.test(cur) ? String(+cur + 1) : '';
+    view.insertAdjacentHTML('beforeend', `<div class="card-box" id="se-box" style="border-color:#e0b13a"><h4>🏁 إنهاء الموسم ${esc(cur)}</h4>
+      <p class="note" style="margin-top:0">يتسجل البطل (${ch ? `<b>${esc(ch.team)}</b>${eco().on ? ' — ' + money(ch.bal) : ''}` : 'ما فيه مباريات بعد'}) والترتيب النهائي في «الترتيب ← أبطال المواسم»، ويتحفظ الموسم كامل. بعدها تبدأ الأرصدة من جديد، وتنمسح المباريات والانتقالات والمزادات والمهام والمواعيد اللي فاتت. الفرق واللاعبين والحسابات تبقى. تنحفظ نسخة قبلها فتقدر تتراجع من «النسخ المحفوظة على السيرفر».</p>
+      <div class="row"><input id="se-n" value="${esc(nx)}" placeholder="اسم الموسم الجديد (مثل 2027)" maxlength="30" style="flex:1;min-width:160px"><button class="btn gold" id="se-ok">🏁 إنهاء الموسم</button></div></div>`);
+    $('#se-ok').onclick = async () => {
+      const n = $('#se-n').value.trim(); if (!n){ toast('اكتب اسم الموسم الجديد'); return; }
+      const sh = sheet2(`<h2 style="margin:0 0 6px">🏁 إنهاء الموسم ${esc(cur)}</h2><p class="note">البطل: <b>${esc(ch ? ch.team : '—')}</b>. يبدأ موسم ${esc(n)} من الصفر. للتأكيد اكتب <b>إنهاء</b>:</p><input id="se-c" style="width:100%"><div class="acts"><button class="btn gold" id="se-go">تأكيد</button><button class="btn" data-close>إلغاء</button></div>`);
+      $('#se-go', sh).onclick = async () => { if ($('#se-c', sh).value.trim() !== 'إنهاء'){ toast('اكتب كلمة «إنهاء» للتأكيد'); return; }
+        $('#se-go', sh).disabled = true;
+        try{ const j = await api('admin', { method:'POST', body:{ op:'season-end', site:S.site, name:n } }); closeSheet2(); toast(`🏆 انتهى موسم ${j.name}${j.champion ? ' — البطل ' + j.champion : ''}. بدأ موسم ${j.next}`, 6000); setTimeout(() => location.reload(), 1500); }
+        catch(e){ $('#se-go', sh).disabled = false; toast('تعذر: ' + e.message); } };
+    };
+  }
+};
+// past champions under the standings
+const _vTableE = vTable;
+vTable = function(){
+  _vTableE.apply(this, arguments);
+  const L = ((S.cfg && S.cfg.seasons) || []).slice().reverse(); if (!L.length) return;
+  $('#view').insertAdjacentHTML('beforeend', `<div class="sec-title" style="margin-top:20px"><h2>🏆 أبطال المواسم السابقة</h2></div>` + L.map(s => `<details class="card-box" style="margin-bottom:8px"><summary style="cursor:pointer"><b>موسم ${esc(s.name)}</b> — 🏆 ${esc(s.champion || '—')}</summary>
+    <div class="tblwrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>#</th><th style="text-align:right">الفريق</th><th>لعب</th><th>فوز</th><th>تعادل</th><th>خسارة</th><th>النقاط</th>${s.table.some(r => r.bal != null) ? '<th>💰 الرصيد</th>' : ''}</tr></thead><tbody>
+    ${s.table.map((r, i) => `<tr><td>${i ? i + 1 : '🏆'}</td><td class="nm"><div>${logo(r.team)}${esc(r.team)}</div></td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.pts}</td>${r.bal != null ? `<td dir="ltr">${money(r.bal)}</td>` : ''}</tr>`).join('')}</tbody></table></div></details>`).join(''));
+};
+
+// follow a player and download his card, from the player page
+const FKEY = 'mlog-follow', follows = () => { try{ return JSON.parse(localStorage.getItem(FKEY) || '[]'); }catch(e){ return []; } };
+async function pushSub(){
+  const reg = await navigator.serviceWorker.register('/push-sw.js'); await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription(); if (sub) return sub;
+  if ((await Notification.requestPermission()) !== 'granted') throw new Error('perm');
+  return reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:u8((await api('push')).key) });
+}
+async function toggleFollow(name, b){
+  const k = S.site + '|' + name, on = follows().includes(k);
+  b.disabled = true;
+  try{ const sub = await pushSub();
+    await api('push', { method:'POST', body:{ site:S.site, sub:sub.toJSON(), [on ? 'unfollow' : 'follow']:name } });
+    const L = follows().filter(x => x !== k); if (!on) L.push(k); localStorage.setItem(FKEY, JSON.stringify(L));
+    toast(on ? '🔕 وقفت متابعة ' + name : `🔔 تمام! يجيك تنبيه إذا ${name} سجّل هدف أو أخذ كرت`, 4500); }
+  catch(e){ toast(e.message === 'perm' ? 'لازم تسمح بالإشعارات من إعدادات المتصفح' : /iphone|ipad/i.test(navigator.userAgent) ? 'على الآيفون: أضف الموقع للشاشة الرئيسية أولًا ثم تابع اللاعب منه' : 'تعذر: ' + e.message, 5000); }
+  finally{ b.disabled = false; b.textContent = follows().includes(k) ? '🔔 متابَع — إيقاف' : '🔔 تابع اللاعب'; }
+}
+async function playerCard(name, team, b){
+  const keep = { tpl:S.tpl, fmt:S.fmt }, sel = document.createElement('select');
+  sel.id = 'd-pl'; sel.hidden = true; sel.innerHTML = `<option value="${esc(team + '|' + name)}" selected></option>`; document.body.prepend(sel);
+  b.disabled = true;
+  try{ try{ dzInit(); }catch(e){}
+    S.tpl = 'player'; S.fmt = 'story'; const c = document.createElement('canvas'); await drawBody(c);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png')), f = new File([blob], 'murtqa-player.png', { type:'image/png' });
+    if (navigator.canShare && navigator.canShare({ files:[f] })) { try{ await navigator.share({ files:[f], title:'دوري مرتقى' }); return; }catch(e){ if (e.name === 'AbortError') return; } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'murtqa-player.png'; a.click(); }
+  catch(e){ toast('تعذر تجهيز البطاقة: ' + e.message); }
+  finally{ sel.remove(); S.tpl = keep.tpl; S.fmt = keep.fmt; b.disabled = false; }
+}
+const _openPlayerE = openPlayer;
+openPlayer = function(name, team){
+  _openPlayerE.apply(this, arguments);
+  const row = $('#sheet2 [data-close]') && $('#sheet2 [data-close]').parentElement; if (!row || !name) return;
+  row.insertAdjacentHTML('afterbegin', `<button class="btn teal" id="pl-card">🖼️ بطاقة اللاعب</button>${pushOK() && S.site ? `<button class="btn" id="pl-fol">${follows().includes(S.site + '|' + name) ? '🔔 متابَع — إيقاف' : '🔔 تابع اللاعب'}</button>` : ''}`);
+  $('#pl-card').onclick = (e) => playerCard(name, team, e.currentTarget);
+  const f = $('#pl-fol'); if (f) f.onclick = () => toggleFollow(name, f);
+};
 
 /* ================= /حسابات الأعضاء ================= */
 })();

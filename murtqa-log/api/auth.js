@@ -34,6 +34,15 @@ module.exports = L.wrap(async (req, res) => {
     await L.notifyStaff(site, { title: '👤 طلب حساب جديد', body: `${kind === 'player' ? acc.player + ' — ' + acc.team : acc.name + ' — ' + acc.rel} ينتظر موافقتك`, url: '/#' + site + '/admin' });
     return res.status(200).json({ ok: true, pending: true });
   }
+  if (b.op === 'upass') {   // a member changes their password (required after a temporary one)
+    const a = await L.userAcc(L.userOf(L.roleOf(req, b)));
+    if (!a || a.st !== 'ok') return res.status(401).json({ error: 'need-member' });
+    if (!(await L.rateLimit(req, 'upass', 10, 600))) return res.status(429).json({ error: 'too-many-attempts' });
+    if (a.h !== L.passHash(a.id, String(b.old || ''))) return res.status(401).json({ error: 'wrong-pass' });
+    const pass = String(b.pass || ''); if (pass.length < 6 || pass.length > 60) return res.status(400).json({ error: 'pass' });
+    a.h = L.passHash(a.id, pass); delete a.tmp; await L.redis(['HSET', 'uacc', a.id, JSON.stringify(a)]);
+    return res.status(200).json({ ok: true });
+  }
   if (b.op === 'ulogin') {
     if (!(await L.rateLimit(req, 'ulogin', 12, 600))) return res.status(429).json({ error: 'too-many-attempts' });
     const id = await L.redis(['HGET', 'uname', L.str(b.user, 40).trim().toLowerCase()]), a = await L.userAcc(id);
@@ -41,7 +50,7 @@ module.exports = L.wrap(async (req, res) => {
     if (a.st === 'wait') return res.status(403).json({ error: 'pending' });
     if (a.st !== 'ok') return res.status(403).json({ error: 'rejected' });
     const r = 'user|' + a.id, days = 60; res.ownName = true;   // the member's own full name
-    return res.status(200).json({ role: r, token: L.sign(r, days * 24), exp: Date.now() + days * 864e5, user: pub(a) });
+    return res.status(200).json({ role: r, token: L.sign(r, days * 24), exp: Date.now() + days * 864e5, user: pub(a), tmp: !!a.tmp });
   }
   if (!(await L.rateLimit(req, 'auth', 12, 600))) return res.status(429).json({ error: 'too-many-attempts' });
   const role = await L.roleForCode(b.code);

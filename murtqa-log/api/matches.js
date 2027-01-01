@@ -54,6 +54,11 @@ module.exports = L.wrap(async (req, res) => {
       else if (m.status === 'live' && p && m.s1 + m.s2 > (p.s1 || 0) + (p.s2 || 0)) { const g = (m.events || []).filter((e) => e.type === 'goal').pop(); n = { title: '⚽ هدف' + (g && g.teamName ? ' لـ ' + g.teamName : '') + '!', body: (g && g.player ? g.player + ' — ' : '') + vs, url }; }
       else if (m.status === 'live' && !p) n = { title: '🟢 بدأت المباراة', body: `${m.t1} × ${m.t2}`, url };
       if (n) { n.tag = m.id; await L.notify(b.site, n); }
+      try {   // followers of a player: his new goals and cards
+        const cnt = (x) => { const o = {}; ((x && x.events) || []).forEach((e) => { if (!e.player) return; const t = e.type === 'card' ? (e.star ? 'star' : '') : e.type; if (!['goal', 'yellow', 'red', 'blue', 'star'].includes(t)) return; const k = t + '|' + e.player; o[k] = (o[k] || 0) + 1; }); return o; };
+        const A = cnt(m), Bp = cnt(p), TX = { goal: ['⚽', 'سجّل هدف!'], yellow: ['🟨', 'أخذ كرت أصفر'], red: ['🟥', 'أخذ كرت أحمر'], blue: ['🟦', 'أخذ كرت أزرق'], star: ['⭐', 'صار اللاعب المميز'] };
+        for (const [k, c] of Object.entries(A)) if (c > (Bp[k] || 0)) { const t = k.split('|')[0], pl = k.slice(t.length + 1); await L.notifyFollow(b.site, pl, { title: `${TX[t][0]} ${pl} ${TX[t][1]}`, body: vs, url, tag: 'f-' + m.id + '-' + k + '-' + c }); }
+      } catch (e) {}
     }
     if (admin) await L.audit(role, p ? 'edit-match' : 'add-match', `${b.site}: ${m.t1} ${m.s1}-${m.s2} ${m.t2}`);
     return res.status(200).json({ ok: true, id: m.id });

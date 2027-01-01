@@ -322,7 +322,16 @@ async function pushOne(v, sub, payload) {
   return r.status;
 }
 // send to everyone following this site; drops dead subscriptions; never takes longer than ~5 s
-async function notify(site, payload) { return notifyKey('push:' + site, payload); }
+// pushes that reach anyone (not only members) carry the short names
+async function shortPush(p) { try { const nm = await nameMap(); return Object.assign({}, p, { title: nm.text(p.title), body: nm.text(p.body) }); } catch (e) { return p; } }
+async function notify(site, payload) { return notifyKey('push:' + site, await shortPush(payload)); }
+// people who follow one player (a parent following their son)
+async function notifyFollow(site, player, payload) { return notifyKey(`fpush:${site}:${player}`, await shortPush(payload)); }
+async function pushStats(site) {
+  const cfg = await getCfg(site), n = async (k) => Number(await redis(['HLEN', k])) || 0, teams = {};
+  for (const t of cfg.order || Object.keys(cfg.teams || {})) teams[t] = await n(`tpush:${site}:${t}`);
+  return { all: await n('push:' + site), staff: await n('spush:' + site), teams };
+}
 // alerts only for a team account's phones / for management's phones
 async function notifyTeams(site, teams, payload) { let n = 0; for (const t of [...new Set(teams.filter(Boolean))]) n += await notifyKey(`tpush:${site}:${t}`, payload); return n; }
 async function notifyStaff(site, payload) { return notifyKey('spush:' + site, payload); }
@@ -414,6 +423,26 @@ async function restoreSnap(d) {
   for (const h of SNAP_H) if (d.hashes && Array.isArray(d.hashes[h])) { await redis(['DEL', h]); const f = d.hashes[h]; for (let i = 0; i + 1 < f.length; i += 2) await redis(['HSET', h, f[i], f[i + 1]]); }
   return n;
 }
+// close a season: the champion (highest balance) and the final table are kept, the season is archived, a new one starts
+async function endSeason(site, name) {
+  const cfg = await getCfg(site), ms = await finishedMatches(site), P = cfg.points || { w: 3, d: 1, l: 0 }, on = !!(cfg.eco && cfg.eco.on), now = Date.now();
+  const B = on ? balances(cfg, ms) : {}, T = {};
+  (cfg.order || Object.keys(cfg.teams || {})).forEach((n) => { T[n] = { team: n, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0, bal: on ? B[n] || 0 : null }; });
+  ms.forEach((m) => { const a = T[m.t1], b = T[m.t2]; if (!a || !b) return; a.p++; b.p++; a.gf += m.s1; a.ga += m.s2; b.gf += m.s2; b.ga += m.s1;
+    if (m.s1 > m.s2) { a.w++; b.l++; a.pts += +P.w || 0; b.pts += +P.l || 0; } else if (m.s2 > m.s1) { b.w++; a.l++; b.pts += +P.w || 0; a.pts += +P.l || 0; } else { a.d++; b.d++; a.pts += +P.d || 0; b.pts += +P.d || 0; } });
+  const table = Object.values(T).sort((x, y) => (on ? y.bal - x.bal : 0) || y.pts - x.pts || (y.gf - y.ga) - (x.gf - x.ga) || y.gf - x.gf);
+  const all = [], flat = (await redis(['HGETALL', 'm:' + site])) || []; for (let i = 1; i < flat.length; i += 2) { try { all.push(JSON.parse(flat[i])); } catch (e) {} }
+  const fx = await getJSON('fixtures', []), mine = (f) => f && (!f.site || f.site === site);
+  const seasons = Array.isArray(cfg.seasons) ? cfg.seasons : [], i = seasons.length, old = cfg.seasonName || '2026', at = new Date(now).toISOString();
+  const champion = table[0] && table[0].p ? table[0].team : '';
+  await setJSON(`season:${site}:${i}`, { name: old, at, champion, table, matches: all, fixtures: fx.filter(mine), transfers: cfg.transfers, adj: cfg.adj, auctions: cfg.auctions, duties: cfg.duties || {}, best: cfg.best || null, eco: cfg.eco });
+  const raw = (await getJSON('cfg:' + site, null)) || cfg;
+  const next = Object.assign({}, raw, { seasons: seasons.concat({ i, name: old, at, champion, table: table.map(({ team, p, w, d, l, gf, ga, pts, bal }) => ({ team, p, w, d, l, gf, ga, pts, bal })) }), seasonName: String(name || '').slice(0, 30) || String(+old + 1 || ''), transfers: [], adj: [], auctions: [], duties: {}, best: null, vote: null });
+  await setJSON('cfg:' + site, next);
+  for (const k of ['m:', 'predf:', 'live:', 'del:']) await redis(['DEL', k + site]);
+  await setJSON('fixtures', fx.filter((f) => !mine(f) || Date.parse(f.date) > now));
+  return { champion, name: old, matches: all.length, next: next.seasonName };
+}
 async function notifyKey(hash, payload) {
   try {
     const site = hash;
@@ -472,6 +501,7 @@ async function fullNames(m) {
 function publicCfg(cfg) {
   // visitors see the order by balance (the champion is the richest team) but never the amounts
   if (cfg.eco && cfg.eco.on && cfg.balances) { const B = cfg.balances; cfg.balRank = Object.keys(B).sort((a, b) => B[b] - B[a]); }
+  if (Array.isArray(cfg.seasons)) cfg.seasons = cfg.seasons.map((s) => Object.assign({}, s, { table: (s.table || []).map(({ bal, ...r }) => r) }));
   cfg.eco = Object.assign({}, cfg.eco, { on: false }); delete cfg.balances; delete cfg.fund;
   cfg.transfers = []; cfg.adj = []; cfg.auctions = [];
   Object.values(cfg.teams || {}).forEach((t) => (t.players || []).forEach((p) => { delete p.price; delete p.from; }));
@@ -489,4 +519,4 @@ async function aucClaim(site, team, player, ms) {
 }
 const aucReqOpen = (d) => { const r = new Date((d || Date.now()) + 3 * 3600e3); return r.getUTCDay() === 2 && r.getUTCHours() >= 21; };
 
-module.exports = { missedFixtures, reminders, saveSnap, restoreSnap, aucWeek, aucClaim, userOf, userAcc, userAccounts, passHash, member, nameMap, fullNames, publicCfg, aucReqOpen, notifyTeams, notifyStaff, aucParties, tick, teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, sellCut, adjAmount, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
+module.exports = { rDay, notifyFollow, pushStats, endSeason, missedFixtures, reminders, saveSnap, restoreSnap, aucWeek, aucClaim, userOf, userAcc, userAccounts, passHash, member, nameMap, fullNames, publicCfg, aucReqOpen, notifyTeams, notifyStaff, aucParties, tick, teamAccounts, teamForCode, codeTaken, teamOf, sha, salt, finishedMatches, balances, sellCut, adjAmount, vapid, encryptPush, vapidAuth, notify, b64u, suspensions, renameLeague, SITES, ROLES, redis, getJSON, setJSON, body, roleForCode, setCode, allCodes, sign, verify, roleOf, atLeast, rateLimit, audit, getCfg, addResults7, cleanMatch, str, num, wrap };
